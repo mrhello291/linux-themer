@@ -611,7 +611,8 @@ def phase_h() -> None:
               "apply -y: asks the one left, takes the recommendation")
         check(resolve_table() == {DOCK: "keep", DTD: "profile"}, f"both answers saved {resolve_table()}")
         check((ext_dir / DTD).is_symlink(), "Graphite's Dash to Dock in place of yours")
-        check("still has the copy it loaded at login" in res.stdout and "didn't start" not in res.stdout,
+        check([l for l in res.stdout.splitlines() if "after you log out" in l and "Dash to Dock" in l]
+              and "didn't start" not in res.stdout,
               "the shell still has your old copy loaded: not judged, it starts at the next login")
         check(shell_state(DOCK) == 1, "Ubuntu Dock kept on, as answered")
         res = themer("apply", "-y", "--offline", quiet=True)
@@ -634,7 +635,10 @@ def phase_h() -> None:
 
         check(shell_state("victim@themer-sandbox") == 3, "Victim Test stays in ERROR (GNOME: until the next login)")
         subprocess.run(["gnome-extensions", "enable", "victim2@themer-sandbox"], capture_output=True)
-        time.sleep(2)
+        for _ in range(20):                      # the shell starts it on its own time
+            if shell_state("victim2@themer-sandbox") == 1:
+                break
+            time.sleep(0.5)
         check(shell_state("victim2@themer-sandbox") == 1, "your Victim Two is running")
         t = Tty(["themer", "enable", "extensions/breaker@themer-sandbox", "--apply"], 140, 40)
         try:
