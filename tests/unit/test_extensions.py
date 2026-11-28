@@ -321,5 +321,5 @@ class LoadProblemTest(ExtensionsBase):
             apply_cmd.check(self.app, argparse.Namespace(yes=True), self.full(), {}, ["nodesc@x", "caffeine@x"], 0)
         out = self.app.console.stream.getvalue()
         self.assertIn("No Desc didn't start: GNOME can't load it: its metadata.json has no description", out)
-        self.assertIn("Caffeine: GNOME loads it at your next login", out)     # fine, just not loaded yet
+        self.assertNotIn("Caffeine didn't start", out)                     # fine, just not loaded yet
         self.assertEqual(back.call_args[0][2], ["nodesc@x"])

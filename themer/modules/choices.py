@@ -170,10 +170,17 @@ def clash_decision(profile, paths, ledger, dconf, uuid: str, name: str, live: di
     if not chosen and (not on_now or ours or not ext.installed_folder(uuid, paths)):
         return None                    # off already, or switched off by an earlier apply
     pname = profile.name
-    return Decision(uuid, "clash", name, f"{name} is on, and {pname} keeps it off because they clash",
+    return Decision(uuid, "clash", name, f"{name} is on, and {pname} keeps it off",
                     [(OFF, "1", f"switch {name} off while {pname} is applied"),
                      (KEEP, "2", f"keep {name} on (both run)")],
-                    OFF, f"{pname} declares that it clashes", chosen)
+                    OFF, clash_reason(profile, uuid), chosen)
+
+
+def clash_reason(profile, uuid: str) -> str:
+    """The profile's own words for the clash ([descriptions] "extensions/off:<uuid>"), first sentence."""
+    said = str(profile.section("descriptions").get(f"extensions/off:{uuid}", "")).strip()
+    first = said.split(". ")[0].rstrip(".") if said else ""
+    return first or f"{profile.name} says they clash"
 
 
 def decisions(profile, paths, ledger, dconf, major: str | None, store_path=None,
@@ -217,7 +224,7 @@ def any_clash(profile, paths, uuid: str) -> Decision | None:
     if uuid in profile.section("conflicts").get("disable-extensions", []) or uuid in profile.resolve:
         d = kept_off(profile, uuid, ext.display_name(uuid, paths))
         d.question = f"{profile.name} keeps {d.title} off"
-        d.why = f"{profile.name} declares that it clashes" if uuid not in profile.resolve else d.why
+        d.why = clash_reason(profile, uuid) if uuid not in profile.resolve else d.why
         return d
     return None
 

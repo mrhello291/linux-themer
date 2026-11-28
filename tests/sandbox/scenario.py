@@ -611,7 +611,7 @@ def phase_h() -> None:
               "apply -y: asks the one left, takes the recommendation")
         check(resolve_table() == {DOCK: "keep", DTD: "profile"}, f"both answers saved {resolve_table()}")
         check((ext_dir / DTD).is_symlink(), "Graphite's Dash to Dock in place of yours")
-        check("can't be checked yet" in res.stdout and "didn't start" not in res.stdout,
+        check("still has the copy it loaded at login" in res.stdout and "didn't start" not in res.stdout,
               "the shell still has your old copy loaded: not judged, it starts at the next login")
         check(shell_state(DOCK) == 1, "Ubuntu Dock kept on, as answered")
         res = themer("apply", "-y", "--offline", quiet=True)

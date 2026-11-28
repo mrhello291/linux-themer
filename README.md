@@ -31,21 +31,9 @@ $ themer remove                       # back to exactly how it was
   (pinned versions, hash-checked), git, or bundled in the profile. themer
   installs and enables them, applies their settings, and `doctor` asks the
   running shell whether each one is actually working.
-- **Every extension on the machine, in one list.** `themer ui` / `themer show
-  extensions` show the profile's extensions, everything else installed (left
-  exactly as you have it), and known incompatibilities (a clash the profile
-  declares, one not made for your GNOME, one that failed). Add any installed
-  extension to your profile with Space or `themer enable extensions/<uuid>`.
-- **Conflicts are yours to decide, once.** If the profile brings another version
-  of an extension you already have, or would switch off one you're running
-  (Ubuntu Dock), themer asks before applying, recommends an answer and says
-  why, and remembers it (`themer resolve`). Your copy is kept and comes back
-  on remove.
-- **Checks what it switches on.** With GNOME running, apply asks the shell how
-  each extension it just switched on is doing: one that fails to start, or
-  breaks one you were running, is named with GNOME's error, and you choose
-  which one stays. It says exactly which changes wait for a logout, and which
-  of the profile's settings an installed version would ignore.
+- **Your extensions too.** Every installed extension in one list; add yours to
+  the profile, decide conflicts once, and get told when one fails or breaks
+  another (see [Extensions](#extensions) below).
 - **Icon packs that combine.** Packs are built from upstream sources with
   declarative steps (no third-party install scripts are run). The profile's own
   icons sit on top in a generated theme, and the packs fall back in order.
@@ -82,6 +70,35 @@ $ themer remove                       # back to exactly how it was
 | `themer watch enable\|disable` | remove the theme automatically if its folder is deleted |
 | `themer self-uninstall [--purge]` | remove the profile, then themer itself |
 
+## Extensions
+
+Profiles bring their own extensions, but your machine has its own too.
+`themer ui` shows them all in one list: the profile's, everything else
+installed (left exactly as you have it), and known incompatibilities. Add any
+of yours to the profile with Space or `themer enable extensions/<uuid>`.
+
+When the profile and your machine disagree, you decide, once:
+
+```console
+$ themer resolve
+Dash to Dock  dash-to-dock@micxgx.gmail.com  needs your choice
+  Dash to Dock: yours v1 is installed; Graphite brings v110. Yours isn't made for GNOME 50.
+    1  mine     use yours (v1)
+    2  profile  use Graphite's (v110)  (recommended)
+
+Ubuntu Dock  ubuntu-dock@ubuntu.com  needs your choice
+  Ubuntu Dock is on, and Graphite keeps it off. Clashes with Dash to Dock: two docks would show.
+    1  off      switch Ubuntu Dock off while Graphite is applied  (recommended)
+    2  keep     keep Ubuntu Dock on (both run)
+```
+
+`themer apply` asks these before changing anything. Afterwards it asks the
+running shell about every extension it switched on: one that fails to start,
+or breaks one you were running, is named with GNOME's error, and you choose
+which one stays. It also says exactly which changes wait for a logout.
+
+All of it, with examples: [docs/extensions.md](docs/extensions.md).
+
 ## Profiles
 
 | profile | description |
@@ -99,6 +116,7 @@ from pip.
 ## Docs
 
 - [Usage](docs/usage.md): everyday use, what happens when you change things
+- [Extensions](docs/extensions.md): adding yours, conflicts you decide, the check after switching on, logouts
 - [Profile format](docs/profile-format.md): writing a profile
 - [Architecture](docs/architecture.md): how it works inside
 - [Testing](docs/testing.md): unit tests and the sandbox that runs a real headless GNOME Shell

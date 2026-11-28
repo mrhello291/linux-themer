@@ -152,10 +152,12 @@ def check(app, args, profile, before: dict, turned_on: list[str], since: float) 
         if problem:
             rep.later.remove(uuid)
             rep.failed[uuid] = problem
-    if rep.later:
-        c.say(f"• {', '.join(name_of(app, u) for u in rep.later)}: GNOME loads "
-              f"{'it' if len(rep.later) == 1 else 'them'} at your next login, so "
-              f"{'it' if len(rep.later) == 1 else 'they'} can't be checked yet.")
+    # not listed at all: the notices already said "starts after you log out". Listed, but in another
+    # version: the shell still runs the copy it loaded at login.
+    stale = [u for u in rep.later if u in after]
+    if stale:
+        c.say(f"• {', '.join(name_of(app, u) for u in stale)}: the shell still has the copy it loaded at "
+              "login; the new one starts, and can be checked, after you log out and back in.")
     started = [u for u in turned_on if u not in rep.failed and u not in rep.later]
     rep.logged = health.journal_errors({u: installed_folder(u, app.paths) for u in started
                                         if installed_folder(u, app.paths)}, since)
