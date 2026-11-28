@@ -1,0 +1,193 @@
+"""What the screen shows and how keys change it, without any curses.
+
+The state holds the catalog (inspect/view.py), where the cursor is, and the
+switches the person has flipped but not saved yet. Keys are plain names
+("up", "space", "a" …); key() returns an action for the caller to carry out
+("quit", "save", "apply") or None. Drawing is render.py's job.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from themer.inspect.view import AreaView, Catalog, ItemView
+
+AREAS, ITEMS, DETAILS = "areas", "items", "details"
+
+
+@dataclass
+class State:
+    catalog: Catalog
+    saved: list[str]                       # disabled keys, as in overlay.toml
+    wanted: list[str] = field(default_factory=list)   # disabled keys, as switched here
+    focus: str = AREAS
+    area_index: int = 0
+    item_index: int = 0
+    scroll: int = 0                        # details pane
+    help: bool = False
+    message: str = ""
+    confirm_quit: bool = False
+
+    @classmethod
+    def new(cls, catalog: Catalog) -> "State":
+        return cls(catalog, list(catalog.disabled), list(catalog.disabled))
+
+    def reload(self, catalog: Catalog) -> None:
+        """A fresh catalog (after saving or applying); keeps the cursor where it was."""
+        key = self.item.key if self.item else None
+        area = self.area.name if self.area else None
+        self.catalog = catalog
+        self.saved = list(catalog.disabled)
+        self.wanted = list(catalog.disabled)
+        names = [a.name for a in catalog.areas]
+        self.area_index = names.index(area) if area in names else min(self.area_index, len(names) - 1)
+        keys = [i.key for i in self.items]
+        self.item_index = keys.index(key) if key in keys else min(self.item_index, max(len(keys) - 1, 0))
+        self.scroll = 0
+
+    # --- what's selected ----------------------------------------------------
+    @property
+    def areas(self) -> list[AreaView]:
+        return self.catalog.areas
+
+    @property
+    def area(self) -> AreaView | None:
+        return self.areas[self.area_index] if self.areas else None
+
+    @property
+    def items(self) -> list[ItemView]:
+        return self.area.items if self.area else []
+
+    @property
+    def item(self) -> ItemView | None:
+        items = self.items
+        return items[self.item_index] if items and self.item_index < len(items) else None
+
+    # --- switches -----------------------------------------------------------
+    def area_on(self, area: AreaView) -> bool:
+        if area.name in self.wanted:
+            return False
+        return area.on or area.name in self.saved
+
+    def item_on(self, item: ItemView, area: AreaView | None = None) -> bool:
+        area = area or self.area
+        if area and not self.area_on(area):
+            return False
+        if item.locked:
+            return True
+        if item.key in self.wanted:
+            return False
+        return item.on or item.key in self.saved or (area is not None and area.name in self.saved)
+
+    def pending(self) -> tuple[list[str], list[str]]:
+        """(keys to switch off, keys to switch back on) compared with what's saved."""
+        off = [k for k in self.wanted if k not in self.saved]
+        on = [k for k in self.saved if k not in self.wanted]
+        return off, on
+
+    @property
+    def dirty(self) -> bool:
+        off, on = self.pending()
+        return bool(off or on)
+
+    def toggle(self) -> None:
+        if self.focus == AREAS and self.area:
+            key, what = self.area.name, self.area.title
+        elif self.focus in (ITEMS, DETAILS) and self.item:
+            if self.item.locked:
+                self.message = f"{self.item.title} is part of its area: switch the whole area off instead"
+                return
+            if self.area and not self.area_on(self.area):
+                self.message = f"{self.area.title} is switched off as a whole: switch it on first"
+                return
+            key, what = self.item.key, self.item.title
+        else:
+            return
+        if key in self.wanted:
+            self.wanted.remove(key)
+            self.message = f"{what}: on (not saved yet)" if key in self.saved else ""
+        else:
+            self.wanted.append(key)
+            self.message = f"{what}: off (not saved yet)" if key not in self.saved else ""
+
+    # --- keys ---------------------------------------------------------------
+    def key(self, k: str) -> str | None:
+        if self.help:
+            self.help = False
+            return None
+        if self.confirm_quit:
+            self.confirm_quit = False
+            if k in ("y", "q"):
+                return "quit"
+            if k == "s":
+                return "save-quit"
+            self.message = ""
+            return None
+        self.message = ""
+        if k == "?":
+            self.help = True
+        elif k in ("q", "esc") and not (k == "esc" and self.focus != AREAS):
+            if self.dirty:
+                self.confirm_quit = True
+                self.message = "Unsaved switches: s save and quit · y quit without saving · any other key stays"
+                return None
+            return "quit"
+        elif k in ("up", "k"):
+            self._move(-1)
+        elif k in ("down", "j"):
+            self._move(1)
+        elif k in ("pgup",):
+            self._move(-10)
+        elif k in ("pgdn",):
+            self._move(10)
+        elif k in ("home", "g"):
+            self._move(-10_000)
+        elif k in ("end", "G"):
+            self._move(10_000)
+        elif k in ("right", "l", "tab", "enter"):
+            self._right(k)
+        elif k in ("left", "h", "btab", "esc", "backspace"):
+            self._left()
+        elif k in (" ", "space", "x"):
+            self.toggle()
+        elif k == "u":
+            self.wanted = list(self.saved)
+            self.message = "Unsaved switches dropped"
+        elif k == "s":
+            return "save" if self.dirty else self._nothing()
+        elif k == "a":
+            return "apply"
+        elif k == "r":
+            return "refresh"
+        return None
+
+    def _nothing(self) -> None:
+        self.message = "Nothing to save"
+        return None
+
+    def _move(self, d: int) -> None:
+        if self.focus == AREAS:
+            n = len(self.areas)
+            new = max(0, min(n - 1, self.area_index + d))
+            if new != self.area_index:
+                self.area_index, self.item_index, self.scroll = new, 0, 0
+        elif self.focus == ITEMS:
+            n = len(self.items)
+            new = max(0, min(n - 1, self.item_index + d))
+            if new != self.item_index:
+                self.item_index, self.scroll = new, 0
+        else:
+            self.scroll = max(0, self.scroll + d)
+
+    def _right(self, k: str) -> None:
+        if self.focus == AREAS and self.items:
+            self.focus = ITEMS
+        elif self.focus == ITEMS and k in ("enter", "right", "l", "tab"):
+            self.focus = DETAILS
+        elif self.focus == DETAILS and k == "tab":
+            self.focus = AREAS
+
+    def _left(self) -> None:
+        if self.focus == DETAILS:
+            self.focus, self.scroll = ITEMS, 0
+        elif self.focus == ITEMS:
+            self.focus = AREAS

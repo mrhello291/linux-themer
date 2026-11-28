@@ -1,0 +1,207 @@
+"""Drawing the state onto a screen.
+
+A screen is anything with size() -> (rows, cols) and put(y, x, text, style);
+styles are names ("title", "dim", "sel", "ok", "warn", "error", "info", "bar"),
+which the curses screen maps to colours and the text screen ignores. Nothing
+here reads keys or touches the terminal.
+
+    ┌ Areas ─────────┐┌ Extensions · GNOME Shell extensions … ───────────┐
+    │>Extensions    6││ [x] Blur my Shell          applied               │
+    │ Shell theme   1││ [ ] Dash to Dock           off, still applied    │
+    │ …              │└──────────────────────────────────────────────────┘
+    │                │┌ Blur my Shell ───────────────────────────────────┐
+    │                ││ Adds blur to GNOME Shell …                        │
+    └────────────────┘└──────────────────────────────────────────────────┘
+"""
+from __future__ import annotations
+
+import textwrap
+
+from themer.ui.state import AREAS, DETAILS, ITEMS, State
+
+MIN_ROWS, MIN_COLS = 16, 64
+STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
+               "off, still applied": "warn", "partly applied": "warn", "not applied": "info"}
+STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
+                "unknown": "dim"}
+
+HELP = [
+    ("↑ ↓  j k", "move"),
+    ("→ ← Tab", "areas · items · details"),
+    ("Enter", "show what the item changes"),
+    ("Space  x", "switch the area or item off / on"),
+    ("s", "save the switches to your overlay"),
+    ("a", "save, then apply the profile (asks first)"),
+    ("u", "drop unsaved switches"),
+    ("r", "re-read the profile and its state"),
+    ("q  Esc", "quit"),
+]
+
+
+class TextScreen:
+    """An in-memory screen: for --snapshot and tests."""
+
+    def __init__(self, rows: int, cols: int):
+        self.rows, self.cols = rows, cols
+        self.grid = [[" "] * cols for _ in range(rows)]
+
+    def size(self) -> tuple[int, int]:
+        return self.rows, self.cols
+
+    def put(self, y: int, x: int, text: str, style: str = "") -> None:
+        if not 0 <= y < self.rows:
+            return
+        for i, ch in enumerate(text):
+            if 0 <= x + i < self.cols:
+                self.grid[y][x + i] = ch
+
+    def text(self) -> str:
+        return "\n".join("".join(row).rstrip() for row in self.grid)
+
+
+def clip(text: str, width: int) -> str:
+    if width <= 0:
+        return ""
+    return text if len(text) <= width else text[:max(width - 1, 0)] + "…"
+
+
+def box(scr, y: int, x: int, h: int, w: int, title: str = "", focused: bool = False) -> None:
+    style = "title" if focused else "dim"
+    scr.put(y, x, "┌" + "─" * (w - 2) + "┐", style)
+    for r in range(y + 1, y + h - 1):
+        scr.put(r, x, "│", style)
+        scr.put(r, x + w - 1, "│", style)
+    scr.put(y + h - 1, x, "└" + "─" * (w - 2) + "┘", style)
+    if title:
+        scr.put(y, x + 2, " " + clip(title, w - 6) + " ", "title" if focused else "")
+
+
+def item_state(st: State, item) -> tuple[str, str]:
+    """The state column, with switches that aren't saved yet shown as what they'll do."""
+    on = st.item_on(item)
+    if on != item.on and not item.locked:
+        return ("→ on (unsaved)" if on else "→ off (unsaved)"), "warn"
+    return item.state, STATE_STYLE.get(item.state, "dim")
+
+
+def draw(scr, st: State) -> None:
+    rows, cols = scr.size()
+    if rows < MIN_ROWS or cols < MIN_COLS:
+        scr.put(0, 0, clip(f"themer ui needs at least {MIN_COLS}×{MIN_ROWS} (now {cols}×{rows})", cols))
+        return
+    cat = st.catalog
+    # title bar
+    where = "applied" if cat.applied else (f"not applied · {cat.active_id} is" if cat.active_id
+                                           else "not applied")
+    top = f" themer · {cat.profile_name} ({cat.profile_id}) · {where}"
+    scr.put(0, 0, clip(top.ljust(cols), cols), "bar")
+    hint = " ? help "
+    if len(top) + len(hint) < cols:
+        scr.put(0, cols - len(hint), hint, "bar")
+
+    body_top, body_h = 1, rows - 2
+    left_w = min(max([len(a.title) for a in st.areas] + [10]) + 9, max(cols // 3, 20))
+    right_x, right_w = left_w, cols - left_w
+    _areas(scr, st, body_top, 0, body_h, left_w)
+    list_h = min(max(len(st.items) + 3, 6), max(body_h // 2, 6))
+    _items(scr, st, body_top, right_x, list_h, right_w)
+    _details(scr, st, body_top + list_h, right_x, body_h - list_h, right_w)
+    _status(scr, st, rows - 1, cols)
+    if st.help:
+        _help(scr, rows, cols)
+
+
+def _areas(scr, st, y, x, h, w):
+    box(scr, y, x, h, w, "Areas", st.focus == AREAS)
+    inner = w - 2
+    start = max(0, st.area_index - (h - 3))
+    for n, area in enumerate(st.areas[start:start + h - 2]):
+        i = start + n
+        on = st.area_on(area)
+        mark = "●" if on else "○"
+        count = str(len(area.items))
+        label = clip(f" {mark} {area.title}", inner - len(count) - 1).ljust(inner - len(count) - 1) + count + " "
+        selected = i == st.area_index
+        style = "sel" if selected and st.focus == AREAS else ("title" if selected else ("" if on else "dim"))
+        scr.put(y + 1 + n, x + 1, label, style)
+
+
+def _items(scr, st, y, x, h, w):
+    area = st.area
+    title = f"{area.title} · {area.summary}" if area else "Items"
+    box(scr, y, x, h, w, title, st.focus == ITEMS)
+    if not area:
+        return
+    inner = w - 2
+    if area.error:
+        scr.put(y + h - 2, x + 2, clip(f"! couldn't work out its changes: {area.error}", inner - 2), "warn")
+    rows = h - 2 - (1 if area.error else 0)
+    state_w = 20
+    title_w = max(min(max(len(i.title) for i in area.items) + 2, inner - state_w - 6), 8)
+    start = max(0, st.item_index - (rows - 1))
+    for n, item in enumerate(area.items[start:start + rows]):
+        i = start + n
+        on = st.item_on(item, area)
+        mark = " - " if item.locked else ("[x]" if on else "[ ]")
+        text, style = item_state(st, item)
+        line = f" {mark} {clip(item.title, title_w).ljust(title_w)} "
+        selected = i == st.item_index
+        row_style = "sel" if selected and st.focus == ITEMS else ("title" if selected else ("" if on else "dim"))
+        scr.put(y + 1 + n, x + 1, line.ljust(inner)[:inner], row_style)
+        scr.put(y + 1 + n, x + 1 + len(line), clip(text, inner - len(line) - 1),
+                row_style if row_style == "sel" else style)
+
+
+def _details(scr, st, y, x, h, w):
+    item = st.item
+    box(scr, y, x, h, w, item.title if item else "Details", st.focus == DETAILS)
+    if not item:
+        return
+    inner = w - 4
+    lines: list[tuple[str, str]] = [(item.key, "dim")]
+    for para in (item.description,):
+        for ln in textwrap.wrap(para, inner) if para else []:
+            lines.append((ln, ""))
+    if item.source:
+        for ln in textwrap.wrap(f"from {item.source}", inner):
+            lines.append((ln, "dim"))
+    text, style = item_state(st, item)
+    lines.append((f"state: {text}" + ("   (always part of its area)" if item.locked else ""), style))
+    lines.append(("", ""))
+    if item.changes:
+        lines.append((f"What it changes ({len(item.changes)}):", "title"))
+        for ch in item.changes:
+            lines.append((f"{ch.status:<10} {ch.text}", STATUS_STYLE.get(ch.status, "error")))
+    else:
+        lines.append(("Changes nothing right now" + ("" if st.item_on(item) else " (switched off)"), "dim"))
+    rows = h - 2
+    st.scroll = max(0, min(st.scroll, len(lines) - rows))
+    for n, (ln, style) in enumerate(lines[st.scroll:st.scroll + rows]):
+        scr.put(y + 1 + n, x + 2, clip(ln, inner), style)
+    if len(lines) > rows:
+        more = f" {st.scroll + 1}-{min(st.scroll + rows, len(lines))}/{len(lines)} "
+        scr.put(y + h - 1, x + w - len(more) - 2, more, "dim")
+
+
+def _status(scr, st, y, cols):
+    off, on = st.pending()
+    if st.message:
+        text, style = st.message, "warn" if st.confirm_quit else "info"
+    elif off or on:
+        parts = ([f"{len(off)} off"] if off else []) + ([f"{len(on)} back on"] if on else [])
+        text, style = f"Unsaved: {', '.join(parts)} · s save · a save & apply · u undo", "warn"
+    else:
+        text, style = "Space switch · Enter details · a apply · q quit", "dim"
+    scr.put(y, 0, clip(" " + text, cols).ljust(cols)[:cols - 1], style)
+
+
+def _help(scr, rows, cols):
+    w = min(58, cols - 4)
+    h = len(HELP) + 4
+    y, x = max((rows - h) // 2, 1), (cols - w) // 2
+    for r in range(h):
+        scr.put(y + r, x, " " * w, "")
+    box(scr, y, x, h, w, "Keys", True)
+    for n, (k, what) in enumerate(HELP):
+        scr.put(y + 2 + n, x + 2, f"{k:<12}", "title")
+        scr.put(y + 2 + n, x + 15, clip(what, w - 17), "")
