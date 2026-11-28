@@ -1,0 +1,109 @@
+# Graphite: neutral grey UI, light frosted glass, slate accent, clear-glass
+# top bar and dock that blend into the wallpaper. Made for Ubuntu 26.04 / GNOME 50.
+
+[theme]
+name = "Graphite"
+version = "1.0.0"
+description = "Neutral graphite shell and apps on light frosted glass, slate accent"
+gnome-shell = ["50"]
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/mrhello291/linux-themer"
+
+# Shipped by Ubuntu, not by this profile.
+[requires]
+gtk-themes = ["Yaru-sage-dark"]
+cursor-themes = ["Bibata-Modern-Ice"]
+packages = ["yaru-theme-gtk", "bibata-cursor-theme", "gnome-shell-extensions"]
+
+[shell]
+name = "Graphite"
+
+[gtk]
+theme = "Yaru-sage-dark"     # GTK 3 base; gtk-3.0/gtk.css recolours its sage accent to slate
+
+[fonts]
+interface = "Mona Sans 10.5"
+document = "Mona Sans 10.5"
+monospace = "JetBrains Mono 10.5"
+titlebar = "Mona Sans Semi-Bold 10.5"
+hinting = "slight"
+antialiasing = "grayscale"
+
+# Mona Sans from Google Fonts' build (family "Mona Sans", wdth+wght axes). GitHub's
+# own release names its family "Mona Sans VF" and adds named instances that
+# fontconfig matches oddly.
+[[font]]
+family = "Mona Sans"
+source = [
+  "https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/monasans/MonaSans%5Bwdth%2Cwght%5D.ttf",
+  "https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/monasans/MonaSans-Italic%5Bwdth%2Cwght%5D.ttf",
+]
+sha256 = [
+  "fd6e79634b5ae804a45aac7e2e3c2a325b41291fba59034f4732b0135b8475b3",
+  "31e7df54477a3cd46677356ada1d2806bcb4c0dbe3b32987783a74a139d8d064",
+]
+
+[[font]]
+family = "JetBrains Mono"
+source = "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip"
+sha256 = "6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf"
+files = ["fonts/variable/*.ttf"]
+
+[icons]
+theme = "Graphite"           # combined: icons/overrides + aliases, then the pack below
+inherits = ["Adwaita", "hicolor"]
+cursor = "Bibata-Modern-Ice"
+
+# Colloid's "-Grey" + "-Dark" variant, made with the same edits Colloid's install.sh
+# makes, written as build steps (its script is never run). Not named "Colloid-…" on
+# purpose: snapd prefix-matches theme names and would keep offering a Colloid snap.
+[[icons.pack]]
+name = "Graphite-Colloid"
+source = "https://api.github.com/repos/vinceliuice/Colloid-icon-theme/tarball/ceac6608ecd0"
+sha256 = "dde53f5486a2ce888e40daccd026b342f0d2227643f7dc4d96ac47ec1c0b9640"
+strip = 1
+steps = [
+  { copy = "src", to = "." },
+  { copy = "links", to = "." },
+  { copy = "dark/*.svg", to = "places/scalable" },          # dark-theme place icons
+  { copy = "notint/*.svg", to = "places/scalable" },        # untinted folders…
+  { replace = ["#60c0f0", "#888888"], in = "places/scalable/*.svg", follow = true },   # …in grey
+  { replace = ["#363636", "#dedede"], in = [
+      "actions/16/**/*.svg", "actions/22/**/*.svg", "actions/24/**/*.svg", "actions/32/**/*.svg",
+      "devices/16/**/*.svg", "devices/22/**/*.svg", "devices/24/**/*.svg", "devices/32/**/*.svg",
+      "places/16/**/*.svg", "places/22/**/*.svg", "places/24/**/*.svg",
+      "status/16/**/*.svg", "status/22/**/*.svg", "status/24/**/*.svg", "status/32/**/*.svg",
+      "apps/22/**/*.svg", "categories/22/**/*.svg",
+      "actions/symbolic/**/*.svg", "apps/symbolic/**/*.svg", "categories/symbolic/**/*.svg",
+      "devices/symbolic/**/*.svg", "emblems/symbolic/**/*.svg", "mimetypes/symbolic/**/*.svg",
+      "places/symbolic/**/*.svg", "status/symbolic/**/*.svg",
+  ] },                                                       # light symbolic icons on dark
+  { index = { Name = "Graphite-Colloid", Inherits = "Adwaita,hicolor" } },
+]
+
+# Blur My Shell and Dash to Dock from extensions.gnome.org (pinned in themer.lock);
+# user-theme ships with Ubuntu; the other two live in extensions/.
+[[extension]]
+uuid = "user-theme@gnome-shell-extensions.gcampax.github.com"
+source = "system"
+
+[[extension]]
+uuid = "blur-my-shell@aunetx"
+source = "ego"
+
+[[extension]]
+uuid = "dash-to-dock@micxgx.gmail.com"
+source = "ego"
+
+[[extension]]
+uuid = "crisp-icons@linux-themer"        # keeps dock/app-grid icons sharp while zoomed
+
+[[extension]]
+uuid = "graphite-lockscreen@linux-themer"  # lock screen styles (user-theme is off while locked)
+
+[conflicts]
+disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it
+
+# Launchers with hard-coded image paths (snaps …) get the theme's icon.
+[desktop-entries]
+fix-icons = true

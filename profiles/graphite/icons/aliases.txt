@@ -1,0 +1,6 @@
+# Apps that reuse an existing Graphite-Colloid icon under their own name.
+# <icon name the launcher asks for>  <Colloid icon it gets>
+firmware-updater          org.gnome.Firmware
+desktop-security-center   preferences-security
+display-im7.q16           display-im6.q16
+nsnake                    gnome-nibbles

@@ -1,0 +1,929 @@
+/* =====================================================================
+   PC THEME · GRAPHITE · GNOME Shell 50
+   ---------------------------------------------------------------------
+   Live path : ~/.themes/Graphite/gnome-shell  ->  profiles/graphite/shell
+   Check     : dev/check-shell-css.sh   (St parser)
+               dev/st-query.sh "stage|.message@second-in-stack"
+   Reload    : themer apply (re-run) 
+
+   WHY EVERYTHING IS IN THIS ONE FILE
+   St only lets rules beat Yaru on equal specificity when they sit in the
+   top-level stylesheet next to the @import.  Rules in a second imported
+   file (the old aurora-overrides.css) silently lost to Yaru, so do not
+   split this file into @imports again.
+
+   Blur My Shell pauses in Power Saver mode, so every surface here must
+   look finished without blur.  When BMS runs it adds .bms-popup-* classes
+   with !important translucency; the BMS block at the end handles that.
+   ===================================================================== */
+
+@import url("/usr/share/gnome-shell/theme/Yaru-dark/gnome-shell.css");
+
+
+/* =====================================================================
+   PALETTE · Graphite  (St has no variables; these are the values used)
+   ---------------------------------------------------------------------
+   base-0  #0c0c0d   overview floor          base-1 #0f0f10  panel
+   base-2  #171718   popovers                base-3 #212123  cards
+   base-4  #29292c   card hover
+   control #262628   off state     hover #2f2f32
+   slate   #5d7186   on state      hover #697e93   (cool blue-grey accent)
+   slate+  #a8b8ca   focus rings, slider fill
+   text    #e6e6e6   secondary rgba(255,255,255,0.62)  dim 0.38
+   edge    rgba(255,255,255,0.07)
+   ===================================================================== */
+
+stage {
+    color: #e6e6e6;
+}
+
+
+/* =====================================================================
+   1. TOP PANEL
+   ===================================================================== */
+
+#panel {
+    background-color: #0f0f10;
+    background-gradient-start: #0f0f10;
+    background-gradient-end: #0f0f10;
+    background-gradient-direction: horizontal;
+    color: #ededed;
+}
+
+/* While Blur My Shell blurs the panel it adds .transparent-panel, whose
+   `background: transparent` clears the colour but not the gradient above:
+   the bar faded from clear to #0f0f10 left->right (grey right half). */
+#panel.transparent-panel {
+    background-gradient-direction: none;
+}
+
+#panel .panel-button {
+    color: #ededed;
+    transition-duration: 150ms;
+}
+
+#panel .panel-button:hover,
+#panel .panel-button:focus {
+    box-shadow: inset 0 0 0 100px rgba(168, 184, 202, 0.14);
+}
+
+#panel .panel-button:active,
+#panel .panel-button:checked {
+    box-shadow: inset 0 0 0 100px rgba(168, 184, 202, 0.24);
+}
+
+#panel .panel-button:active:hover,
+#panel .panel-button:checked:hover {
+    box-shadow: inset 0 0 0 100px rgba(168, 184, 202, 0.30);
+}
+
+/* Even icon rhythm on the right: Yaru pads a lone extension icon by
+   12px (button) + 6px (icon) + 4px (margin) per side, ~60px apart, while
+   icons inside the system group sit 2-4px apart.  Now every icon is on
+   a 32px pitch: 16px icon + 2 x 8px button padding between buttons (the
+   3px border sits inside the hover pill), and 16px spacing in the group. */
+#panelRight .panel-button {
+    -natural-hpadding: 8px;
+    -minimum-hpadding: 4px;
+}
+
+#panelRight .panel-button .system-status-icon {
+    padding: 0;
+    margin: 0;
+}
+
+#panelRight .panel-button .panel-status-indicators-box {
+    spacing: 16px;
+}
+
+#panelRight .panel-button .power-status.panel-status-indicators-box {
+    spacing: 4px;
+}
+
+/* The clock is a pill inside a transparent button: tint the pill with
+   the same slate as the other panel buttons (Yaru uses grey). */
+#panel .panel-button.clock-display:focus .clock,
+#panel .panel-button.clock-display:hover .clock {
+    box-shadow: inset 0 0 0 100px rgba(168, 184, 202, 0.16);
+}
+
+#panel .panel-button.clock-display:active .clock,
+#panel .panel-button.clock-display:checked .clock {
+    box-shadow: inset 0 0 0 100px rgba(168, 184, 202, 0.26);
+}
+
+#panel .panel-button.clock-display:active .clock:hover,
+#panel .panel-button.clock-display:checked .clock:hover {
+    box-shadow: inset 0 0 0 100px rgba(168, 184, 202, 0.32);
+}
+
+
+/* =====================================================================
+   2. POPOVERS + MENUS
+   ===================================================================== */
+
+.popup-menu-content,
+.candidate-popup-content {
+    background-color: #171718;
+    background-gradient-start: #19191a;
+    background-gradient-end: #161617;
+    background-gradient-direction: vertical;
+    border: none;
+    box-shadow: none;
+}
+
+.popup-sub-menu {
+    background-color: rgba(255, 255, 255, 0.035);
+    border: none;
+}
+
+.popup-menu-item {
+    color: #e6e6e6;
+    transition-duration: 120ms;
+}
+
+.popup-menu-item:hover,
+.popup-menu-item:focus {
+    background-color: rgba(168, 184, 202, 0.13);
+}
+
+.popup-menu-item:active,
+.popup-menu-item:checked {
+    background-color: rgba(168, 184, 202, 0.22);
+}
+
+.popup-separator-menu-item .popup-separator-menu-item-separator {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+
+/* =====================================================================
+   3. QUICK SETTINGS
+   ===================================================================== */
+
+/* -- Toggles: off ----------------------------------------------------- */
+
+/* Translucent white like libadwaita buttons, so they read as part of the
+   glass (BMS's transparent popup style uses the same 10%/15%). */
+.quick-toggle {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: none;
+    color: #e6e6e6;
+    transition-duration: 150ms;
+}
+
+.quick-toggle:hover   { background-color: rgba(255, 255, 255, 0.15); }
+.quick-toggle:active  { background-color: rgba(255, 255, 255, 0.22); }
+
+.quick-toggle:focus {
+    box-shadow: inset 0 0 0 1px rgba(168, 184, 202, 0.70) !important;
+}
+
+/* -- Toggles: on ------------------------------------------------------ */
+
+.quick-toggle:checked,
+.quick-toggle:checked:focus {
+    background-color: #5d7186;
+    color: #ffffff;
+}
+
+.quick-toggle:checked:hover,
+.quick-toggle:checked:focus:hover {
+    background-color: #697e93;
+}
+
+.quick-toggle:checked:active {
+    background-color: #536577;
+}
+
+/* -- Split toggles (Wi-Fi, Bluetooth, Power Mode, Caffeine) -----------
+   The arrow half is one shade deeper than its toggle so the pair reads
+   as one control in both states.  GNOME 50 class names. */
+
+.quick-toggle-has-menu .quick-toggle-menu-button {
+    background-color: rgba(255, 255, 255, 0.14);
+    border: none;
+    color: #e6e6e6;
+    transition-duration: 150ms;
+}
+
+.quick-toggle-has-menu .quick-toggle-menu-button:hover  { background-color: rgba(255, 255, 255, 0.19); }
+.quick-toggle-has-menu .quick-toggle-menu-button:active { background-color: rgba(255, 255, 255, 0.26); }
+
+.quick-toggle-has-menu .quick-toggle-menu-button:checked,
+.quick-toggle-has-menu .quick-toggle-menu-button:checked:focus {
+    background-color: #526478;
+    color: #ffffff;
+}
+
+.quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
+.quick-toggle-has-menu .quick-toggle-menu-button:checked:focus:hover {
+    background-color: #5d7085;
+}
+
+.quick-toggle-has-menu .quick-toggle-separator {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.quick-toggle-has-menu:checked .quick-toggle-separator {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+/* -- Expanded sub-menu (Wi-Fi list etc.) ------------------------------ */
+
+.quick-toggle-menu {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: none;
+}
+
+.quick-toggle-menu .header .icon {
+    background-color: #5d7186;
+    color: #ffffff;
+}
+
+/* -- Round system buttons (battery, screenshot, settings, lock, power) */
+
+.quick-settings-system-item .icon-button,
+.quick-settings-system-item .power-item {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: none;
+    color: #e6e6e6;
+    transition-duration: 150ms;
+}
+
+.quick-settings-system-item .icon-button:hover,
+.quick-settings-system-item .power-item:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+/* The battery pill is an insensitive button: Yaru draws it with an outline. */
+.quick-settings-system-item .power-item:insensitive {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: none;
+    box-shadow: none;
+    color: #e6e6e6;
+}
+
+.quick-settings-system-item .icon-button:active,
+.quick-settings-system-item .power-item:active {
+    background-color: #4a5a6b;
+}
+
+/* -- Sliders ---------------------------------------------------------- */
+
+.quick-slider .slider {
+    -barlevel-height: 4px;
+    -barlevel-background-color: rgba(255, 255, 255, 0.16);
+    -barlevel-active-background-color: #a8b8ca;
+    -barlevel-border-width: 0;
+    -barlevel-active-border-width: 0;
+    -slider-handle-radius: 9px;
+    -slider-handle-border-width: 0;
+    color: #f5f5f5;
+}
+
+.quick-slider .icon-button {
+    background-color: transparent;
+    color: rgba(240, 240, 240, 0.90);
+    transition-duration: 150ms;
+}
+
+.quick-slider .icon-button:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.background-app-item {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: none;
+}
+
+
+/* =====================================================================
+   4. DATE MENU · NOTIFICATIONS
+   Cards are OPAQUE.  GNOME stacks a collapsed group's cards 10px apart
+   behind the top one; translucent cards let the hidden cards' text
+   show through.  Each layer is a step darker, like a deck.
+   ===================================================================== */
+
+.message-list {
+    border-color: rgba(255, 255, 255, 0.07);
+}
+
+.message-view .message,
+.message {
+    background-color: #212123;
+    border: none;
+    border-radius: 16px;
+    box-shadow: none;
+    transition-duration: 140ms;
+}
+
+.message-view .message:hover,
+.message:hover {
+    background-color: #29292c;
+}
+
+.message-view .message:active,
+.message:active {
+    background-color: #313134;
+}
+
+/* Keyboard focus: a 1px accent ring instead of Yaru's 2px ring + tint
+   (applies to all cards in the menu; cards have no border of their own). */
+.message-view .message:focus,
+.message:focus,
+.events-button:focus,
+.world-clocks-button:focus,
+.weather-button:focus,
+.quick-toggle-menu:focus {
+    box-shadow: inset 0 0 0 1px rgba(168, 184, 202, 0.60) !important;
+}
+
+.message:focus             { background-color: #252528; }
+.message:focus:hover       { background-color: #29292c; }
+
+.message-view .message:second-in-stack,
+.message:second-in-stack {
+    background-color: #1c1c1e;
+}
+
+.message-view .message:lower-in-stack,
+.message:lower-in-stack {
+    background-color: #19191b;
+}
+
+/* Text hierarchy */
+
+.message .message-header {
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.message .message-header .message-header-content .message-source-title {
+    color: rgba(240, 240, 240, 0.82);
+    font-weight: 600;
+}
+
+.message .message-header .message-header-content .event-time {
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.message .message-box .message-content .message-title {
+    color: #f2f2f2;
+    font-weight: 600;
+}
+
+.message .message-box .message-content .message-body {
+    color: rgba(240, 240, 240, 0.72);
+}
+
+/* Header buttons: quiet until hovered */
+
+.message .message-header .message-expand-button,
+.message .message-header .message-close-button {
+    background-color: transparent;
+    color: rgba(240, 240, 240, 0.60);
+    transition-duration: 120ms;
+}
+
+.message .message-header .message-expand-button:hover,
+.message .message-header .message-close-button:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #ffffff;
+}
+
+.message .message-header .message-expand-button:focus,
+.message .message-header .message-close-button:focus {
+    box-shadow: inset 0 0 0 1px rgba(168, 184, 202, 0.70) !important;
+}
+
+/* Expanded group header ("Events and Tasks Reminders  ⌄") */
+
+.message-notification-group .message-group-header .message-group-title {
+    color: rgba(240, 240, 240, 0.80);
+    font-weight: 600;
+}
+
+.message-notification-group .message-collapse-button {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #e6e6e6;
+}
+
+.message-notification-group .message-collapse-button:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Media player card */
+
+.media-message .message-icon {
+    border-radius: 10px !important;
+}
+
+.message-media-control {
+    border-radius: 999px;
+    color: rgba(240, 240, 240, 0.72);
+    transition-duration: 120ms;
+}
+
+.message-media-control:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #ffffff;
+}
+
+.message-media-control:active {
+    background-color: rgba(168, 184, 202, 0.25);
+}
+
+/* Inline notification action buttons */
+
+.notification-button {
+    background-color: rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+}
+
+.notification-button:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Empty state */
+
+.message-list .message-list-placeholder {
+    color: rgba(255, 255, 255, 0.30);
+}
+
+/* Footer */
+
+.message-list-controls .message-list-clear-button {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: none;
+    color: rgba(240, 240, 240, 0.80);
+    transition-duration: 140ms;
+}
+
+.message-list-controls .message-list-clear-button:hover,
+.message-list-controls .message-list-clear-button:focus {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+.message-list-controls .message-list-clear-button:active {
+    background-color: rgba(168, 184, 202, 0.26);
+}
+
+.message-list-controls .message-list-clear-button:insensitive {
+    background-color: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.28);
+}
+
+
+/* =====================================================================
+   5. DATE MENU · CALENDAR + CARDS
+   ===================================================================== */
+
+.datemenu-today-button {
+    background-color: transparent;
+    border-color: transparent;
+    border-radius: 12px;
+    box-shadow: none;
+    transition-duration: 140ms;
+}
+
+.datemenu-today-button:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.datemenu-today-button .day-label {
+    color: rgba(255, 255, 255, 0.58);
+    font-weight: 500;
+}
+
+.datemenu-today-button .date-label {
+    color: #ededed;
+    font-weight: 600;
+}
+
+.calendar {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.calendar .calendar-month-header .calendar-month-label,
+.calendar .calendar-month-header .pager-button {
+    background-color: rgba(255, 255, 255, 0.055);
+    color: #ededed;
+    font-weight: 600;
+    transition-duration: 140ms;
+}
+
+.calendar .calendar-month-header .calendar-month-label:hover,
+.calendar .calendar-month-header .pager-button:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+}
+
+.calendar .calendar-day-heading {
+    background-color: transparent;
+    color: rgba(255, 255, 255, 0.40);
+    font-size: 0.85em;
+    font-weight: 600;
+}
+
+.calendar .calendar-day {
+    background-color: transparent;
+    color: rgba(240, 240, 240, 0.88);
+    font-weight: 500;
+    transition-duration: 120ms;
+}
+
+.calendar .calendar-day.calendar-weekend {
+    color: rgba(255, 255, 255, 0.60);
+}
+
+.calendar .calendar-day.calendar-other-month,
+.calendar .calendar-day.calendar-other-month.calendar-weekend {
+    color: rgba(255, 255, 255, 0.26);
+}
+
+.calendar .calendar-day:hover,
+.calendar .calendar-day:focus {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.calendar .calendar-day:active,
+.calendar .calendar-day:selected {
+    background-color: rgba(168, 184, 202, 0.22);
+    color: #ffffff;
+}
+
+.calendar .calendar-day.calendar-today,
+.calendar .calendar-day.calendar-today:selected {
+    background-color: #5d7186;
+    color: #ffffff !important;
+    font-weight: 700;
+}
+
+.calendar .calendar-day.calendar-today:hover {
+    background-color: #697e93;
+}
+
+/* Event dots: smaller and quieter than Yaru's (recurring events put one
+   under every day, which turned the grid into a dot matrix). */
+.calendar .calendar-day.calendar-day-with-events {
+    background-image: url("calendar-event-dot.svg");
+}
+
+.calendar .calendar-day.calendar-today.calendar-day-with-events {
+    background-image: url("calendar-event-dot-today.svg") !important;
+}
+
+/* Week numbers: plain dim figures, no boxes. */
+.calendar .calendar-week-number {
+    background-color: transparent;
+    color: rgba(255, 255, 255, 0.28);
+    font-size: 0.8em;
+    font-weight: 500;
+}
+
+/* Events / world clocks / weather */
+
+.events-button,
+.world-clocks-button,
+.weather-button {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: none;
+    border-radius: 14px;
+    box-shadow: none;
+    transition-duration: 140ms;
+}
+
+.events-button:hover,
+.world-clocks-button:hover,
+.weather-button:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.events-button:active,
+.world-clocks-button:active,
+.weather-button:active {
+    background-color: rgba(168, 184, 202, 0.16);
+}
+
+.events-button .events-box .events-title,
+.world-clocks-button .world-clocks-header,
+.weather-button .weather-box .weather-header-box .weather-header {
+    color: rgba(255, 255, 255, 0.55);
+    font-weight: 600;
+}
+
+.events-button .events-box .events-list .event-summary {
+    color: #ededed;
+}
+
+.events-button .events-box .events-list .event-time,
+.events-button .events-box .events-list .event-placeholder {
+    color: rgba(255, 255, 255, 0.50);
+}
+
+
+/* =====================================================================
+   6. OVERVIEW, SEARCH, APP GRID
+   ===================================================================== */
+
+/* Seen whenever the wallpaper isn't blurred (Power Saver pauses BMS):
+   deep graphite instead of Yaru's flat #222. */
+#overviewGroup {
+    background-color: #0f0f10;
+    background-gradient-start: #141415;
+    background-gradient-end: #0c0c0d;
+    background-gradient-direction: vertical;
+}
+
+.search-entry {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid transparent;
+    color: rgba(240, 240, 240, 0.78);
+    transition-duration: 140ms;
+}
+
+.search-entry:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #ededed;
+}
+
+.search-entry:focus {
+    background-color: rgba(255, 255, 255, 0.12);
+    border-color: rgba(168, 184, 202, 0.70);
+    box-shadow: none !important;
+    color: #ededed;
+}
+
+.overview-tile,
+.grid-search-result,
+.list-search-result {
+    border-radius: 18px;
+    transition-duration: 140ms;
+}
+
+.overview-tile:hover,
+.overview-tile:focus,
+.grid-search-result:hover,
+.grid-search-result:focus,
+.list-search-result:hover,
+.list-search-result:focus {
+    background-color: rgba(168, 184, 202, 0.15);
+}
+
+/* The keyboard-selected result (Enter launches it): Yaru paints it solid
+   #3f3f3f, which looked like a dark hole in the glass. */
+.overview-tile:selected,
+.overview-tile:highlighted,
+.grid-search-result:selected,
+.grid-search-result:highlighted,
+.list-search-result:selected,
+.list-search-result:highlighted,
+.search-provider-icon:selected,
+.search-provider-icon:highlighted {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.overview-tile:selected:hover,
+.grid-search-result:selected:hover,
+.list-search-result:selected:hover,
+.search-provider-icon:selected:hover {
+    background-color: rgba(255, 255, 255, 0.17);
+}
+
+.overview-tile:active,
+.grid-search-result:active,
+.list-search-result:active {
+    background-color: rgba(168, 184, 202, 0.25);
+}
+
+.search-section-content {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-radius: 18px;
+}
+
+/* Window previews: rounded like the windows, slate when hovered. */
+.window-clone-border {
+    border-radius: 16px;
+    border-color: rgba(168, 184, 202, 0.65);
+}
+
+/* Overview close button = the titlebar close button: a rose circle with a
+   dark glyph, so closing looks the same everywhere. */
+.window-close {
+    background-color: #ce7477;
+    color: #181a1f;
+    border: 1px solid rgba(8, 8, 9, 0.30);
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.30);
+    padding: 4px;
+    height: 24px;
+    width: 24px;
+}
+
+.window-close StIcon {
+    icon-size: 16px;
+}
+
+.window-close:hover  { background-color: #dc8184; }
+.window-close:active { background-color: #b95e63; }
+
+.window-caption {
+    background-color: rgba(18, 18, 19, 0.92);
+    color: #ededed;
+    border-radius: 999px;
+}
+
+/* App folders */
+
+.app-folder {
+    background-color: rgba(255, 255, 255, 0.08);
+    border: none;
+    transition-duration: 140ms;
+}
+
+.app-folder:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.app-folder:active {
+    background-color: rgba(168, 184, 202, 0.22);
+}
+
+.app-folder-dialog {
+    background-color: #171718;
+    border: none;
+}
+
+.app-folder-dialog .folder-name-label {
+    color: #ededed;
+    font-weight: 600;
+}
+
+.app-folder-dialog .folder-name-container .folder-name-entry {
+    background-color: #212123;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    color: #ededed;
+}
+
+.app-folder-dialog .folder-name-container .folder-name-entry:focus {
+    border-color: rgba(168, 184, 202, 0.70);
+    box-shadow: none !important;
+}
+
+.app-folder-dialog .icon-button,
+.app-folder-dialog .page-navigation-arrow {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: none;
+    color: #e6e6e6;
+    transition-duration: 140ms;
+}
+
+.app-folder-dialog .icon-button:hover,
+.app-folder-dialog .page-navigation-arrow:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+.page-indicator .page-indicator-icon {
+    background-color: rgba(255, 255, 255, 0.28);
+}
+
+.page-indicator:checked .page-indicator-icon {
+    background-color: #a8b8ca;
+}
+
+/* Dash to Dock: its look comes from Blur My Shell's light "Graphite bars"
+   glass (extensions.d/blur-my-shell.ini). The hairline shows when BMS is paused. */
+#dashtodockContainer #dash .dash-background {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+#dashtodockContainer .show-apps .overview-icon,
+#dashtodockContainer .dash-item-container .app-well-app .overview-icon {
+    transition-duration: 140ms;
+}
+
+/* Dash to Dock: Super+number overlays */
+
+#dashtodockContainer #dash .number-overlay {
+    color: #ededed;
+    background-color: rgba(24, 24, 26, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.30);
+    border-radius: 99px;
+    font-weight: bold;
+}
+
+
+/* =====================================================================
+   7. OSDs, SWITCHERS, DIALOGS
+   ===================================================================== */
+
+.osd-window,
+.resize-popup,
+.switcher-list,
+.workspace-switcher,
+.screenshot-ui-panel,
+#LookingGlassDialog {
+    background-color: rgba(23, 23, 24, 0.97);
+    border: none;
+    box-shadow: none;
+}
+
+.switcher-list .item-box {
+    border-radius: 14px;
+    transition-duration: 120ms;
+}
+
+.switcher-list .item-box:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.switcher-list .item-box:selected {
+    background-color: rgba(168, 184, 202, 0.24);
+}
+
+.osd-window .level {
+    -barlevel-active-background-color: #a8b8ca;
+    -barlevel-background-color: rgba(255, 255, 255, 0.16);
+}
+
+.modal-dialog {
+    background-color: #171718;
+    border: none;
+    box-shadow: none;
+}
+
+.modal-dialog-linked-button {
+    background-color: #262628;
+    color: #e6e6e6;
+    border-color: rgba(255, 255, 255, 0.06);
+    transition-duration: 140ms;
+}
+
+.modal-dialog-linked-button:hover  { background-color: #2f2f32; }
+.modal-dialog-linked-button:active { background-color: #4a5a6b; }
+
+.modal-dialog-linked-button:focus {
+    background-color: #2c2c2f;
+    box-shadow: inset 0 0 0 1px rgba(168, 184, 202, 0.70);
+}
+
+/* Power-off: the destructive button gets a muted rose. */
+.end-session-dialog .modal-dialog-linked-button:last-child {
+    background-color: rgba(150, 78, 86, 0.80);
+}
+
+.end-session-dialog .modal-dialog-linked-button:last-child:hover {
+    background-color: rgba(170, 88, 96, 0.90);
+}
+
+.login-dialog-prompt-entry,
+.login-dialog .login-dialog-prompt-entry {
+    background-color: #262628;
+    color: rgba(240, 240, 240, 0.85);
+}
+
+.login-dialog-prompt-entry:focus {
+    box-shadow: inset 0 0 0 2px #a8b8ca !important;
+}
+
+
+/* Lock screen: styled by extensions/graphite-lockscreen@linux-themer/stylesheet.css.
+   user-theme is switched off while the screen is locked (it has no
+   "unlock-dialog" session mode), so rules here never reach the lock screen. */
+
+
+/* =====================================================================
+   8. NO RECTANGULAR HALOS
+   BMS's outer blur shadows painted square halos around rounded popups
+   on GNOME 50.  Keep every floating surface shadow-free.
+   ===================================================================== */
+
+.popup-menu-content,
+.candidate-popup-content,
+.quick-settings,
+.quick-toggle-menu,
+.osd-window,
+.resize-popup,
+.switcher-list,
+.workspace-switcher,
+.modal-dialog,
+.run-dialog,
+.app-folder-dialog,
+.notification-banner,
+.snap-assistant {
+    box-shadow: none !important;
+}
+
+
+/* =====================================================================
+   9. WHEN BLUR MY SHELL IS ACTIVE
+   St ranks extension stylesheets above the theme, even against higher
+   specificity + !important (verified with dev/st-query.sh and
+   ST_EXTRA_CSS=<bms>/stylesheet.css).  So while BMS runs, its glass
+   styling owns popup and notification surfaces.  That is fine: BMS
+   gives every card its own blur layer, so stacked cards are blurred
+   rather than legible.  The opaque deck above applies whenever BMS is
+   paused (Power Saver) or its popup background override is off.
+   ===================================================================== */

@@ -1,0 +1,394 @@
+/* =====================================================================
+   PC THEME · GTK 4 / libadwaita user stylesheet
+   ---------------------------------------------------------------------
+   Live path : ~/.config/gtk-4.0/gtk.css  ->  this file (symlink)
+   Also feeds: mutter-x11-frames  (titlebars of X11 / XWayland apps such
+               as VLC, Zoom, Spotify and Qt apps forced onto xcb)
+               Chrome / Electron (they rasterise GTK4 title buttons)
+   Sibling   : ../gtk-3.0/gtk.css  keep palette + geometry in sync.
+
+   Reload    : close and reopen the app.  themer apply (re-run)  restarts the
+               mutter-x11-frames helper for X11 titlebars.
+   ===================================================================== */
+
+
+/* =====================================================================
+   1. PALETTE
+   One titlebar colour for every toolkit is what makes windows look like
+   they belong to the same desktop.  The values are neutral graphite
+   tones that sit between the top panel (#0f0f10) and app content.
+   ===================================================================== */
+
+@define-color pc_base            #1c1c1e;   /* window + titlebar base   */
+@define-color pc_base_backdrop   #1a1a1c;   /* unfocused titlebar       */
+@define-color pc_base_view       #1e1e20;   /* text views, lists        */
+@define-color pc_base_raised     #2c2c2f;   /* popovers, dialogs        */
+@define-color pc_fg             #e6e6e6;
+@define-color pc_hairline       rgba(0, 0, 0, 0.26);
+@define-color pc_edge           rgba(255, 255, 255, 0.08);
+
+/* Window-control colours (rose / amber / sage). */
+@define-color pc_close          #CE7477;
+@define-color pc_close_hover    #DC8184;
+@define-color pc_close_active   #B95E63;
+@define-color pc_min            #C4A164;
+@define-color pc_min_hover      #D1AF70;
+@define-color pc_min_active     #A98750;
+@define-color pc_max            #72A58A;
+@define-color pc_max_hover      #80B398;
+@define-color pc_max_active     #59866F;
+@define-color pc_glyph          #181a1f;
+@define-color pc_idle           rgba(240, 240, 240, 0.24);  /* unfocused */
+
+/* libadwaita reads these variables everywhere (Nautilus, Settings,
+   Text Editor, Calculator, Clocks, ...). */
+:root {
+    --window-bg-color: rgba(26, 26, 29, 0.58);   /* glass: Blur My Shell shows through */
+    --window-fg-color: #e6e6e6;
+    --view-bg-color: #1e1e20;
+    --view-fg-color: #e6e6e6;
+    --headerbar-bg-color: #1c1c1e;
+    --headerbar-backdrop-color: #1a1a1c;
+    --headerbar-fg-color: #e6e6e6;
+    --headerbar-border-color: #e6e6e6;
+    --headerbar-shade-color: rgba(0, 0, 0, 0.26);
+    --headerbar-darker-shade-color: rgba(0, 0, 0, 0.5);
+    --dialog-bg-color: #2c2c2f;
+    --dialog-fg-color: #e6e6e6;
+    --popover-bg-color: #2c2c2f;
+    --popover-fg-color: #e6e6e6;
+    --popover-shade-color: rgba(0, 0, 0, 0.30);
+    --card-bg-color: rgba(255, 255, 255, 0.06);
+    --card-fg-color: #e6e6e6;
+    --card-shade-color: rgba(0, 0, 0, 0.30);
+    --thumbnail-bg-color: #2c2c2f;
+    --sidebar-bg-color: rgba(255, 255, 255, 0.07);
+    --sidebar-backdrop-color: rgba(255, 255, 255, 0.05);
+    --sidebar-fg-color: #e6e6e6;
+    --sidebar-shade-color: rgba(0, 0, 0, 0.26);
+    --sidebar-border-color: rgba(0, 0, 0, 0.30);
+    --secondary-sidebar-bg-color: rgba(255, 255, 255, 0.05);
+    --secondary-sidebar-backdrop-color: rgba(255, 255, 255, 0.035);
+    --overview-bg-color: #18181a;
+    --shade-color: rgba(0, 0, 0, 0.30);
+    --window-radius: 12px;
+
+    /* Accent: the same slate as the shell (libadwaita's own "slate" is
+       #6f8396, a touch lighter; pinned so toggles match exactly). */
+    --accent-bg-color: #5d7186;
+    --accent-fg-color: #ffffff;
+    --accent-color: #a8b8ca;
+}
+
+
+/* =====================================================================
+   2. WINDOW SHAPE
+   12px everywhere (libadwaita defaults to 15px, Yaru GTK3 to 12px).
+   Blur My Shell's application corner radius is set to the same value.
+   ===================================================================== */
+
+window.csd {
+    border-radius: 12px;
+}
+
+/* Window body = translucent graphite.  Blur My Shell blurs the wallpaper
+   behind every window (opacity 255, static), so wherever an app shows the
+   window background (libadwaita header areas, sidebars, settings pages) it
+   looks frosted.  Content views, popovers and dialogs stay opaque.
+   Not for X11 frames or the Desktop Icons window. */
+window.background:not(.ssd-frame):not(.desktopwindow):not(.testwindow) {
+    background-color: rgba(26, 26, 29, 0.58);
+}
+
+window.csd.maximized,
+window.csd.fullscreen,
+window.csd.tiled,
+window.csd.tiled-top,
+window.csd.tiled-left,
+window.csd.tiled-right,
+window.csd.tiled-bottom {
+    border-radius: 0;
+}
+
+
+/* =====================================================================
+   3. TITLEBARS
+   Standalone header bars (GTK4 Yaru apps, X11 frames, Chrome/Electron)
+   get the same graphite as libadwaita's blended tool-bar headers plus the
+   single hairline libadwaita uses for its own standalone headers.
+   ===================================================================== */
+
+headerbar {
+    background-color: @pc_base;
+    background-image: none;
+    color: @pc_fg;
+    border-color: @pc_edge;
+    box-shadow: inset 0 -1px @pc_hairline;
+}
+
+headerbar:backdrop {
+    background-color: @pc_base_backdrop;
+    background-image: none;
+}
+
+/* Header bars that live inside a tool-bar view stay flat (libadwaita). */
+toolbarview > .top-bar headerbar,
+headerbar.flat {
+    background: none;
+    box-shadow: none;
+}
+
+/* libadwaita fades a standalone header to 50% when unfocused, but not a
+   tool-bar one, so controls looked different per app.  Fade only the
+   title text instead, in every header. */
+headerbar:backdrop > windowhandle,
+toolbarview > .top-bar:backdrop > windowhandle,
+toolbarview > .bottom-bar:backdrop > windowhandle {
+    filter: none;
+}
+
+headerbar:backdrop .title,
+headerbar:backdrop .subtitle,
+headerbar:backdrop windowtitle {
+    opacity: 0.68;
+    transition: opacity 200ms ease-out;
+}
+
+
+/* =====================================================================
+   4. WINDOW CONTROLS · native GTK4 + libadwaita
+   The transparent outer button keeps GTK's hit area; the image node is
+   the visible 16px circle.  Measured: 16x16 circles, 26px centre to
+   centre, close-button centre 20px from the window edge.
+   ===================================================================== */
+
+headerbar windowcontrols {
+    border-spacing: 3px;
+}
+
+headerbar windowcontrols button.close,
+headerbar windowcontrols button.minimize,
+headerbar windowcontrols button.maximize {
+    min-width: 16px;
+    min-height: 16px;
+    padding: 0;
+    margin: 0 5px 0 2px;
+    border: none;
+    border-radius: 9999px;
+    background: transparent;
+    box-shadow: none;
+    color: transparent;
+}
+
+headerbar windowcontrols button.close {
+    margin-left: 6px;
+}
+
+headerbar windowcontrols button.close:hover,
+headerbar windowcontrols button.minimize:hover,
+headerbar windowcontrols button.maximize:hover,
+headerbar windowcontrols button.close:active,
+headerbar windowcontrols button.minimize:active,
+headerbar windowcontrols button.maximize:active {
+    background: transparent;
+    box-shadow: none;
+}
+
+headerbar windowcontrols button.close > image,
+headerbar windowcontrols button.minimize > image,
+headerbar windowcontrols button.maximize > image {
+    min-width: 12px;
+    min-height: 12px;
+    padding: 2px;
+    margin: 0;
+    border: none;
+    border-radius: 9999px;
+    outline: none;
+
+    /* Glyph is present (Chromium needs the node) but invisible. */
+    color: transparent;
+    -gtk-icon-size: 12px;
+    -gtk-icon-style: symbolic;
+    -gtk-icon-shadow: none;
+    -gtk-icon-transform: none;
+
+    background-image: linear-gradient(to bottom,
+                                      rgba(255, 255, 255, 0.16) 0%,
+                                      rgba(255, 255, 255, 0.04) 48%,
+                                      rgba(0, 0, 0, 0.10) 100%);
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.14),
+                inset 0 -1px rgba(0, 0, 0, 0.12),
+                0 0 0 1px rgba(8, 8, 9, 0.30),
+                0 1px 2px rgba(6, 6, 7, 0.18);
+
+    transition: background-color 140ms ease-out,
+                box-shadow 140ms ease-out,
+                color 110ms ease-out;
+}
+
+headerbar windowcontrols button.close    > image { background-color: @pc_close; }
+headerbar windowcontrols button.minimize > image { background-color: @pc_min; }
+headerbar windowcontrols button.maximize > image { background-color: @pc_max; }
+
+/* Hover: brighten, lift slightly, reveal that button's glyph. */
+headerbar windowcontrols button.close:hover    > image { background-color: @pc_close_hover; }
+headerbar windowcontrols button.minimize:hover > image { background-color: @pc_min_hover; }
+headerbar windowcontrols button.maximize:hover > image { background-color: @pc_max_hover; }
+
+headerbar windowcontrols button.close:hover > image,
+headerbar windowcontrols button.minimize:hover > image,
+headerbar windowcontrols button.maximize:hover > image {
+    color: @pc_glyph;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.20),
+                inset 0 -1px rgba(0, 0, 0, 0.11),
+                0 0 0 1px rgba(8, 10, 15, 0.34),
+                0 2px 4px rgba(6, 8, 13, 0.24);
+}
+
+/* Pressed: darker and recessed. */
+headerbar windowcontrols button.close:active    > image { background-color: @pc_close_active; }
+headerbar windowcontrols button.minimize:active > image { background-color: @pc_min_active; }
+headerbar windowcontrols button.maximize:active > image { background-color: @pc_max_active; }
+
+headerbar windowcontrols button.close:active > image,
+headerbar windowcontrols button.minimize:active > image,
+headerbar windowcontrols button.maximize:active > image {
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.04));
+    box-shadow: inset 0 1px 2px rgba(5, 7, 11, 0.32),
+                0 0 0 1px rgba(8, 10, 15, 0.30);
+}
+
+/* Unfocused window: neutral grey dots, colour returns on hover. */
+headerbar windowcontrols button.close:backdrop > image,
+headerbar windowcontrols button.minimize:backdrop > image,
+headerbar windowcontrols button.maximize:backdrop > image {
+    background-color: @pc_idle;
+    background-image: none;
+    box-shadow: inset 0 0 0 1px rgba(10, 10, 11, 0.22);
+}
+
+headerbar windowcontrols button.close:backdrop:hover    > image { background-color: @pc_close; }
+headerbar windowcontrols button.minimize:backdrop:hover > image { background-color: @pc_min; }
+headerbar windowcontrols button.maximize:backdrop:hover > image { background-color: @pc_max; }
+
+
+/* =====================================================================
+   5. WINDOW CONTROLS · Chrome / Electron
+   Chromium builds synthetic style contexts and paints on the *button*
+   (classes .titlebutton), not the image.  Paths seen in the wild:
+     window.background.csd headerbar.header-bar.titlebar windowcontrols
+     window.background.csd headerbar.default-decoration.titlebar ...
+   16px + 2px + 2px margins + Chromium's own 6px gap = 26px pitch,
+   identical to section 4.
+   ===================================================================== */
+
+headerbar windowcontrols button.titlebutton.close,
+headerbar windowcontrols button.titlebutton.minimize,
+headerbar windowcontrols button.titlebutton.maximize {
+    min-width: 16px;
+    min-height: 16px;
+    padding: 0;
+    margin: 0 2px;
+    border: none;
+    border-radius: 9999px;
+    color: transparent;
+    background-image: linear-gradient(to bottom,
+                                      rgba(255, 255, 255, 0.16),
+                                      rgba(0, 0, 0, 0.10));
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.14),
+                0 0 0 1px rgba(8, 8, 9, 0.30);
+}
+
+headerbar windowcontrols button.titlebutton.close { margin-left: 6px; }
+
+headerbar windowcontrols button.titlebutton.close    { background-color: @pc_close; }
+headerbar windowcontrols button.titlebutton.minimize { background-color: @pc_min; }
+headerbar windowcontrols button.titlebutton.maximize { background-color: @pc_max; }
+
+headerbar windowcontrols button.titlebutton.close:hover    { background-color: @pc_close_hover; }
+headerbar windowcontrols button.titlebutton.minimize:hover { background-color: @pc_min_hover; }
+headerbar windowcontrols button.titlebutton.maximize:hover { background-color: @pc_max_hover; }
+
+headerbar windowcontrols button.titlebutton.close:active    { background-color: @pc_close_active; }
+headerbar windowcontrols button.titlebutton.minimize:active { background-color: @pc_min_active; }
+headerbar windowcontrols button.titlebutton.maximize:active { background-color: @pc_max_active; }
+
+headerbar windowcontrols button.titlebutton:backdrop {
+    background-color: @pc_idle;
+    background-image: none;
+    box-shadow: inset 0 0 0 1px rgba(10, 10, 11, 0.22);
+}
+
+headerbar windowcontrols button.titlebutton.close:backdrop:hover    { background-color: @pc_close; }
+headerbar windowcontrols button.titlebutton.minimize:backdrop:hover { background-color: @pc_min; }
+headerbar windowcontrols button.titlebutton.maximize:backdrop:hover { background-color: @pc_max; }
+
+/* The image sits on top of the painted button: no second circle. */
+headerbar windowcontrols button.titlebutton > image,
+headerbar windowcontrols button.titlebutton image {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    color: transparent;
+    -gtk-icon-shadow: none;
+}
+
+/* Chromium versions differ in whether the glyph colour comes from the
+   button or the image context: set both. */
+headerbar windowcontrols button.titlebutton:hover,
+headerbar windowcontrols button.titlebutton:hover image {
+    color: rgba(24, 27, 29, 0.88);
+}
+
+
+/* =====================================================================
+   6. SIDEBARS · frosted glass, a step LIGHTER than the content like stock
+   libadwaita (a darker sidebar made apps look flat and dated).
+   ===================================================================== */
+
+navigation-split-view > .sidebar-pane,
+overlay-split-view > .sidebar-pane,
+.sidebar-pane {
+    background-color: rgba(255, 255, 255, 0.07);   /* a lighter pane of glass */
+    background-image: none;
+    box-shadow: inset -1px 0 rgba(0, 0, 0, 0.22),
+                inset -2px 0 rgba(255, 255, 255, 0.03);
+}
+
+window:backdrop .sidebar-pane,
+.sidebar-pane:backdrop {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.sidebar-pane .sidebar,
+.sidebar-pane .navigation-sidebar,
+.sidebar-pane placessidebar,
+.sidebar-pane stacksidebar,
+.sidebar-pane scrolledwindow,
+.sidebar-pane viewport,
+.sidebar-pane list {
+    background: transparent;
+}
+
+.sidebar-pane row {
+    border-radius: 8px;
+}
+
+.sidebar-pane row:selected {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #f2f2f2;
+}
+
+.sidebar-pane row:selected:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+
+/* =====================================================================
+   7. SMALL TOUCHES
+   ===================================================================== */
+
+/* Keyboard focus ring in the slate accent. */
+*:focus-visible {
+    outline-color: rgba(168, 184, 202, 0.65);
+}

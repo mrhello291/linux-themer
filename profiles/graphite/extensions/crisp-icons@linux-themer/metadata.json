@@ -1,0 +1,7 @@
+{
+  "uuid": "crisp-icons@linux-themer",
+  "name": "Crisp zoomed icons",
+  "description": "Redraws dock and app-grid icons at full resolution while they are scaled up (Flourish hover zoom), so they stay sharp instead of being stretched.",
+  "shell-version": ["50"],
+  "url": "https://github.com/mrhello291/linux-themer"
+}
