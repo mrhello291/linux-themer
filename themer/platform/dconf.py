@@ -27,11 +27,18 @@ def split(key: str) -> tuple[str, str]:
     return path + "/", name
 
 
+def extension_schema_dirs() -> list[str]:
+    """schemas/ folders of installed shell extensions (theirs aren't in the global schema dir)."""
+    import glob
+    import os
+    data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.environ.get("HOME", ""), ".local/share")
+    dirs = glob.glob(os.path.join(data, "gnome-shell/extensions/*/schemas"))
+    dirs += glob.glob("/usr/share/gnome-shell/extensions/*/schemas")
+    return [d for d in dirs if os.path.exists(os.path.join(d, "gschemas.compiled"))]
+
+
 class DconfCLI(DconfBackend):
     """The real dconf (through the session bus in our environment)."""
-
-    def __init__(self):
-        self._schemas: set[str] | None = None
 
     def read(self, key):
         out = proc.output(["dconf", "read", key])
@@ -43,21 +50,27 @@ class DconfCLI(DconfBackend):
     def reset(self, key):
         proc.run(["dconf", "reset", key])
 
-    def _schema_for(self, key: str) -> str | None:
-        if self._schemas is None:
-            res = proc.run(["gsettings", "list-schemas"], check=False)
-            self._schemas = set(res.stdout.split()) if res.returncode == 0 else set()
-        path, _ = split(key)
-        schema = path.strip("/").replace("/", ".")
-        return schema if schema in self._schemas else None
-
     def default(self, key):
-        schema = self._schema_for(key)
-        if not schema:
-            return None
-        _, name = split(key)
-        res = proc.run(["gsettings", "get", schema, name], check=False)
-        return res.stdout.strip() or None if res.returncode == 0 else None
+        """The schema's default (vendor overrides included), read from the schema itself.
+
+        Not `gsettings get`: that returns the current value once the key is set.
+        The schema id is guessed from the path, which is how non-relocatable
+        schemas (org.gnome.shell, extension schemas …) are laid out.
+        """
+        from gi.repository import Gio
+        path, name = split(key)
+        schema_id = path.strip("/").replace("/", ".")
+        sources = [Gio.SettingsSchemaSource.get_default()]
+        for d in extension_schema_dirs():
+            try:
+                sources.append(Gio.SettingsSchemaSource.new_from_directory(d, None, False))
+            except Exception:
+                continue
+        for src in sources:
+            schema = src.lookup(schema_id, True) if src else None
+            if schema and schema.get_path() == path and schema.has_key(name):
+                return schema.get_key(name).get_default_value().print_(True)
+        return None
 
 
 class MemoryDconf(DconfBackend):
