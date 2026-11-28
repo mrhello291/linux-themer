@@ -1,0 +1,59 @@
+"""Backups: anything themer moves out of the way, kept until it's put back.
+
+Each backup is a folder `<id>/` holding the moved item under its own name, plus
+`origin.json` recording where it came from, so a person can always restore by
+hand.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import time
+import uuid
+from pathlib import Path
+
+from themer.core.errors import OpError
+from themer.core.fs import lexists, remove_path
+
+
+class Backups:
+    def __init__(self, root: Path):
+        self.root = Path(root)
+
+    def stash(self, path: Path) -> str:
+        """Move path into a new backup; return its id."""
+        path = Path(path)
+        bid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
+        folder = self.root / bid
+        folder.mkdir(parents=True)
+        (folder / "origin.json").write_text(json.dumps({"path": str(path), "at": int(time.time())}))
+        shutil.move(str(path), str(folder / path.name))
+        return bid
+
+    def item(self, bid: str) -> Path:
+        meta = json.loads((self.root / bid / "origin.json").read_text())
+        return self.root / bid / Path(meta["path"]).name
+
+    def exists(self, bid: str) -> bool:
+        return (self.root / bid / "origin.json").exists()
+
+    def restore(self, bid: str, dest: Path) -> None:
+        """Move the backup back to dest (which must be free) and drop the backup."""
+        dest = Path(dest)
+        if lexists(dest):
+            raise OpError(f"can't restore backup {bid}: {dest} is in the way")
+        item = self.item(bid)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if lexists(item):
+            shutil.move(str(item), str(dest))
+        self.discard(bid)
+
+    def discard(self, bid: str) -> None:
+        folder = self.root / bid
+        if folder.exists():
+            remove_path(folder)
+        try:
+            os.rmdir(self.root)
+        except OSError:
+            pass
