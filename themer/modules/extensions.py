@@ -119,8 +119,10 @@ class Extensions(Module):
                             where, tuple(switches)))
         for uuid in profile.section("conflicts").get("disable-extensions", []):
             name = _find_metadata(uuid, {}, paths).get("name") or _title(uuid)
-            out.append(Item(conflict_key(uuid), f"Keep {name} off",
-                            "It clashes with this profile, so it's switched off while the profile is applied.",
+            out.append(Item(conflict_key(uuid), f"Switch off {name} (clashes)",
+                            f"Not an extension this profile adds: {name} is already on your system and "
+                            "clashes with the profile, so it's switched off while the profile is applied and "
+                            "back on when it's removed. Untick to leave it on.",
                             "[conflicts] in theme.toml",
                             (Switch("value", "conflicts.disable-extensions", uuid),)))
         return out
