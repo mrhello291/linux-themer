@@ -9,59 +9,29 @@ then comes back. themer's lock is only taken while applying.
 """
 from __future__ import annotations
 
-import argparse
 import locale
 import os
 import sys
+from typing import Protocol
 
-from themer.commands import apply as apply_cmd
-from themer.commands.common import App
 from themer.core.errors import ThemerError
-from themer.inspect import view
-from themer.manifest import loader, overlay
+from themer.inspect.view import Catalog
 from themer.ui.render import TextScreen, draw
 from themer.ui.state import State
 
 
-class Session:
-    """Loading the catalog and saving switches, for one profile."""
+class Session(Protocol):
+    """What the ui needs from the outside (commands/inspect.py provides it)."""
+    ref: str
 
-    def __init__(self, args):
-        self.args = args
-        app = App(args)
-        self.profile_id = app.load_profile(args.profile or app.active_ref(), switched=False).id
-        self.ref = args.profile or self.profile_id
-
-    def catalog(self) -> view.Catalog:
-        app = App(self.args)            # fresh ledger and config every time
-        return view.build(app, app.load_profile(self.ref, switched=False))
-
-    def overlay_file(self):
-        app = App(self.args)
-        return app.paths.overlay(self.profile_id) / loader.OVERLAY_MANIFEST
-
-    def save(self, st: State) -> None:
-        f = self.overlay_file()
-        f.parent.mkdir(parents=True, exist_ok=True)
-        overlay.write(f, st.wanted)
-
-    def apply(self) -> int:
-        a = argparse.Namespace(profile=self.ref, dry_run=True, allow_hooks=False, yes=False, offline=False,
-                               verbose=getattr(self.args, "verbose", 0), quiet=False)
-        print()
-        apply_cmd.run(a)
-        print()
-        if not App(self.args).console.confirm("Apply these changes?"):
-            print("Nothing applied.")
-            return 0
-        a.dry_run = False
-        return apply_cmd.run(a)
+    def catalog(self) -> Catalog: ...
+    def save(self, st: State) -> str: ...       # returns where it saved, for the status line
+    def apply(self) -> int: ...                 # in the normal terminal: preview, ask, apply
 
 
-def run(args) -> int:
-    session = Session(args)
-    if args.snapshot:
-        return snapshot(session, args.snapshot, args.keys or "")
+def run(session: Session, snapshot_size: str | None = None, keys: str = "") -> int:
+    if snapshot_size:
+        return snapshot(session, snapshot_size, keys)
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise ThemerError("themer ui needs a terminal (`themer show` prints the same information)")
     import curses
@@ -127,9 +97,9 @@ def _loop(win, st: State, session: Session) -> str:
         if action in ("save", "save-quit"):
             st.message = "Saving…"
             scr.redraw(st)
-            session.save(st)
+            where = session.save(st)
             st.reload(session.catalog())
-            st.message = f"Saved in {App(session.args).paths.show(session.overlay_file())} · a applies it"
+            st.message = f"Saved in {where} · a applies it"
             if action == "save-quit":
                 return "quit"
         elif action == "refresh":

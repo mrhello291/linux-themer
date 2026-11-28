@@ -172,6 +172,39 @@ def apply_args(args, profile: str) -> argparse.Namespace:
 
 
 # --- ui ------------------------------------------------------------------------------
+class Session:
+    """Loading, saving and applying for `themer ui` (ui/app.py only draws and reads keys)."""
+
+    def __init__(self, args):
+        self.args = args
+        app = App(args)
+        self.profile_id = load(app, args.profile or app.active_ref()).id
+        self.ref = args.profile or self.profile_id
+
+    def catalog(self) -> view.Catalog:
+        app = App(self.args)            # fresh ledger and config every time
+        return view.build(app, load(app, self.ref))
+
+    def save(self, st) -> str:
+        app = App(self.args)
+        f = app.paths.overlay(self.profile_id) / loader.OVERLAY_MANIFEST
+        f.parent.mkdir(parents=True, exist_ok=True)
+        overlay.write(f, st.wanted)
+        return app.paths.show(f)
+
+    def apply(self) -> int:
+        a = apply_args(self.args, self.ref)
+        a.dry_run, a.yes = True, False
+        print()
+        apply_cmd.run(a)
+        print()
+        if not App(self.args).console.confirm("Apply these changes?"):
+            print("Nothing applied.")
+            return 0
+        a.dry_run = False
+        return apply_cmd.run(a)
+
+
 def run_ui(args) -> int:
     from themer.ui import app as ui_app
-    return ui_app.run(args)
+    return ui_app.run(Session(args), args.snapshot, args.keys or "")
