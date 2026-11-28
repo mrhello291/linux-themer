@@ -35,7 +35,7 @@ SECTIONS: dict[str, dict | type] = {
 }
 
 ITEM_KEYS = {
-    "font": {"family": str, "source": str, "sha256": str, "files": list, "strip": int, "remove": bool},
+    "font": {"family": str, "source": ANY, "sha256": ANY, "files": list, "strip": int, "remove": bool},
     "extension": {"uuid": str, "source": str, "version": ANY, "enable": bool, "build": str,
                   "subdir": str, "prefer": str, "remove": bool},
     "icons.pack": {"name": str, "source": str, "sha256": str, "strip": int, "steps": list,

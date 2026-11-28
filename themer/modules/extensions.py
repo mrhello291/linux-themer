@@ -122,8 +122,9 @@ class Extensions(Module):
                 raise SourceError(f"version {ext['version']} wanted, extensions.gnome.org offers "
                                   f"{rel['version']} for GNOME {pc.shell_major}")
             pin = {"version": rel["version"], "version_tag": rel["version_tag"], "sha256": None}
-            pc.console.warn(f"extension {uuid} isn't pinned; using v{pin['version']} "
-                            "(`themer lock` pins it)")
+            if not pins.quiet:
+                pc.console.warn(f"extension {uuid} isn't pinned; using v{pin['version']} "
+                                "(`themer lock` pins it)")
         url = ego.download_url(uuid, pin["version_tag"])
         zipfile, sha = fetch.fetch(url, pin.get("sha256"), pc.paths, offline=pc.offline)
         pins.learned.setdefault("extensions", {})[uuid] = {

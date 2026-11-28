@@ -53,23 +53,32 @@ class Fonts(Module):
             if "family" not in font or "source" not in font:
                 raise ManifestError("[[font]] needs family and source")
             fam = font["family"]
-            raw, pin = resolve.unpack(pc.store, "fonts", _slug(fam), font["source"],
-                                      sha256=font.get("sha256"), strip=font.get("strip", 0),
-                                      pins=pc.facts["pins"], profile_root=pc.profile.root,
-                                      console=pc.console)
+            sources = font["source"] if isinstance(font["source"], list) else [font["source"]]
+            shas = font.get("sha256") or [None] * len(sources)
+            shas = shas if isinstance(shas, list) else [shas]
+            if len(shas) != len(sources):
+                raise ManifestError(f"font {fam}: one sha256 per source")
+            raws, pins_used = [], []
+            for src, sha in zip(sources, shas):
+                raw, pin = resolve.unpack(pc.store, "fonts", _slug(fam), src, sha256=sha,
+                                          strip=font.get("strip", 0), pins=pc.facts["pins"],
+                                          profile_root=pc.profile.root, console=pc.console)
+                raws.append(raw)
+                pins_used.append(pin)
             patterns = font.get("files") or [f"**/{e}" for e in FONT_EXT]
 
-            def build(out: Path, raw=raw, patterns=patterns, fam=fam):
+            def build(out: Path, raws=raws, patterns=patterns, fam=fam):
                 n = 0
-                for pat in patterns:
-                    for f in sorted(raw.glob(pat)) if raw.is_dir() else [raw]:
-                        if f.is_file():
-                            shutil.copy2(f, out / f.name)
-                            n += 1
+                for raw in raws:
+                    for pat in patterns:
+                        for f in sorted(raw.glob(pat)):
+                            if f.is_file():
+                                shutil.copy2(f, out / f.name)
+                                n += 1
                 if not n:
                     raise ManifestError(f"font {fam}: no files match {patterns}")
 
-            built = pc.store.ensure("fonts", _slug(fam), key_of(pin, patterns), build)
+            built = pc.store.ensure("fonts", _slug(fam), key_of(pins_used, patterns), build)
             ops.append(LinkOp(built, base / _slug(fam), effects=("fonts",)))
         local = pc.profile.file("fonts")
         if local and local.is_dir():

@@ -20,6 +20,7 @@ class Pins:
     def __init__(self, lock: dict):
         self.lock = lock
         self.learned: dict[str, dict] = {"downloads": {}, "git": {}}
+        self.quiet = False     # True while `themer lock` is pinning: no "not pinned" warnings
 
     def sha(self, url: str, explicit: str | None) -> str | None:
         return explicit or self.lock.get("downloads", {}).get(url)
@@ -55,7 +56,7 @@ def unpack(store: Store, kind: str, name: str, source: str, *, sha256: str | Non
     if source.startswith(("https://", "http://")):
         pinned = pins.sha(source, sha256)
         file, got = fetch.fetch(source, pinned, store.paths, offline=store.offline)
-        if not pinned:
+        if not pinned and not pins.quiet:
             console.warn(f"{name}: download isn't pinned; `themer lock` will record sha256 {got[:12]}…")
         pins.learned["downloads"][source] = got
         hint = source.split("?")[0].rsplit("/", 1)[-1]

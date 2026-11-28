@@ -1,6 +1,7 @@
 """dconf: GNOME settings from dconf/*.ini, extensions.d/*.ini and theme.toml.
 
     dconf/*.ini, extensions.d/*.ini     `dconf dump` format: [org/gnome/desktop/interface] key=value
+    dconf/*.toml                        [dict] / [list-add] / [list-remove] tables, as below
     [settings]                          "/org/gnome/desktop/interface/accent-color" = "'slate'"
     [dconf.dict."/org/…/pipelines"]     entry = "GVariant value"    (one dictionary entry)
     [dconf.list-add]                    "/org/…/key" = ["item", …]  (items of a string list)
@@ -15,6 +16,8 @@ import configparser
 from pathlib import Path
 
 from themer.core.errors import ManifestError
+from themer.manifest.loader import read_toml
+from themer.manifest.merge import merge
 from themer.modules.base import Module
 from themer.ops.dconf import DconfDictOp, DconfKeyOp, DconfListOp
 from themer.platform.placeholders import Unresolved
@@ -61,7 +64,14 @@ class Dconf(Module):
                                                                  effects=EFFECTS.get(k, ())))
             if op:
                 ops.append(op)
-        sec = pc.profile.section("dconf")
+        sec = dict(pc.profile.section("dconf"))
+        for rel, f in pc.profile.files("dconf", "*.toml").items():
+            data = read_toml(f)
+            unknown = set(data) - {"dict", "list-add", "list-remove"}
+            if unknown:
+                raise ManifestError(f"{f}: only [dict], [list-add] and [list-remove] tables belong here, "
+                                    f"not {', '.join(sorted(unknown))}")
+            sec = merge(sec, data)
         for key, entries in sec.get("dict", {}).items():
             for entry, value in entries.items():
                 op = self._op(pc, f"[dconf.dict] {key}", lambda key=key, entry=entry, value=value:

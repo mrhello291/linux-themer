@@ -38,8 +38,10 @@ def _frames(ctx: Context, notices: list[str]) -> None:
 
 
 def _desktop(ctx: Context, notices: list[str]) -> None:
-    if proc.which("update-desktop-database") and ctx.paths.applications.exists():
-        proc.run(["update-desktop-database", "-q", str(ctx.paths.applications)], check=False, env=ctx.env())
+    # GNOME Shell watches ~/.local/share/applications itself. update-desktop-database
+    # isn't run: the launcher copies keep their MimeType lines, and its mimeinfo.cache
+    # would be a file nobody recorded, left behind on removal.
+    pass
 
 
 def _env(ctx: Context, notices: list[str]) -> None:

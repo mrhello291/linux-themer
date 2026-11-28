@@ -1,13 +1,14 @@
 """themer itself: watch (auto-remove when the profile folder is deleted), self-uninstall."""
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
 from themer.commands.common import App, engine_root, summary
 from themer.core import proc
 from themer.core.errors import ThemerError
-from themer.core.fs import atomic_write
+from themer.core.fs import atomic_write, make_parents, remove_empty_dirs
 from themer.platform import session
 
 UNIT = "themer-watch"
@@ -51,6 +52,10 @@ def watch_enable(app) -> None:
     layers = [Path(p) for p in prof.get("layers", [prof["root"]])]
     watched = [p for p in layers if p.exists()]
     path_unit, svc_unit = _unit_paths(app)
+    record = app.paths.state / "watch.json"
+    created = json.loads(record.read_text()).get("created", []) if record.exists() else []
+    created += make_parents(path_unit)
+    atomic_write(record, json.dumps({"created": created}))
     lines = "\n".join(f"PathChanged={p}" for p in watched)
     atomic_write(path_unit, f"[Unit]\nDescription=Watch the applied linux-themer profile folder\n\n"
                             f"[Path]\n{lines}\nUnit={UNIT}.service\n\n[Install]\nWantedBy=default.target\n")
@@ -65,6 +70,10 @@ def watch_disable(app) -> None:
     for f in _unit_paths(app):
         if f.exists():
             f.unlink()
+    record = app.paths.state / "watch.json"
+    if record.exists():
+        remove_empty_dirs(json.loads(record.read_text()).get("created", []))
+        record.unlink()
     _systemctl(app, "daemon-reload")
 
 
