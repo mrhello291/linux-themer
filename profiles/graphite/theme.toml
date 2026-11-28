@@ -33,6 +33,7 @@ antialiasing = "grayscale"
 # fontconfig matches oddly.
 [[font]]
 family = "Mona Sans"
+description = "The interface font: variable width and weight, from Google Fonts' build"
 source = [
   "https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/monasans/MonaSans%5Bwdth%2Cwght%5D.ttf",
   "https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/monasans/MonaSans-Italic%5Bwdth%2Cwght%5D.ttf",
@@ -44,6 +45,7 @@ sha256 = [
 
 [[font]]
 family = "JetBrains Mono"
+description = "The monospace font, for terminals and code"
 source = "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip"
 sha256 = "6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf"
 files = ["fonts/variable/*.ttf"]
@@ -58,6 +60,7 @@ cursor = "Bibata-Modern-Ice"
 # purpose: snapd prefix-matches theme names and would keep offering a Colloid snap.
 [[icons.pack]]
 name = "Graphite-Colloid"
+description = "Colloid icons in grey, with dark-theme folders; built from source, its install script is never run"
 source = "https://api.github.com/repos/vinceliuice/Colloid-icon-theme/tarball/ceac6608ecd0"
 sha256 = "dde53f5486a2ce888e40daccd026b342f0d2227643f7dc4d96ac47ec1c0b9640"
 strip = 1
@@ -83,6 +86,7 @@ steps = [
 # The cursor: Bibata's prebuilt release, used as-is.
 [[icons.pack]]
 name = "Bibata-Modern-Ice"
+description = "The Bibata Modern Ice cursor, prebuilt release used as-is"
 source = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Ice.tar.xz"
 strip = 1
 
@@ -90,21 +94,26 @@ strip = 1
 # user-theme ships with Ubuntu; the other two live in extensions/.
 [[extension]]
 uuid = "user-theme@gnome-shell-extensions.gcampax.github.com"
+description = "Loads the Graphite shell theme (ships with Ubuntu)"
 source = "system"
 
 [[extension]]
 uuid = "blur-my-shell@aunetx"
+description = "Frosted glass behind the top bar, dock, overview and popups, with Graphite's own blur pipelines"
 source = "ego"
 
 [[extension]]
 uuid = "dash-to-dock@micxgx.gmail.com"
+description = "The dock: clear glass over the wallpaper, a light lift when a window touches it"
 source = "ego"
 
 [[extension]]
-uuid = "crisp-icons@linux-themer"        # keeps dock/app-grid icons sharp while zoomed
+uuid = "crisp-icons@linux-themer"
+description = "Keeps dock and app-grid icons sharp while they're zoomed"
 
 [[extension]]
-uuid = "graphite-overrides@linux-themer"   # styles the shell theme can't carry: lock screen, accent over BMS
+uuid = "graphite-overrides@linux-themer"
+description = "What the shell theme can't carry: lock-screen styles, and slate over Blur My Shell's accent colours"
 
 [conflicts]
 disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it
@@ -112,3 +121,11 @@ disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it
 # Launchers with hard-coded image paths (snaps …) get the theme's icon.
 [desktop-entries]
 fix-icons = true
+
+# What `themer show` / `themer ui` say about parts that have no description of their own.
+[descriptions]
+"shell/theme" = "Borderless frosted cards on Yaru-dark: top bar, quick settings, calendar, overview, dialogs; slate accent"
+"gtk/gtk-4.0" = "libadwaita apps: translucent chrome, the same titlebar controls everywhere"
+"gtk/gtk-3.0" = "GTK 3 apps: Yaru's sage accent recoloured to slate"
+"gtk/theme" = "GTK 3 apps are drawn with Yaru-sage-dark (gtk-3.0/gtk.css recolours its accent)"
+"icons/own" = "Graphite icons for the apps Colloid doesn't cover, and aliases for apps that reuse one"
