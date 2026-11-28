@@ -104,7 +104,7 @@ source = "ego"
 uuid = "crisp-icons@linux-themer"        # keeps dock/app-grid icons sharp while zoomed
 
 [[extension]]
-uuid = "graphite-lockscreen@linux-themer"  # lock screen styles (user-theme is off while locked)
+uuid = "graphite-overrides@linux-themer"   # styles the shell theme can't carry: lock screen, accent over BMS
 
 [conflicts]
 disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it

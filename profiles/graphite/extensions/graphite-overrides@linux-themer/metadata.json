@@ -1,7 +1,7 @@
 {
-  "uuid": "graphite-lockscreen@linux-themer",
-  "name": "Graphite lock screen",
-  "description": "Carries the Graphite lock-screen styles. The shell theme is switched off while the screen is locked, so these live in an extension that stays enabled on the lock screen.",
+  "uuid": "graphite-overrides@linux-themer",
+  "name": "Graphite overrides",
+  "description": "Graphite styles the shell theme can't carry: the lock screen (the shell theme is switched off while locked) and the slate accent on widgets other extensions colour with the system accent (extension stylesheets outrank the shell theme).",
   "shell-version": [
     "50"
   ],

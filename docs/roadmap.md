@@ -37,14 +37,19 @@ something showed the plan was wrong.
 - **"Requires" can be wrong about what's system-wide.** Bibata looked like an
   apt package but lived in `~/.icons`. The sandbox's fresh HOME caught it, and
   the profile now ships it.
-- **Extension stylesheets outrank the theme** (see the profile README's
-  known-quirk note). Worth a doctor check later.
+- **Extension stylesheets outrank the theme**, even its `!important` rules.
+  Blur My Shell painted Graphite's toggles with the system accent, which on
+  Ubuntu is a Yaru colour (slate → sage) that no setting can make Graphite's.
+  Only another extension stylesheet can win, so the profile ships one
+  (`graphite-overrides`). It's tested by resolving the widgets under several
+  accents, which needs no reference colours.
 
 ## Next
 
 - Port the live desktop from pc-theme to themer (uninstall pc-theme's links,
   `themer apply graphite`), and decide which personal extensions go in an overlay
 - A doctor check for extension stylesheets that override the theme's accent
+  (generalise `dev/check-accent.sh`: any profile, any enabled extension)
 - Templated colours (one accent variable across shell/GTK CSS)
 - GUI on top of `doctor --json`
 - Root modules (GDM, Plymouth) behind an explicit opt-in

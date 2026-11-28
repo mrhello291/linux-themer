@@ -1,5 +1,8 @@
-/* Graphite lock screen
-   Yaru's lock screen had an 800-weight clock over a heavy, dimmed blur.
+/* =====================================================================
+   1. LOCK SCREEN
+   ===================================================================== */
+
+/* Yaru's lock screen had an 800-weight clock over a heavy, dimmed blur.
    Here the clock is large and thin (the interface font, Mona Sans, at 200),
    the date and hint are quiet, and cards and the password field are
    borderless frosted glass.
@@ -86,4 +89,129 @@
 .unlock-dialog .login-dialog-prompt-entry:focus {
     background-color: rgba(255, 255, 255, 0.12);
     box-shadow: inset 0 0 0 2px rgba(168, 184, 202, 0.85) !important;
+}
+
+
+/* =====================================================================
+   2. SLATE OVER BLUR MY SHELL'S ACCENT
+   With BMS's transparent popup style (style-popup = 0), its stylesheet
+   paints checked quick toggles, today in the calendar and focus rings
+   with -st-accent-color !important, and a few on-screen keyboard keys
+   and the focused "today" with a fixed GNOME blue.  St ranks extension
+   stylesheets above the shell theme whatever the specificity, and
+   Ubuntu maps the "slate" accent setting to Yaru's sage (#657b69), so
+   those came out sage instead of Graphite's slate.
+   This stylesheet is an extension stylesheet too, and "#uiGroup" (the
+   actor BMS puts its style class on) gives each rule below an id in its
+   selector, which outranks every BMS rule.  Where the shell theme styles
+   a widget, these rules repeat its values; elsewhere they keep BMS's
+   shape with slate in place of the system accent.
+   Check: dev/check-accent.sh (must print the same colours whatever the
+   system accent is).
+   ===================================================================== */
+
+/* -- Quick toggles (the shell theme's values, section 3) -------------- */
+
+#uiGroup.bms-popup-background-transparent .quick-toggle:checked {
+    color: #ffffff;
+    background-color: #5d7186 !important;
+}
+
+#uiGroup.bms-popup-background-transparent .quick-toggle:checked:hover {
+    background-color: #697e93 !important;
+}
+
+#uiGroup.bms-popup-background-transparent .quick-toggle:checked:active {
+    background-color: #536577 !important;
+}
+
+#uiGroup.bms-popup-background-transparent .quick-toggle:focus,
+#uiGroup.bms-popup-background-transparent .quick-toggle-has-menu .quick-toggle-menu-button:focus {
+    box-shadow: inset 0 0 0 1px rgba(168, 184, 202, 0.70) !important;
+}
+
+/* The arrow half of a split toggle: one shade deeper than its toggle. */
+#uiGroup.bms-popup-background-transparent .quick-toggle-has-menu .quick-toggle-menu-button:checked {
+    color: #ffffff;
+    background-color: #526478 !important;
+}
+
+#uiGroup.bms-popup-background-transparent .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover {
+    background-color: #5d7085 !important;
+}
+
+#uiGroup.bms-popup-background-transparent .quick-toggle-has-menu .quick-toggle-menu-button:checked:active {
+    background-color: #48586a !important;
+}
+
+#uiGroup.bms-popup-background-transparent .quick-toggle-has-menu:checked .quick-toggle-separator {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+/* -- Calendar: today (the shell theme's values, section 5) ------------ */
+
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day.calendar-today,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day.calendar-today:selected,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day.calendar-today:checked,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day.calendar-today:focus {
+    color: #ffffff !important;
+    background-color: #5d7186 !important;
+}
+
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day.calendar-today:hover {
+    background-color: #697e93 !important;
+}
+
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day.calendar-today:active {
+    background-color: #536577 !important;
+}
+
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day.calendar-today:focus {
+    box-shadow: inset 0 0 0 2px st-transparentize(st-mix(#5d7186, #ffffff, 60%), 0.2) !important;
+}
+
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day.calendar-today:selected:focus {
+    box-shadow: inset 0 0 0 2px st-transparentize(st-lighten(#5d7186, 30%), 0.2) !important;
+}
+
+/* -- Focus rings ------------------------------------------------------ */
+
+/* Cards the shell theme gives a 1px ring (section 4). */
+#uiGroup.bms-popup-background-transparent .events-button:focus,
+#uiGroup.bms-popup-background-transparent .world-clocks-button:focus,
+#uiGroup.bms-popup-background-transparent .weather-button:focus {
+    box-shadow: inset 0 0 0 1px rgba(168, 184, 202, 0.60) !important;
+}
+
+/* Everything else keeps BMS's 2px ring, tinted slate. */
+#uiGroup.bms-popup-background-transparent .screenshot-ui-type-button:focus,
+#uiGroup.bms-popup-background-transparent .message-list-controls .message-list-clear-button:focus,
+#uiGroup.bms-popup-background-transparent .modal-dialog .button:focus,
+#uiGroup.bms-popup-background-transparent .modal-dialog .modal-dialog-button-box .modal-dialog-button:focus,
+#uiGroup.bms-popup-background-transparent .quick-settings .icon-button:focus,
+#uiGroup.bms-popup-background-transparent .quick-settings-system-item .button:focus,
+#uiGroup.bms-popup-background-transparent .quick-settings-system-item .icon-button:focus,
+#uiGroup.bms-popup-background-transparent .quick-settings-system-item .power-item:focus,
+#uiGroup.bms-popup-background-transparent .datemenu-today-button:focus,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day:focus,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day-heading:focus,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-month-header .calendar-month-label:focus,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-month-header .pager-button:focus,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day:selected:focus,
+#uiGroup.bms-popup-background-transparent .calendar .calendar-day:checked:focus,
+#uiGroup.bms-popup-background-transparent .quick-settings .quick-slider:focus,
+#uiGroup.bms-popup-background-transparent .quick-slider .slider-bin:focus,
+#uiGroup.bms-popup-background-transparent .quick-slider .icon-button:focus,
+#uiGroup.bms-popup-background-transparent .quick-slider .button:focus {
+    box-shadow: inset 0 0 0 2px st-transparentize(st-mix(#5d7186, rgba(255, 255, 255, 0.9), 60%), 0.2) !important;
+}
+
+/* -- On-screen keyboard (fixed GNOME blue in BMS) --------------------- */
+
+#uiGroup.bms-popup-background-transparent .keyboard-key:checked {
+    box-shadow: inset 0 0 0 2px rgba(168, 184, 202, 0.60);
+}
+
+#uiGroup.bms-popup-background-transparent .keyboard-key.default-key:latched {
+    background-color: #5d7186;
 }

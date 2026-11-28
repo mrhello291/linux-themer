@@ -197,7 +197,7 @@ def phase_b(before_tree: dict) -> None:
     themer("apply", PROFILE, "-y", "--offline")
     uuids = ["user-theme@gnome-shell-extensions.gcampax.github.com", "blur-my-shell@aunetx",
              "dash-to-dock@micxgx.gmail.com", "crisp-icons@linux-themer",
-             "graphite-lockscreen@linux-themer", "ubuntu-dock@ubuntu.com"]
+             "graphite-overrides@linux-themer", "ubuntu-dock@ubuntu.com"]
     shots = OUT / "shots"
     shots.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, THEMER_SELFTEST_OUT=str(shots), THEMER_SELFTEST_WAIT="14",
@@ -252,6 +252,14 @@ def phase_b(before_tree: dict) -> None:
         check(rep.get("iconTheme") == "Graphite", f"shell: icon theme {rep.get('iconTheme')}")
         for name in ("desktop", "overview", "quick-settings"):
             check((shots / f"{name}.png").exists(), f"screenshot {name}.png")
+    # The profile's own colour check, against the extensions this run installed.
+    accent_check = REPO / "profiles" / PROFILE / "dev" / "check-accent.sh"
+    if accent_check.exists():
+        bms = HOME / ".local/share/gnome-shell/extensions/blur-my-shell@aunetx"
+        res = subprocess.run([str(accent_check)], capture_output=True, text=True,
+                             env=dict(os.environ, BMS_DIR=str(bms)))
+        last = (res.stdout.strip().splitlines() or [res.stderr.strip()])[-1]
+        check(res.returncode == 0, f"accent: {last}")
     themer("remove")
     t = diff_tree(before_tree, tree())
     check(not t, "files identical after remove (live-shell phase)" + ("" if not t else f": {t[:6]}"))

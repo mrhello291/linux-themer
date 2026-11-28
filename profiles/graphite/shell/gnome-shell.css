@@ -889,7 +889,7 @@ stage {
 }
 
 
-/* Lock screen: styled by extensions/graphite-lockscreen@linux-themer/stylesheet.css.
+/* Lock screen: styled by extensions/graphite-overrides@linux-themer/stylesheet.css.
    user-theme is switched off while the screen is locked (it has no
    "unlock-dialog" session mode), so rules here never reach the lock screen. */
 
@@ -926,4 +926,7 @@ stage {
    gives every card its own blur layer, so stacked cards are blurred
    rather than legible.  The opaque deck above applies whenever BMS is
    paused (Power Saver) or its popup background override is off.
+   The one exception is colour: where BMS paints widgets with the system
+   accent, extensions/graphite-overrides@linux-themer/stylesheet.css
+   puts slate back (dev/check-accent.sh).
    ===================================================================== */
