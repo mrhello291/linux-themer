@@ -123,6 +123,30 @@ your earlier settings restored. Switching an extension off takes its
 Browsing changes nothing. It works offline from what's already downloaded;
 an area whose downloads aren't cached yet says so.
 
+## Picking the shell theme
+
+A profile can ship more than one shell theme, and you can add your own for it.
+GNOME uses one at a time, so the Shell theme area is a pick, not switches:
+`(•)` is the one in use, Space on another picks it.
+
+```console
+$ themer pick shell
+Shell theme · Graphite: one is used
+  (•) Graphite        in use     (the profile's default)
+  ( ) Graphite-Solid  ready
+  ( ) Ember           ready      in your overlay
+$ themer pick shell Ember --apply
+```
+
+The pick is kept in your overlay as `[choose] shell = "Ember"`; picking the
+profile's default again takes that line out. It switches straight away when
+applied, no logout. All the themes stay linked in `~/.themes`, so switching
+back is instant too. To add a theme of your own, put its folder (laid out like
+any GNOME theme: `<Name>/gnome-shell/gnome-shell.css`) in your overlay's
+`shell/`; it's listed under "Added by you". Only the profile's themes and yours
+are listed, never others installed on the computer. Switch the whole area off
+if you want themer to leave the shell theme alone.
+
 ## When you change something yourself
 
 Change a setting the profile set, or replace a file it linked, and the next
@@ -167,6 +191,9 @@ items = [
 extensions = [
   "caffeine@patapon.info",
 ]
+
+[choose]
+shell = "Ember"                             # the shell theme in use (see above)
 
 [resolve]
 "dash-to-dock@micxgx.gmail.com" = "mine"    # or "profile"

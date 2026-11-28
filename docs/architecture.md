@@ -127,6 +127,12 @@ overlay.toml [disable] keys ─────────────────�
                                                                           its changes + live checks
 ```
 
+Some areas use one of several items instead of switching each (the shell
+theme: GNOME loads one). Their items carry `pick`, the module says which is
+picked (`picked()`: the overlay's `[choose]` entry, else `pick_default()`),
+and the view and `themer ui` draw them as `(•)`/`( )`. Planning simply reads
+the pick; nothing is restricted.
+
 A switch is one of five kinds, all generic: drop an array entry
 (`[[extension]]` with that uuid), drop a value from a list, drop a key or
 section, hide a file or folder in every layer, turn a module off. A module
@@ -153,7 +159,7 @@ In planning order: extensions come before dconf, because settings need the exten
 
 | module | profile input | output |
 |---|---|---|
-| `shell` | `shell/` | `~/.themes/<Name>/gnome-shell` link, user-theme name, user-theme enabled |
+| `shell` | `shell/<Name>/` | a `~/.themes/<Name>` link per theme, user-theme name (the pick), user-theme enabled |
 | `gtk` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]` | `gtk.css` link (or an inlined block if the user has their own), other assets linked, `settings.ini` keys, `gtk-theme` key |
 | `icons` | `[[icons.pack]]`, `icons/overrides/`, `icons/aliases.txt` | packs built into the store, a generated combined theme that `Inherits=` the packs in order, `icon-theme` key, cursor packs and the `cursor-theme` key |
 | `fonts` | `[[font]]`, `fonts/` | font files linked into `~/.local/share/fonts/themer-<profile>`, `fc-cache` |
@@ -175,7 +181,8 @@ patching app bundles under `/usr`) are out of scope for v1.
 
 ```
 ~/.config/themer/config.toml            profile search path, options
-~/.config/themer/overlay/<profile>/     the user's own layer (overlay.toml [disable]: switched-off items)
+~/.config/themer/overlay/<profile>/     the user's own layer (overlay.toml: [disable] switched-off items,
+                                        [add] extensions, [resolve] answers, [choose] picks)
 ~/.local/share/themer/engine/           installed engine (survives deleting the clone)
 ~/.local/share/themer/store/            downloads unpacked, by kind/name/hash
 ~/.local/share/themer/generated/        combined icon themes, merged CSS, launcher copies

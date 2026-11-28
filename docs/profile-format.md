@@ -8,7 +8,8 @@ plus anything that has to come from outside the folder.
 my-theme/
   theme.toml            metadata, downloads, extensions, settings (below)
   themer.lock           written by `themer lock`: pinned versions and hashes
-  shell/                the gnome-shell theme folder (gnome-shell.css + assets)
+  shell/<Name>/         a shell theme, laid out as a GNOME theme folder:
+                        shell/<Name>/gnome-shell/gnome-shell.css (+ assets); one or more
   gtk-3.0/  gtk-4.0/    gtk.css + assets → ~/.config/gtk-*; settings.ini keys
   icons/overrides/      your own icons, laid out like a theme: scalable/apps/foo.svg
   icons/aliases.txt     "app-icon-name  existing-icon-name" per line
@@ -67,13 +68,30 @@ packages = ["yaru-theme-gtk"]     # shown as: sudo apt install …
 
 ```toml
 [shell]
-name = "Graphite"                 # ~/.themes/<name>; default: theme name
+default = "Graphite"              # used until the person picks another; default: the first
 
 [gtk]
 theme = "Yaru-sage-dark"          # org.gnome.desktop.interface gtk-theme
 mode = "auto"                     # how gtk.css is placed: auto | link | block
 settings = { gtk-hint-font-metrics = true }   # keys for both settings.ini files
 ```
+
+A profile can ship several shell themes, one folder each, named by the folder:
+
+```
+shell/
+  Graphite/gnome-shell/gnome-shell.css         (+ the svgs it uses)
+  Graphite-Solid/gnome-shell/gnome-shell.css
+```
+
+GNOME uses one at a time. Each is linked as it is (`~/.themes/Graphite` →
+`shell/Graphite`, so edits are live), all of them, so switching is instant. The
+one in use is the person's pick (`themer pick shell <Name>`, Space in `themer
+ui`, kept in their overlay as `[choose] shell = "<Name>"`), else `[shell]
+default`. People can add themes of their own for the profile: a theme folder
+in their overlay's `shell/` (or in the profile's) is listed and linked the same
+way, marked as added. Only these are listed; themes elsewhere on the computer
+aren't the profile's. A shell theme is CSS and its assets, nothing that runs.
 
 `gtk.css` is **linked** when the user has none, so edits stay live. If they
 already have their own, `auto` puts the profile's CSS in a marked block at the
@@ -263,7 +281,7 @@ profile:
 |---|---|
 | an `[[extension]]` (with its `extensions/<uuid>/` and `extensions.d/` settings) | `extensions/<uuid>` |
 | a `[conflicts]` extension | `extensions/off:<uuid>` |
-| the shell theme | `shell/theme` |
+| a shell theme (one of `shell/<Name>/`; picked, not switched off) | `shell/<Name>` |
 | `gtk-3.0/`, `gtk-4.0/`, `[gtk] theme`, `[gtk.settings]` | `gtk/gtk-3.0`, `gtk/gtk-4.0`, `gtk/theme`, `gtk/settings` |
 | an `[[icons.pack]]` | `icons/<name>` |
 | `icons/overrides` + `icons/aliases.txt` | `icons/own` |

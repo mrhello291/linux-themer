@@ -66,8 +66,80 @@ something showed the plan was wrong.
   (`graphite-overrides`). It's tested by resolving the widgets under several
   accents, which needs no reference colours.
 
+## Direction: profiles first, your choices within them
+
+Decided 2026-11-29, weighing it against making themer a bigger GNOME Tweaks,
+where every area is a picker over whatever is installed and a profile is just
+a saved set of picks.
+
+**A profile is an authored, complete look, and everything it uses lives in
+its folder.** Outside the folder themer only makes links to it and writes
+settings. Its parts are tuned to each other. In Graphite, Blur My Shell's
+pipelines match the shell CSS, `graphite-overrides` beats Blur My Shell's accent
+colours, and slate is set for the shell, GTK 3 and GTK 4. That's why a profile
+can be shared, and removed as one recorded bundle. themer doesn't list or
+switch to themes that belong to no profile; Tweaks already does that.
+
+**The person chooses within the profile**, and the choices are kept in the
+overlay, so they survive `git pull`:
+
+- switch parts off (`[disable]`, done)
+- add their own extensions (`[add]`, done)
+- **pick one of the profile's options** where GNOME uses only one: shell theme
+  first, then possibly icon theme, cursor and fonts (`[choose]`, next)
+
+People who want more fork the profile: `themer fork <profile> <new-id>` (planned)
+copies it and writes the overlay's switches, additions and picks into the copy.
+
+### Shell theme design (v0.3)
+
+A profile can ship several shell themes; exactly one is in use. Every theme is
+its own folder under `shell/`, laid out as a standard GNOME theme folder, with
+no special case for the first one:
+
+    shell/
+      Graphite/
+        gnome-shell/gnome-shell.css  (+ assets)
+      Graphite-Solid/
+        gnome-shell/gnome-shell.css
+
+- **Applying is one link and one setting:** `~/.themes/<Name>` → the profile's
+  `shell/<Name>`, and user-theme's `name`. There's no generated folder. When
+  layers combine files for one theme, the link points at a folder of links,
+  the only exception.
+- **Each theme is linked even when another is picked**, so switching between
+  them is instant. Picking another one switches straight away (user-theme
+  reloads, no logout).
+- **The profile's default** is `[shell] default = "<Name>"`, or the only theme
+  when there's one.
+- **The person's pick** is the overlay's `[choose] shell = "<Name>"`.
+- **Themes the person adds for this profile** go in `shell/<Name>/` in the
+  profile, or in the overlay's `shell/<Name>/` to keep them apart from the
+  clone. Either way they're listed like the profile's own and marked as added.
+  A downloaded theme folder can be dropped in as it is.
+- **Only these are listed.** Themes elsewhere on the computer (`~/.themes`,
+  `/usr/share/themes`) are not part of the profile and aren't shown. Neither are
+  other profiles' themes: those appear only after switching to that profile.
+  Switching the whole area off means "themer leaves the shell theme alone".
+- **Shell themes are CSS and assets only, never scripts.** Code goes in an
+  extension, or a hook that asks for consent.
+- **A pick that names no theme any more** falls back to the default, with a
+  notice; `doctor` warns.
+- **A change made outside themer** (in Tweaks) shows as "changed by you", as
+  for any setting; `reclaim` hands it back.
+- `themer pick shell [<Name>] [--apply]`. `themer ui` shows `(•)` and `( )`,
+  Space picks, and the sidebar shows the picked name instead of a count.
+- **Migration:** Graphite's `shell/*` moves to `shell/Graphite/gnome-shell/`.
+  The `dev/` checks and README paths follow, and the item key becomes
+  `shell/Graphite` (an overlay's old `shell/theme` switch is read as the area).
+
+Not now: add-on CSS snippets layered over the picked theme (St's cascade makes
+them unreliable), and following light/dark automatically between variants.
+
 ## Next
 
+- v0.3: [x] the shell-theme picker above (unit tests + sandbox phase J on a live shell);
+  `[choose]` for icons, cursor, fonts where a profile ships several; `themer fork`
 - Port the live desktop from pc-theme to themer (uninstall pc-theme's links,
   `themer apply graphite`), and decide which personal extensions go in an overlay
 - A doctor check for extension stylesheets that override the theme's accent

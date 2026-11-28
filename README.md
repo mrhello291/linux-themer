@@ -41,9 +41,12 @@ $ themer remove                       # back to exactly how it was
   icons, fonts, settings, scripts …) and each item in it, with a short
   description, everything it changes, and whether that's still in place.
   Switch any item or area off and the next apply undoes exactly what it did.
-- **Your own layer.** Put extra extensions, icons, CSS or settings in
-  `~/.config/themer/overlay/<profile>/`. They win over the profile and survive
-  `git pull`.
+- **Your own layer.** Put extra extensions, icons, CSS, shell themes or settings
+  in `~/.config/themer/overlay/<profile>/`. They win over the profile and
+  survive `git pull`.
+- **Several shell themes, one in use.** A profile ships each in its own
+  `shell/<Name>/` folder; add yours beside them and `themer pick shell` switches
+  between them, live, no logout.
 - **Clean when the clone disappears.** The engine is installed outside the
   clone. `themer watch enable` even removes the theme automatically if its
   folder is deleted.
@@ -58,6 +61,7 @@ $ themer remove                       # back to exactly how it was
 | `themer ui [profile]` | browse a profile's areas and items full-screen, switch them off and on, apply |
 | `themer show [area \| item]` | the same as text (`--json`) |
 | `themer disable\|enable <key>…` | switch items or whole areas off / back on, or add an installed extension (`--apply`) |
+| `themer pick shell [name]` | which of the profile's shell themes is in use (yours included); lists them without a name (`--apply`) |
 | `themer resolve [uuid choice]` | the extension conflicts to decide: two versions, a clash that's running (`--forget`, `--apply`) |
 | `themer doctor` | a full health report (`--fix`, `--json`, `--online` for extension updates) |
 | `themer list` | profiles themer can find |
