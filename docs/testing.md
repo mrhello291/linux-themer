@@ -25,7 +25,7 @@ never start or signal any process (`Context.effects = False`). They cover:
 
 ```console
 $ tests/sandbox/run.sh            # graphite, with a live headless GNOME Shell
-$ tests/sandbox/run.sh graphite --quick   # skip the live-shell phase
+$ tests/sandbox/run.sh graphite --quick   # skip the live-shell phases (B, G, H, I)
 ```
 
 `run.sh` points HOME and every XDG folder into `.sandbox/home`, then runs
@@ -44,6 +44,9 @@ enabled extension, and a Ptyxis profile. Then it runs:
 | C | apply a copy of the profile, enable the watcher, delete the copy: `themer watch run` removes everything |
 | E | a hand-made profile: `themer new`, overlay precedence, hooks (and their undo), wallpaper, `home/` files, `--dry-run` |
 | F | `themer disable` an extension, a settings file and the cursor, apply: each is undone exactly and shown as off; then the real `themer ui`, driven in a pseudo-terminal (`tests/sandbox/terminal.py`), switches the extension back on, saves, shows the apply preview, applies and returns; `enable` the rest; remove leaves everything identical |
+| G | a live headless shell: every installed extension listed in its group; `themer enable` adds a good test extension (it runs) and a broken one (caught with its error, switched back off, listed as failed); one made for an old GNOME is refused; a crash note from an earlier shell is reported; remove puts the added one back off |
+| H | a live shell in Ubuntu session mode (Ubuntu Dock runs without being listed): your out-of-date Dash to Dock and the running Ubuntu Dock are asked about before applying (dry run, `-y`, saved answers, `themer resolve`, the UI's Conflicts group); each answer is checked both ways; an extension that breaks a running one: `-y` keeps the old one, and "keep the new one" (typed in a pseudo-terminal) keeps the old one off; remove puts everything back |
+| I | many at once, answered by hand in a pseudo-terminal: two decisions against the recommendation, plus the health check's question about your old Dash to Dock that follows; three extensions switched on together, one failing and one breaking three running ones, each answered differently; "keep the old one" ends the questions; remove leaves enabled-extensions as at the start |
 | D | `self-uninstall --purge` leaves no themer files |
 
 Afterwards `run.sh` checks the **real** desktop:

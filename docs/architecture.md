@@ -44,7 +44,9 @@ themer/
   cli.py              argument parsing → commands/
   commands/           one file per sub-command (apply, remove, status, doctor …)
   core/               paths (XDG), errors, console output, filesystem and process helpers
-  state/              ledger (what we own), journal (crash safety), backups, lock
+  state/              ledger (what we own), journal (crash safety), backups, lock,
+                      extensions.py (extensions that failed; the note left while
+                      switching some on, to spot a shell crash)
   ops/                the operations: link, copy, block, keyfile, json, dconf*, run
   platform/           talking to the desktop: dconf backend, GVariant compare,
                       GNOME Shell (version, D-Bus), sessions, placeholder resolvers
@@ -52,9 +54,12 @@ themer/
   sources/            downloads (hash-checked cache), archives, extensions.gnome.org,
                       git, the content-addressed store
   modules/            one file per desktop area; each turns a manifest into ops,
-                      and describes its items
+                      and describes its items. choices.py: the extension conflicts
+                      a person decides (two versions, a running clash), their
+                      recommendations, and the settings a version doesn't have
   engine/             planner (wanted vs owned → steps), executor (journal, ledger,
-                      effects such as fc-cache and shell reload)
+                      effects such as fc-cache and shell reload), health.py (what the
+                      running shell says about extensions before and after an apply)
   inspect/            catalog (areas → items, the user's switches applied) and the
                       view behind `themer show` / `themer ui` (per item: its changes
                       and their live state)

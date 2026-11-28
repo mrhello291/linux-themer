@@ -29,9 +29,23 @@ $ themer remove                       # back to exactly how it was
   `themer reclaim` hands it back to the profile.
 - **Extensions included.** Profiles list extensions from extensions.gnome.org
   (pinned versions, hash-checked), git, or bundled in the profile. themer
-  installs and enables them, disables conflicting ones (Ubuntu Dock …), applies
-  their settings, and `doctor` asks the running shell whether each one is
-  actually working.
+  installs and enables them, applies their settings, and `doctor` asks the
+  running shell whether each one is actually working.
+- **Every extension on the machine, in one list.** `themer ui` / `themer show
+  extensions` show the profile's extensions, everything else installed (left
+  exactly as you have it), and known incompatibilities (a clash the profile
+  declares, one not made for your GNOME, one that failed). Add any installed
+  extension to your profile with Space or `themer enable extensions/<uuid>`.
+- **Conflicts are yours to decide, once.** If the profile brings another version
+  of an extension you already have, or would switch off one you're running
+  (Ubuntu Dock), themer asks before applying, recommends an answer and says
+  why, and remembers it (`themer resolve`). Your copy is kept and comes back
+  on remove.
+- **Checks what it switches on.** With GNOME running, apply asks the shell how
+  each extension it just switched on is doing: one that fails to start, or
+  breaks one you were running, is named with GNOME's error, and you choose
+  which one stays. It says exactly which changes wait for a logout, and which
+  of the profile's settings an installed version would ignore.
 - **Icon packs that combine.** Packs are built from upstream sources with
   declarative steps (no third-party install scripts are run). The profile's own
   icons sit on top in a generated theme, and the packs fall back in order.
