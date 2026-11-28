@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from themer.core.fs import sha256_bytes
@@ -31,6 +32,90 @@ def disable_extension(uuid: str) -> list:
 
 def interface_key(name: str, value: str, **kw) -> DconfKeyOp:
     return DconfKeyOp(INTERFACE + name, value, **kw)
+
+
+def settings_owner(profile, rel: str) -> str | None:
+    """The [[extension]] uuid an extensions.d/ settings file configures, if listed.
+
+    The file is named after the uuid or the part before '@', optionally followed
+    by "-anything": blur-my-shell.ini, blur-my-shell-pipelines.toml."""
+    stem = Path(rel).stem
+    for ext in profile.section("extension", []):
+        uuid = ext.get("uuid", "")
+        for name in (uuid, uuid.split("@", 1)[0]):
+            if name and (stem == name or stem.startswith(name + "-")):
+                return uuid
+    return None
+
+
+def first_sentence(text: str, limit: int = 220) -> str:
+    text = " ".join((text or "").split())
+    end = re.search(r"(?<=[.!?])\s", text)
+    text = text[:end.start()] if end else text
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def source_label(source) -> str:
+    """'github.com/JetBrains/JetBrainsMono' for a URL, short and recognisable."""
+    if isinstance(source, list):
+        source = source[0] if source else ""
+    s = str(source)
+    for prefix in ("git+", "https://", "http://", "local:"):
+        s = s.removeprefix(prefix)
+    if s.startswith("api.github.com/repos/"):
+        s = "github.com/" + s.removeprefix("api.github.com/repos/")
+    if s.startswith("raw.githubusercontent.com/"):
+        s = "github.com/" + s.removeprefix("raw.githubusercontent.com/")
+    parts = s.split("/")
+    return "/".join(parts[:3]) if len(parts) > 3 else s
+
+
+def tag(ops: list, key: str) -> list:
+    """Mark ops as belonging to one item ("extensions/blur-my-shell@aunetx")."""
+    for op in ops:
+        op.item_key = key
+    return ops
+
+
+_COMMENT = re.compile(r"^\s*(?:#+|//+|/\*+|<!--|;+)\s?(.*?)\s*(?:\*/|-->)?\s*$")
+
+
+def file_summary(path: Path | None, limit: int = 110) -> str:
+    """The first sentence of a file's leading comment ("" if it has none).
+
+    Profiles describe their files with a comment at the top (# …, // …, /* … */,
+    <!-- … -->); that's what `themer show` and `themer ui` display for them.
+    """
+    if not path or not path.is_file():
+        return ""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            head = [next(f, "") for _ in range(25)]
+    except OSError:
+        return ""
+    words: list[str] = []
+    for line in head:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("<?xml") or stripped.startswith("<!DOCTYPE"):
+            if words:
+                break
+            continue
+        m = _COMMENT.match(line)
+        if not m:
+            if words or not stripped.startswith(("<fontconfig", "[")):
+                break
+            continue
+        text = m.group(1).strip(" =-*")
+        if not text:
+            if words:
+                break
+            continue
+        words.append(text)
+    text = " ".join(words)
+    end = re.search(r"(?<=[.!?])\s|\s[—–]\s", text)
+    if end:
+        text = text[:end.start()].rstrip(":")
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
 def fingerprint(*parts) -> str:

@@ -11,8 +11,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from themer.modules.base import Finding, Module
-from themer.modules.common import enable_extension, fingerprint, gstr, link_farm
+from themer.manifest.toggles import Switch
+from themer.modules.base import Finding, Item, Module
+from themer.modules.common import enable_extension, file_summary, fingerprint, gstr, link_farm, tag
 from themer.ops.dconf import DconfKeyOp
 from themer.ops.generated import GeneratedOp
 from themer.ops.link import LinkOp
@@ -23,7 +24,20 @@ NAME_KEY = "/org/gnome/shell/extensions/user-theme/name"
 
 class Shell(Module):
     name = "shell"
+    title = "Shell theme"
+    summary = "GNOME Shell's own look: top bar, menus, quick settings, calendar, overview"
     triggers = ("shell",)
+
+    def items(self, profile, paths):
+        files = profile.files("shell")
+        if not files:
+            return []
+        name = profile.section("shell").get("name", profile.name)
+        desc = file_summary(profile.file("shell/gnome-shell.css")) or \
+            "Styles the top bar, menus, quick settings, calendar, notifications and overview"
+        return [Item("shell/theme", f"Shell theme {name}", desc,
+                     f"shell/ ({len(files)} files) · needs the user-theme extension",
+                     (Switch("file", "shell"),))]
 
     def theme_name(self, pc) -> str:
         return pc.profile.section("shell").get("name", pc.profile.name)
@@ -47,12 +61,12 @@ class Shell(Module):
                 f"Comment=Installed by linux-themer from profile {pc.profile.id}\n")
 
         fp = fingerprint(name, [str(p) for p in providers], sorted(files) if len(providers) > 1 else [])
-        return [
+        return tag([
             GeneratedOp(gen, fp, build),
             LinkOp(gen, pc.paths.themes / name, effects=("shell-theme",)),
             *enable_extension(USER_THEME),
             DconfKeyOp(NAME_KEY, gstr(name), effects=("shell-theme",)),
-        ]
+        ], "shell/theme")
 
     def checks(self, pc):
         sys_dir = Path("/usr/share/gnome-shell/extensions") / USER_THEME

@@ -7,7 +7,7 @@
    the date and hint are quiet, and cards and the password field are
    borderless frosted glass.
    The wallpaper blur is Blur My Shell's "Graphite lock" pipeline
-   (dconf/blur-my-shell-pipelines.toml): lighter, so the sky stays recognisable.
+   (extensions.d/blur-my-shell-pipelines.toml): lighter, so the sky stays recognisable.
    The clock's text-shadow keeps it legible without dimming the screen.
    Yaru ends with ".unlock-dialog-clock * { font-weight: normal !important }",
    so the clock's font rules keep !important.

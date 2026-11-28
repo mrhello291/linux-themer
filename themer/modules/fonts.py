@@ -19,8 +19,9 @@ import shutil
 from pathlib import Path
 
 from themer.core.errors import ManifestError
-from themer.modules.base import Finding, Module
-from themer.modules.common import gstr, interface_key
+from themer.manifest.toggles import Switch
+from themer.modules.base import Finding, Item, Module
+from themer.modules.common import gstr, interface_key, source_label, tag
 from themer.modules.requires import has_font
 from themer.ops.dconf import DconfKeyOp
 from themer.ops.link import LinkOp
@@ -44,7 +45,32 @@ def _slug(family: str) -> str:
 
 class Fonts(Module):
     name = "fonts"
+    title = "Fonts"
+    summary = "Font files, and which fonts the interface, documents and terminals use"
     triggers = ("font", "fonts")
+
+    def items(self, profile, paths):
+        out = []
+        sec = profile.section("fonts")
+        if sec:
+            shown = [f"{k} {v}" for k, v in sec.items() if k in ("interface", "document", "monospace", "titlebar")]
+            out.append(Item("fonts/choices", "Font choices", " · ".join(shown) or
+                            ", ".join(f"{k} {v}" for k, v in sec.items()),
+                            "[fonts] in theme.toml", (Switch("key", "fonts"),)))
+        for font in profile.section("font", []):
+            fam = font.get("family")
+            if not fam:
+                continue
+            files = font["source"] if isinstance(font.get("source"), list) else [font.get("source")]
+            out.append(Item(f"fonts/{fam}", fam, font.get("description") or
+                            f"Font files, installed for this profile only ({len(files)} download"
+                            f"{'s' if len(files) != 1 else ''})", source_label(font.get("source", "")),
+                            (Switch("entry", "font", ("family", fam)),)))
+        local = profile.file("fonts")
+        if local and local.is_dir():
+            out.append(Item("fonts/files", "The profile's font files", "Fonts shipped in the profile's fonts/",
+                            "fonts/", (Switch("file", "fonts"),)))
+        return out
 
     def plan(self, pc):
         ops = []
@@ -79,16 +105,16 @@ class Fonts(Module):
                     raise ManifestError(f"font {fam}: no files match {patterns}")
 
             built = pc.store.ensure("fonts", _slug(fam), key_of(pins_used, patterns), build)
-            ops.append(LinkOp(built, base / _slug(fam), effects=("fonts",)))
+            ops += tag([LinkOp(built, base / _slug(fam), effects=("fonts",))], f"fonts/{fam}")
         local = pc.profile.file("fonts")
         if local and local.is_dir():
-            ops.append(LinkOp(local, base / "profile", effects=("fonts",)))
+            ops += tag([LinkOp(local, base / "profile", effects=("fonts",))], "fonts/files")
         sec = pc.profile.section("fonts")
         for k, v in sec.items():
             if k == "scaling":
-                ops.append(interface_key("text-scaling-factor", repr(float(v))))
+                ops += tag([interface_key("text-scaling-factor", repr(float(v)))], "fonts/choices")
             else:
-                ops.append(DconfKeyOp(KEYS[k], gstr(v)))
+                ops += tag([DconfKeyOp(KEYS[k], gstr(v))], "fonts/choices")
         return ops
 
     def checks(self, pc):

@@ -32,7 +32,7 @@ The wallpaper is left as yours.
 | `dev/shot.py out.png` | screenshot helper |
 | `dev/check-accent.sh` | check that no widget follows the system accent (resolves them under several accents) |
 | `dev/gen-gtk3-accent.py` | regenerate the GTK 3 accent block in `gtk-3.0/gtk.css` |
-| `dev/pipelines.py` | regenerate `dconf/blur-my-shell-pipelines.toml` from its table |
+| `dev/pipelines.py` | regenerate `extensions.d/blur-my-shell-pipelines.toml` from its table |
 
 ## Accent over Blur My Shell
 

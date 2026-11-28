@@ -12,7 +12,8 @@
     [conflicts]
     disable-extensions = ["ubuntu-dock@ubuntu.com"]
 
-Settings for an extension go in extensions.d/<uuid>.ini (dconf dump format);
+Settings for an extension go in extensions.d/<name>.ini (dconf dump format) or .toml,
+named after its uuid or the part before '@' (blur-my-shell.ini, blur-my-shell-pipelines.toml);
 the dconf module applies them after the extensions are installed.
 """
 from __future__ import annotations
@@ -23,8 +24,10 @@ from pathlib import Path
 
 from themer.core import proc
 from themer.core.errors import ManifestError, SourceError
-from themer.modules.base import Finding, Module
-from themer.modules.common import disable_extension, enable_extension
+from themer.manifest.toggles import Switch
+from themer.modules.base import Finding, Item, Module
+from themer.modules.common import (disable_extension, enable_extension, first_sentence,
+                                   settings_owner, tag)
 from themer.ops.link import LinkOp
 from themer.platform import shell
 from themer.sources import archive, ego, fetch, resolve
@@ -53,8 +56,21 @@ def system_copy(uuid: str) -> Path | None:
     return None
 
 
+def item_key(uuid: str) -> str:
+    return f"extensions/{uuid}"
+
+
+def conflict_key(uuid: str) -> str:
+    return f"extensions/off:{uuid}"
+
+
+SOURCES = {"ego": "extensions.gnome.org", "local": "this profile", "system": "installed with the system"}
+
+
 class Extensions(Module):
     name = "extensions"
+    title = "Extensions"
+    summary = "GNOME Shell extensions: installed, switched on and set up"
     triggers = ("extension", "conflicts")
 
     def plan(self, pc):
@@ -66,15 +82,48 @@ class Extensions(Module):
                 raise ManifestError("[[extension]] needs a uuid")
             source = ext.get("source") or ("local" if uuid in local_dirs else "ego")
             try:
-                ops += self._install(pc, uuid, source, ext, local_dirs)
+                ops += tag(self._install(pc, uuid, source, ext, local_dirs), item_key(uuid))
             except SourceError as e:
                 pc.console.warn(f"extension {uuid}: {e}")
                 continue
             if ext.get("enable", True):
-                ops += enable_extension(uuid)
+                ops += tag(enable_extension(uuid), item_key(uuid))
         for uuid in pc.profile.section("conflicts").get("disable-extensions", []):
-            ops += disable_extension(uuid)
+            ops += tag(disable_extension(uuid), conflict_key(uuid))
         return ops
+
+    def items(self, profile, paths):
+        out = []
+        local_dirs = profile.dirs("extensions")
+        settings: dict[str, list[str]] = {}
+        for rel in profile.files("extensions.d"):
+            settings.setdefault(settings_owner(profile, rel), []).append(f"extensions.d/{rel}")
+        for ext in profile.section("extension", []):
+            uuid = ext.get("uuid")
+            if not uuid:
+                continue
+            source = ext.get("source") or ("local" if uuid in local_dirs else "ego")
+            meta = _find_metadata(uuid, local_dirs, paths)
+            where = SOURCES.get(source, "git" if source.startswith("git+") else source)
+            pin = profile.lock.get("extensions", {}).get(uuid, {}).get("version")
+            if source == "ego" and pin:
+                where += f" v{pin}"
+            elif source == "local":
+                where += f" (extensions/{uuid})"
+            switches = [Switch("entry", "extension", ("uuid", uuid)), Switch("file", f"extensions/{uuid}")]
+            if settings.get(uuid):
+                switches += [Switch("file", rel) for rel in settings[uuid]]
+                where += f" · settings in {', '.join(settings[uuid])}"
+            out.append(Item(item_key(uuid), meta.get("name") or _title(uuid),
+                            ext.get("description") or first_sentence(meta.get("description", "")),
+                            where, tuple(switches)))
+        for uuid in profile.section("conflicts").get("disable-extensions", []):
+            name = _find_metadata(uuid, {}, paths).get("name") or _title(uuid)
+            out.append(Item(conflict_key(uuid), f"Keep {name} off",
+                            "It clashes with this profile, so it's switched off while the profile is applied.",
+                            "[conflicts] in theme.toml",
+                            (Switch("value", "conflicts.disable-extensions", uuid),)))
+        return out
 
     def _install(self, pc, uuid: str, source: str, ext: dict, local_dirs: dict) -> list:
         dest = pc.paths.extensions / uuid
@@ -167,6 +216,18 @@ class Extensions(Module):
             else:
                 out.append(Finding(self.name, "ok", uuid, f"v{ver} installed (shell not reachable)"))
         return out
+
+
+def _title(uuid: str) -> str:
+    """'Blur My Shell' from blur-my-shell@aunetx, until metadata.json is at hand."""
+    return uuid.split("@", 1)[0].replace("-", " ").replace("_", " ").title()
+
+
+def _find_metadata(uuid: str, local_dirs: dict, paths) -> dict:
+    for folder in (local_dirs.get(uuid), paths.extensions / uuid, system_copy(uuid)):
+        if folder and (folder / "metadata.json").exists():
+            return metadata(folder)
+    return {}
 
 
 def _tree(src: Path) -> str:

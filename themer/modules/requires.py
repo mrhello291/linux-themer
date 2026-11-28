@@ -29,6 +29,8 @@ def has_font(family: str) -> bool:
 
 class Requires(Module):
     name = "requires"
+    title = "Requirements"
+    summary = "Things the profile needs but doesn't ship (checked, never installed)"
 
     def _missing(self, pc: PlanContext) -> list[Finding]:
         req = pc.profile.section("requires")

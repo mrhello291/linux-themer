@@ -1,7 +1,7 @@
-"""dconf: GNOME settings from dconf/*.ini, extensions.d/*.ini and theme.toml.
+"""dconf: GNOME settings from dconf/, extensions.d/ and theme.toml.
 
     dconf/*.ini, extensions.d/*.ini     `dconf dump` format: [org/gnome/desktop/interface] key=value
-    dconf/*.toml                        [dict] / [list-add] / [list-remove] tables, as below
+    dconf/*.toml, extensions.d/*.toml   [dict] / [list-add] / [list-remove] tables, as below
     [settings]                          "/org/gnome/desktop/interface/accent-color" = "'slate'"
     [dconf.dict."/org/…/pipelines"]     entry = "GVariant value"    (one dictionary entry)
     [dconf.list-add]                    "/org/…/key" = ["item", …]  (items of a string list)
@@ -17,8 +17,9 @@ from pathlib import Path
 
 from themer.core.errors import ManifestError
 from themer.manifest.loader import read_toml
-from themer.manifest.merge import merge
-from themer.modules.base import Module
+from themer.manifest.toggles import Switch
+from themer.modules.base import Item, Module
+from themer.modules.common import file_summary, settings_owner, tag
 from themer.ops.dconf import DconfDictOp, DconfKeyOp, DconfListOp
 from themer.platform.placeholders import Unresolved
 
@@ -48,41 +49,80 @@ def read_ini(path: Path) -> dict[str, str]:
 
 class Dconf(Module):
     name = "dconf"
+    title = "Settings"
+    summary = "GNOME and app settings (dconf); each key is restored when switched off"
     triggers = ("dconf", "extensions.d", "settings")
 
+    def _files(self, profile) -> list[tuple[str, str, Path]]:
+        """(item key, profile path, file) for every settings file; extensions.d files of
+        listed extensions belong to that extension's item."""
+        out = []
+        for sub, pattern in (("dconf", "*.ini"), ("dconf", "*.toml"),
+                             ("extensions.d", "*.ini"), ("extensions.d", "*.toml")):
+            for rel, f in profile.files(sub, pattern).items():
+                owner = settings_owner(profile, rel) if sub == "extensions.d" else None
+                key = f"extensions/{owner}" if owner else \
+                    (f"dconf/{rel}" if sub == "dconf" else f"dconf/extensions.d/{rel}")
+                out.append((key, f"{sub}/{rel}", f))
+        return out
+
+    def items(self, profile, paths):
+        out = []
+        for key, where, f in self._files(profile):
+            if key.startswith("dconf/"):
+                n = len(read_ini(f)) if f.suffix == ".ini" else None
+                desc = file_summary(f) or "Settings"
+                out.append(Item(key, where.split("/", 1)[1], desc,
+                                where + (f" ({n} key{'s' if n != 1 else ''})" if n is not None else ""),
+                                (Switch("file", where),)))
+        if profile.section("settings"):
+            n = len(profile.section("settings"))
+            out.append(Item("dconf/settings", "[settings] in theme.toml", f"{n} key{'s' if n != 1 else ''}",
+                            "theme.toml", (Switch("key", "settings"),)))
+        if profile.section("dconf"):
+            out.append(Item("dconf/table", "[dconf] in theme.toml", "Dictionary entries and list items",
+                            "theme.toml", (Switch("key", "dconf"),)))
+        return out
+
     def plan(self, pc):
-        keys: dict[str, tuple[str, str]] = {}      # key -> (value, where)
-        for sub in ("dconf", "extensions.d"):
-            for rel, f in pc.profile.files(sub, "*.ini").items():
-                for k, v in read_ini(f).items():
-                    keys[k] = (v, str(f))
+        keys: dict[str, tuple[str, str, str]] = {}      # key -> (value, where, item)
+        tomls = []
+        for item, where, f in self._files(pc.profile):
+            if f.suffix == ".toml":
+                tomls.append((item, f))
+                continue
+            for k, v in read_ini(f).items():
+                keys[k] = (v, str(f), item)
         for k, v in pc.profile.section("settings").items():
-            keys[k if k.startswith("/") else "/" + k] = (str(v), "[settings]")
+            keys[k if k.startswith("/") else "/" + k] = (str(v), "[settings]", "dconf/settings")
         ops = []
-        for k, (v, where) in keys.items():
+        for k, (v, where, item) in keys.items():
             op = self._op(pc, where, lambda k=k, v=v: DconfKeyOp(pc.resolver.fill(k), pc.resolver.fill(v),
                                                                  effects=EFFECTS.get(k, ())))
             if op:
-                ops.append(op)
-        sec = dict(pc.profile.section("dconf"))
-        for rel, f in pc.profile.files("dconf", "*.toml").items():
+                ops += tag([op], item)
+        tables = [("dconf/table", "[dconf]", dict(pc.profile.section("dconf")))]
+        for item, f in tomls:
             data = read_toml(f)
             unknown = set(data) - {"dict", "list-add", "list-remove"}
             if unknown:
                 raise ManifestError(f"{f}: only [dict], [list-add] and [list-remove] tables belong here, "
                                     f"not {', '.join(sorted(unknown))}")
-            sec = merge(sec, data)
-        for key, entries in sec.get("dict", {}).items():
-            for entry, value in entries.items():
-                op = self._op(pc, f"[dconf.dict] {key}", lambda key=key, entry=entry, value=value:
-                              DconfDictOp(pc.resolver.fill(key), entry, value))
-                if op:
-                    ops.append(op)
-        for action in ("add", "remove"):
-            for key, items in sec.get(f"list-{action}", {}).items():
-                for item in items:
-                    ops.append(DconfListOp(pc.resolver.fill(key), item, action))
-        return ops
+            tables.append((item, str(f), data))
+        for item, where, sec in tables:
+            for key, entries in sec.get("dict", {}).items():
+                for entry, value in entries.items():
+                    op = self._op(pc, f"{where} {key}", lambda key=key, entry=entry, value=value:
+                                  DconfDictOp(pc.resolver.fill(key), entry, value))
+                    if op:
+                        ops += tag([op], item)
+            for action in ("add", "remove"):
+                for key, values in sec.get(f"list-{action}", {}).items():
+                    for value in values:
+                        ops += tag([DconfListOp(pc.resolver.fill(key), value, action)], item)
+        # a later file wins for the same key or entry, as when they were one merged table
+        last = {op.id: op for op in ops}
+        return [last[i] for i in dict.fromkeys(op.id for op in ops)]
 
     def _op(self, pc, where: str, make):
         try:

@@ -25,8 +25,9 @@ from pathlib import Path
 
 from themer.core import proc
 from themer.core.errors import ManifestError
-from themer.modules.base import Module
-from themer.modules.common import fingerprint, gstr, interface_key
+from themer.manifest.toggles import Switch
+from themer.modules.base import Item, Module
+from themer.modules.common import file_summary, fingerprint, gstr, interface_key, source_label, tag
 from themer.ops.generated import GeneratedOp
 from themer.ops.link import LinkOp
 from themer.sources import resolve, steps
@@ -74,7 +75,42 @@ def _dir_entry(rel: str) -> str:
 
 class Icons(Module):
     name = "icons"
+    title = "Icons & cursor"
+    summary = "Icon packs, the profile's own icons, and the mouse cursor"
     triggers = ("icons",)
+
+    def items(self, profile, paths):
+        sec = profile.section("icons")
+        out = []
+        packs = [p for p in sec.get("pack", []) if "name" in p]
+        theme = sec.get("theme")
+        overrides = profile.files("icons/overrides")
+        aliases = profile.file("icons/aliases.txt")
+        if theme or overrides or aliases:
+            names = [p["name"] for p in packs]
+            out.append(Item("icons/theme", f"Icon theme {theme or profile.name}",
+                            "Combines the packs below (the first one that has an icon wins) and is set "
+                            "as the icon theme", "built by themer" + (f" from {', '.join(names)}" if names else ""),
+                            locked=True))
+        for pack in packs:
+            name = pack["name"]
+            desc = pack.get("description") or ("The cursor theme's files" if name == sec.get("cursor")
+                                               else "Icon pack")
+            out.append(Item(f"icons/{name}", name, desc, source_label(pack.get("source", "")),
+                            (Switch("entry", "icons.pack", ("name", name)),)))
+        if overrides or aliases:
+            n = len(overrides)
+            desc = file_summary(aliases) if not n else \
+                f"{n} icon{'s' if n != 1 else ''} for apps the packs don't cover" + \
+                (", plus aliases" if aliases else "")
+            out.append(Item("icons/own", "The profile's own icons", desc,
+                            "icons/overrides" + (", icons/aliases.txt" if aliases else ""),
+                            (Switch("file", "icons/overrides"), Switch("file", "icons/aliases.txt"))))
+        if sec.get("cursor"):
+            out.append(Item("icons/cursor", f"Cursor {sec['cursor']}",
+                            "The mouse pointer (cursor-theme), for X11 apps too", "[icons] in theme.toml",
+                            (Switch("key", "icons.cursor"), Switch("key", "icons.cursor-size"))))
+        return out
 
     def plan(self, pc):
         sec = pc.profile.section("icons")
@@ -95,7 +131,7 @@ class Icons(Module):
 
             built = pc.store.ensure("icons", name, key, build)
             pack_dirs.append((name, built))
-            ops.append(LinkOp(built, pc.paths.icons / name))
+            ops += tag([LinkOp(built, pc.paths.icons / name)], f"icons/{name}")
         overrides = pc.profile.files("icons/overrides")
         aliases = self._aliases(pc, [d for _, d in pack_dirs])
         theme = sec.get("theme")
@@ -107,14 +143,17 @@ class Icons(Module):
             inherits = built_names + [i for i in sec.get("inherits", ["Adwaita", "hicolor"])
                                       if i not in built_names]
             gen = pc.paths.generated / pc.profile.id / "icons" / theme
-            ops.append(self._combined(gen, theme, inherits, overrides, aliases))
-            ops.append(LinkOp(gen, pc.paths.icons / theme))
+            # the generated folder is made of the profile's own icons (when it has any)
+            ops += tag([self._combined(gen, theme, inherits, overrides, aliases)],
+                       "icons/own" if overrides or aliases else "icons/theme")
+            ops += tag([LinkOp(gen, pc.paths.icons / theme)], "icons/theme")
             built_names.append(theme)
         active = theme or (built_names[0] if built_names else None)
         if active:
-            ops.append(interface_key("icon-theme", gstr(active)))
+            ops += tag([interface_key("icon-theme", gstr(active))],
+                       "icons/theme" if theme else f"icons/{active}")
         if sec.get("cursor"):
-            ops += self._cursor(pc, sec["cursor"], sec.get("cursor-size"))
+            ops += tag(self._cursor(pc, sec["cursor"], sec.get("cursor-size")), "icons/cursor")
         # facts for other modules (desktop entries, requires)
         names = {Path(r).stem for r in overrides} | set(aliases)
         for _, d in pack_dirs:

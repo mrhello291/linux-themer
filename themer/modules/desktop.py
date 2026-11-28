@@ -17,8 +17,9 @@ import re
 import shlex
 from pathlib import Path
 
-from themer.modules.base import Module
-from themer.modules.common import fingerprint
+from themer.manifest.toggles import Switch
+from themer.modules.base import Item, Module
+from themer.modules.common import fingerprint, tag
 from themer.ops.generated import GeneratedOp
 from themer.ops.keyfile import KeyfileOp
 
@@ -70,7 +71,17 @@ def guesses(did: str, entry: dict, icon: str) -> list[str]:
 
 class Desktop(Module):
     name = "desktop"
+    title = "App launchers"
+    summary = "Launchers that hard-code their icon (snaps …) get the theme's icon instead"
     triggers = ("desktop-entries",)
+
+    def items(self, profile, paths):
+        if not profile.section("desktop-entries").get("fix-icons", False):
+            return []
+        return [Item("desktop/fix-icons", "Themed launcher icons",
+                     "Copies of launchers with a fixed image path get the theme's icon; your own "
+                     "launchers get their Icon= key changed (and restored later)",
+                     "[desktop-entries] in theme.toml", (Switch("key", "desktop-entries"),))]
 
     def plan(self, pc):
         if not pc.profile.section("desktop-entries").get("fix-icons", False):
@@ -106,7 +117,7 @@ class Desktop(Module):
                     ops.append(KeyfileOp(path, "Desktop Entry", "Icon", name, effects=("desktop",)))
                 else:
                     ops.append(self._shadow(path, user_dir / did, name))
-        return ops
+        return tag(ops, "desktop/fix-icons")
 
     def _shadow(self, src: Path, dest: Path, icon: str) -> GeneratedOp:
         text = src.read_text(encoding="utf-8", errors="ignore")

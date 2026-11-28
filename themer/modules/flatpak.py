@@ -14,7 +14,9 @@ own overrides stay untouched.
 from __future__ import annotations
 
 from themer.core import proc
-from themer.modules.base import Module
+from themer.manifest.toggles import Switch
+from themer.modules.base import Item, Module
+from themer.modules.common import tag
 from themer.ops.keyfile import KeyfileOp
 
 DEFAULT = ["xdg-config/gtk-3.0:ro", "xdg-config/gtk-4.0:ro", "xdg-data/icons:ro",
@@ -23,6 +25,17 @@ DEFAULT = ["xdg-config/gtk-3.0:ro", "xdg-config/gtk-4.0:ro", "xdg-data/icons:ro"
 
 class Flatpak(Module):
     name = "flatpak"
+    title = "Flatpak apps"
+    summary = "Let sandboxed Flatpak apps see the theme's files"
+
+    def items(self, profile, paths):
+        enable = profile.section("flatpak").get("enable", "auto")
+        if enable is False or (enable == "auto" and proc.which("flatpak") is None):
+            return []
+        return [Item("flatpak/access", "Theme access for Flatpak apps",
+                     "Read-only access to the GTK config, icons, themes and the profile's folders, "
+                     "added to Flatpak's global overrides", "~/.local/share/flatpak/overrides/global",
+                     (Switch("module", "flatpak"),))]
 
     def active(self, pc):
         if not super().active(pc):
@@ -40,4 +53,4 @@ class Flatpak(Module):
                for item in dict.fromkeys(exposed)]
         for k, v in sec.get("env", {}).items():
             ops.append(KeyfileOp(f, "Environment", k, v))
-        return ops
+        return tag(ops, "flatpak/access")
