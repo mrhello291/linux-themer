@@ -18,6 +18,9 @@ from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, Context, Op, op
 from themer.state.journal import Journal
 from themer.state.ledger import Ledger
 
+# ops that set a value; their entry state holds the original (baseline) value
+VALUE_KINDS = {"dconf-key", "dconf-list", "dconf-dict", "keyfile", "json"}
+
 VERBS = {"link": ("linked", "unlinked"), "copy": ("copied", "removed"), "block": ("wrote", "removed"),
          "keyfile": ("set", "restored"), "json": ("set", "restored"), "dconf-key": ("set", "restored"),
          "dconf-list": ("listed", "unlisted"), "dconf-dict": ("set", "restored"),
@@ -95,11 +98,19 @@ class Executor:
         for rid in list(self.ledger.released):
             if rid not in wanted and not self.ctx.dry_run:
                 self.ledger.unrelease(rid)  # no longer part of the look: forget it
+        reclaimed = self.ledger.data.pop("reclaimed", {}) if not self.ctx.dry_run else {}
         for op in ops:
             if op.id in self.ledger.released:
                 result.skipped.append(op)
                 continue
             prev = self.ledger.get(op.id)
+            back = reclaimed.get(op.id)
+            if prev is None and back and op.kind in VALUE_KINDS:
+                # handed back by `themer reclaim`: undo must still return to the value from
+                # before themer, not to whatever the user had set in between
+                prev = {"id": op.id, "kind": back["kind"], "spec": back["spec"], "state": back["state"]}
+                self._apply(op, prev, result)
+                continue
             if prev and prev["spec"] == op.spec:
                 status = op_class(prev["kind"]).check(self.ctx, prev).status
                 if status in (OK, UNKNOWN):
