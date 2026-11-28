@@ -55,6 +55,10 @@ def unpack(store: Store, kind: str, name: str, source: str, *, sha256: str | Non
         return path, holder.get("commit", commit)
     if source.startswith(("https://", "http://")):
         pinned = pins.sha(source, sha256)
+        if pinned and store.path(kind + "-src", name, key_of("dl", pinned, strip)).is_dir():
+            # already unpacked: the download itself isn't needed (the cache may have been cleared)
+            pins.learned["downloads"][source] = pinned
+            return store.path(kind + "-src", name, key_of("dl", pinned, strip)), pinned
         file, got = fetch.fetch(source, pinned, store.paths, offline=store.offline)
         if not pinned and not pins.quiet:
             console.warn(f"{name}: download isn't pinned; `themer lock` will record sha256 {got[:12]}…")

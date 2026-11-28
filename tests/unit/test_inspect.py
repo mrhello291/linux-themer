@@ -375,3 +375,20 @@ class UiStateTest(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StoreFirstTest(unittest.TestCase):
+    def test_an_unpacked_download_needs_no_cache(self):
+        from themer.sources import resolve
+        from themer.sources.store import key_of
+        home = Path(tempfile.mkdtemp(prefix="themer-store-"))
+        paths = Paths.from_env({"HOME": str(home)})
+        store = Store(paths, offline=True)
+        sha = "ab" * 32
+        built = store.path("icons-src", "Pack", key_of("dl", sha, 1))
+        built.mkdir(parents=True)
+        pins = Pins({"downloads": {"https://example.org/pack.tar.xz": sha}})
+        got, pin = resolve.unpack(store, "icons", "Pack", "https://example.org/pack.tar.xz", sha256=None,
+                                  strip=1, pins=pins, profile_root=home, console=Console(stream=io.StringIO()))
+        self.assertEqual((got, pin), (built, sha))
+        self.assertFalse(paths.downloads.exists())

@@ -174,6 +174,10 @@ class Extensions(Module):
             if not pins.quiet:
                 pc.console.warn(f"extension {uuid} isn't pinned; using v{pin['version']} "
                                 "(`themer lock` pins it)")
+        built = pin.get("sha256") and pc.store.path("extensions", uuid, f"v{pin['version']}-{pin['sha256'][:12]}")
+        if built and built.is_dir():   # already built: the download isn't needed
+            pins.learned.setdefault("extensions", {})[uuid] = dict(pin)
+            return built
         url = ego.download_url(uuid, pin["version_tag"])
         zipfile, sha = fetch.fetch(url, pin.get("sha256"), pc.paths, offline=pc.offline)
         pins.learned.setdefault("extensions", {})[uuid] = {
