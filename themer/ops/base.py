@@ -63,7 +63,15 @@ class Context:
     dry_run: bool = False
     assume_yes: bool | None = None
     allow_hooks: bool = False
+    effects: bool = True          # False in unit tests: never touch processes or caches
     extra: dict = field(default_factory=dict)
+
+    def env(self) -> dict:
+        """Environment for helper commands: HOME and XDG folders always from our Paths."""
+        import os
+        p = self.paths
+        return dict(os.environ, HOME=str(p.home), XDG_CONFIG_HOME=str(p.config_home),
+                    XDG_DATA_HOME=str(p.data_home), XDG_STATE_HOME=str(p.state_home))
 
 
 REGISTRY: dict[str, type["Op"]] = {}

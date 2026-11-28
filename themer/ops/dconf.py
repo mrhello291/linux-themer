@@ -54,11 +54,20 @@ class DconfKeyOp(Op):
 
 
 def _tidy(ctx, key: str, value: str, was_set: bool) -> None:
-    """Write value, or reset the key when it was unset before and value is the default."""
-    if not was_set and gv.same(value, ctx.dconf.default(key)):
-        ctx.dconf.reset(key)
-    else:
-        ctx.dconf.write(key, value)
+    """Write value, or reset the key when it was unset before and is back to its default.
+
+    With no schema to ask (an extension's key, say), an empty list/dictionary
+    counts as the default: we created it, so it goes.
+    """
+    if not was_set:
+        default = ctx.dconf.default(key)
+        if default is not None and gv.same(value, default):
+            ctx.dconf.reset(key)
+            return
+        if default is None and gv.parse(value).n_children() == 0:
+            ctx.dconf.reset(key)
+            return
+    ctx.dconf.write(key, value)
 
 
 @register
@@ -84,12 +93,10 @@ class DconfListOp(Op):
     def apply(self, ctx, state, prev):
         key, item = self.spec["key"], self.spec["item"]
         items = gv.str_list(ctx.dconf.effective(key))
-        if self.spec["action"] == "add" and item not in items:
-            items.append(item)
-        elif self.spec["action"] == "remove":
-            items = [i for i in items if i != item]
-        else:
-            return state
+        want = self.spec["action"] == "add"
+        if (item in items) == want:
+            return state  # already so: don't turn an unset (default) key into a set one
+        items = items + [item] if want else [i for i in items if i != item]
         ctx.dconf.write(key, gv.format_str_list(items))
         return state
 

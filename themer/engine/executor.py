@@ -1,0 +1,196 @@
+"""The executor: turns a plan into changes, keeping journal and ledger honest.
+
+Order of an apply:
+  1. recover   – finish or roll back an operation a crash interrupted
+  2. reconcile – entries the user took over are released (the user wins)
+  3. undo      – owned entries the new plan no longer wants, newest first
+  4. apply     – wanted ops, in plan order; unchanged + healthy ones are kept
+  5. effects   – fc-cache, shell reload … once each
+"""
+from __future__ import annotations
+
+import time
+import traceback
+from dataclasses import dataclass, field
+
+from themer.engine import effects
+from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, Context, Op, op_class
+from themer.state.journal import Journal
+from themer.state.ledger import Ledger
+
+VERBS = {"link": ("linked", "unlinked"), "copy": ("copied", "removed"), "block": ("wrote", "removed"),
+         "keyfile": ("set", "restored"), "json": ("set", "restored"), "dconf-key": ("set", "restored"),
+         "dconf-list": ("listed", "unlisted"), "dconf-dict": ("set", "restored"),
+         "generated": ("built", "removed"), "run": ("ran", "undid")}
+
+
+@dataclass
+class Result:
+    applied: int = 0
+    updated: int = 0
+    kept: int = 0
+    undone: int = 0
+    released: list = field(default_factory=list)      # (entry, check) the user took over
+    skipped: list = field(default_factory=list)       # ops skipped because released earlier
+    failed: list = field(default_factory=list)        # (label, error)
+    notices: list = field(default_factory=list)
+    effects: set = field(default_factory=set)
+
+    @property
+    def ok(self) -> bool:
+        return not self.failed
+
+
+class Executor:
+    def __init__(self, ctx: Context, ledger: Ledger, journal: Journal):
+        self.ctx = ctx
+        self.ledger = ledger
+        self.journal = journal
+
+    # 1 -------------------------------------------------------------------
+    def recover(self) -> None:
+        rec = self.journal.pending()
+        if not rec:
+            return
+        entry, action = rec["entry"], rec["action"]
+        cls = op_class(entry["kind"])
+        label = cls.label(entry)
+        if action == "apply":
+            if cls.recover(self.ctx, entry):
+                self.ledger.put(entry)
+                self.ctx.console.warn(f"an earlier run was interrupted; kept its last change ({label})")
+            else:
+                self.ctx.console.warn(f"an earlier run was interrupted; rolled back its last change ({label})")
+        else:
+            cls.undo(self.ctx, entry)
+            self.ledger.drop(entry["id"])
+            self.ctx.console.warn(f"an earlier run was interrupted; finished removing {label}")
+        self.ledger.save()
+        self.journal.clear()
+
+    # 2 -------------------------------------------------------------------
+    def reconcile(self, result: Result | None = None) -> list:
+        released = []
+        for e in self.ledger.ordered():
+            chk = op_class(e["kind"]).check(self.ctx, e)
+            if chk.status in TAKEN_OVER:
+                released.append((e, chk))
+                if not self.ctx.dry_run:
+                    self.ledger.release(e, f"{chk.status}: {chk.detail}".rstrip(": "))
+        if released and not self.ctx.dry_run:
+            self.ledger.save()
+        if result is not None:
+            result.released += released
+        return released
+
+    # 3 + 4 ---------------------------------------------------------------
+    def apply(self, ops: list[Op], profile_info: dict | None) -> Result:
+        result = Result()
+        self.recover()
+        self.reconcile(result)
+        wanted = {op.id: op for op in ops}
+        for e in self.ledger.ordered(reverse=True):
+            if e["id"] not in wanted:
+                self._undo(e, result)
+        for rid in list(self.ledger.released):
+            if rid not in wanted and not self.ctx.dry_run:
+                self.ledger.unrelease(rid)  # no longer part of the look: forget it
+        for op in ops:
+            if op.id in self.ledger.released:
+                result.skipped.append(op)
+                continue
+            prev = self.ledger.get(op.id)
+            if prev and prev["spec"] == op.spec:
+                status = op_class(prev["kind"]).check(self.ctx, prev).status
+                if status in (OK, UNKNOWN):
+                    result.kept += 1
+                    continue
+                if status not in REPAIRABLE:
+                    continue
+            self._apply(op, prev, result)
+        if not self.ctx.dry_run:
+            self.ledger.set_profile(profile_info)
+            self.ledger.save()
+        result.notices += effects.run(self.ctx, result.effects)
+        return result
+
+    def remove_all(self) -> Result:
+        result = Result()
+        self.recover()
+        for e in self.ledger.ordered(reverse=True):
+            self._undo(e, result)
+        if not self.ctx.dry_run:
+            self.ledger.data["released"] = {}
+            self.ledger.set_profile(None)
+            self.ledger.save()
+        result.notices += effects.run(self.ctx, result.effects)
+        return result
+
+    # one op ----------------------------------------------------------------
+    def _apply(self, op: Op, prev: dict | None, result: Result) -> None:
+        verb = VERBS.get(op.kind, ("applied", ""))[0]
+        show = self.ctx.paths.show(op.describe())
+        if self.ctx.dry_run:
+            self.ctx.console.step(f"({verb})", show)
+            result.applied += 1
+            return
+        try:
+            state = op.prepare(self.ctx, prev)
+            self.journal.begin("apply", op.entry(state))
+            state = op.apply(self.ctx, state, prev)
+        except Exception as e:
+            self.ctx.console.debug(traceback.format_exc())
+            self._settle_failed(op)
+            result.failed.append((show, str(e)))
+            self.ctx.console.error(f"{show}: {e}")
+            return
+        entry = op.entry(state)
+        self.ledger.put(entry)
+        self.ledger.save()
+        self.journal.clear()
+        result.effects |= set(entry["effects"])
+        if prev:
+            result.updated += 1
+        else:
+            result.applied += 1
+        self.ctx.console.step(verb, show)
+
+    def _settle_failed(self, op: Op) -> None:
+        """After a failed apply: keep the change if it fully landed, otherwise roll it back."""
+        rec = self.journal.pending()
+        if rec:
+            entry = rec["entry"]
+            try:
+                if op_class(entry["kind"]).recover(self.ctx, entry):
+                    self.ledger.put(entry)
+                    self.ledger.save()
+            except Exception:
+                pass
+        self.journal.clear()
+
+    def _undo(self, entry: dict, result: Result) -> None:
+        cls = op_class(entry["kind"])
+        verb = VERBS.get(entry["kind"], ("", "undid"))[1]
+        show = self.ctx.paths.show(cls.label(entry))
+        if self.ctx.dry_run:
+            self.ctx.console.step(f"({verb})", show)
+            result.undone += 1
+            return
+        self.journal.begin("undo", entry)
+        try:
+            cls.undo(self.ctx, entry)
+        except Exception as e:
+            self.journal.clear()
+            result.failed.append((show, str(e)))
+            self.ctx.console.error(f"undo {show}: {e}")
+            return
+        self.ledger.drop(entry["id"])
+        self.ledger.save()
+        self.journal.clear()
+        result.undone += 1
+        result.effects |= set(entry.get("effects", []))
+        self.ctx.console.step(verb, show)
+
+
+def stamp() -> int:
+    return int(time.time())
