@@ -62,6 +62,15 @@ class KeyfileOp(Op):
         suffix = f"+{s['value']}" if s["mode"] == "list-add" else ""
         return f"{s['file']}[{s['group']}]{s['key']}{suffix}"
 
+    def describe(self):
+        return self.label(self.entry({}))
+
+    @classmethod
+    def label(cls, entry):
+        s = entry["spec"]
+        op = "+=" if s["mode"] == "list-add" else "="
+        return f"{s['file']} [{s['group']}] {s['key']} {op} {s['value']}"
+
     def prepare(self, ctx, prev):
         if prev:
             return dict(prev["state"])

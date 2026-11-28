@@ -83,6 +83,14 @@ class DconfListOp(Op):
     def ident(self):
         return f"{self.spec['key']}{'+' if self.spec['action'] == 'add' else '-'}{self.spec['item']}"
 
+    def describe(self):
+        return self.label(self.entry({}))
+
+    @classmethod
+    def label(cls, entry):
+        s = entry["spec"]
+        return f"{s['key']} {'+=' if s['action'] == 'add' else '-='} {s['item']}"
+
     def prepare(self, ctx, prev):
         if prev and prev["spec"]["action"] == self.spec["action"]:
             return dict(prev["state"])
