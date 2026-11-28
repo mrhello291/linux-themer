@@ -10,7 +10,8 @@ Sources of findings:
 """
 from __future__ import annotations
 
-from themer.core import proc
+from pathlib import Path
+
 from themer.core.errors import ThemerError
 from themer.engine import planner
 from themer.modules import MODULES
@@ -83,11 +84,9 @@ def system_findings(app) -> list[Finding]:
     if app.paths.journal.exists():
         out.append(Finding("system", "warn", "interrupted run", "an earlier run stopped mid-change",
                            "themer status (repairs it)"))
-    if proc.which("snap"):
-        res = proc.run(["snap", "list"], check=False)
-        apps = [line.split()[0] for line in res.stdout.splitlines()[1:]
-                if line and not line.split()[0].startswith(("core", "snapd", "bare", "gnome-", "gtk-",
-                                                             "mesa-", "kf5-", "kf6-", "firmware"))]
+    snap_apps = Path("/var/lib/snapd/desktop/applications")
+    if snap_apps.is_dir():
+        apps = sorted({f.name.split("_", 1)[0] for f in snap_apps.glob("*.desktop")})
         if apps:
             out.append(Finding("snap", "info", f"{len(apps)} snap app(s)",
                                "snaps only see GTK themes shipped as snaps; their look follows the theme "

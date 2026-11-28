@@ -40,6 +40,7 @@ def collect(app, online: bool) -> list:
             return findings
         app.offline = True              # doctor never downloads
         pc = app.plan_context(profile)
+        pc.facts["checking"] = True
         findings += checks.drift_findings(app, pc)
         findings += checks.module_findings(pc)
         if online:

@@ -32,7 +32,7 @@ class Requires(Module):
 
     def _missing(self, pc: PlanContext) -> list[Finding]:
         req = pc.profile.section("requires")
-        hint = ", ".join(req.get("packages", []))
+        hint = " ".join(req.get("packages", []))
         hint = f"install: sudo apt install {hint}" if hint else ""
         out = []
         for name in req.get("gtk-themes", []):
@@ -56,6 +56,8 @@ class Requires(Module):
         return out
 
     def plan(self, pc):
+        if pc.facts.get("checking"):
+            return []  # doctor reports these itself
         for f in self._missing(pc):
             pc.console.warn(f"needs {f.subject}: {f.detail}" + (f" ({f.fix})" if f.fix else ""))
         return []

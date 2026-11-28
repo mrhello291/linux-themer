@@ -85,7 +85,7 @@ class Extensions(Module):
                 pc.console.warn(f"extension {uuid} isn't installed system-wide")
             return []
         if theirs and ext.get("prefer", "existing") == "existing":
-            v = metadata(dest).get("version", "?")
+            v = metadata(dest).get("version", "local")
             pc.console.debug(f"using your installed {uuid} (v{v})")
             return []
         if source == "local":
@@ -147,7 +147,7 @@ class Extensions(Module):
                 out.append(Finding(self.name, "error", uuid, "not installed", "themer apply"))
                 continue
             meta = metadata(folder)
-            ver = meta.get("version", "?")
+            ver = meta.get("version", "local")
             supported = [str(s).split(".")[0] for s in meta.get("shell-version", [])]
             if pc.shell_major and supported and pc.shell_major not in supported:
                 out.append(Finding(self.name, "warn", uuid, f"v{ver} doesn't list GNOME {pc.shell_major}",
