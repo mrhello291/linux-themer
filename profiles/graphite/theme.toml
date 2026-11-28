@@ -12,8 +12,7 @@ homepage = "https://github.com/mrhello291/linux-themer"
 # Shipped by Ubuntu, not by this profile.
 [requires]
 gtk-themes = ["Yaru-sage-dark"]
-cursor-themes = ["Bibata-Modern-Ice"]
-packages = ["yaru-theme-gtk", "bibata-cursor-theme", "gnome-shell-extensions"]
+packages = ["yaru-theme-gtk", "gnome-shell-extensions"]
 
 [shell]
 name = "Graphite"
@@ -80,6 +79,12 @@ steps = [
   ] },                                                       # light symbolic icons on dark
   { index = { Name = "Graphite-Colloid", Inherits = "Adwaita,hicolor" } },
 ]
+
+# The cursor: Bibata's prebuilt release, used as-is.
+[[icons.pack]]
+name = "Bibata-Modern-Ice"
+source = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Ice.tar.xz"
+strip = 1
 
 # Blur My Shell and Dash to Dock from extensions.gnome.org (pinned in themer.lock);
 # user-theme ships with Ubuntu; the other two live in extensions/.
