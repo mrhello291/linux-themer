@@ -59,11 +59,24 @@ def settle(uuids: list[str], timeout: float = 8.0, sleep=time.sleep) -> dict[str
         sleep(0.5)
 
 
-def compare(before: dict[str, dict], after: dict[str, dict], switched_on: list[str]) -> Report:
+def _same(a, b) -> bool:
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+def compare(before: dict[str, dict], after: dict[str, dict], switched_on: list[str],
+            on_disk: dict[str, object] | None = None) -> Report:
+    """on_disk: {uuid: version} of the files installed now. The shell keeps what it
+    loaded at login: if that's another version (themer just put the profile's copy
+    in place of yours), its state says nothing about the new files yet."""
     rep = Report(list(switched_on))
     for uuid in switched_on:
         info = after.get(uuid)
-        if not info:
+        loaded = (info or {}).get("version")
+        if not info or (on_disk and uuid in on_disk and on_disk[uuid] is not None and loaded is not None
+                        and not _same(loaded, on_disk[uuid])):
             rep.later.append(uuid)
         elif info.get("state_name") == "error":
             rep.failed[uuid] = info.get("error") or "it failed to start"

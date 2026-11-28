@@ -42,6 +42,7 @@ def run(args) -> int:
     with app.locked() as ledger:
         crashed_with(app)
         profile = app.load_profile(args.profile)
+        profile = decide_first(app, args, profile, args.profile)
         active = ledger.profile
         switching = active and active["id"] != profile.id
         verb = "would apply" if args.dry_run else "applying"
@@ -120,10 +121,35 @@ def same_version(a, b) -> bool:
         return str(a) == str(b)
 
 
+def decide_first(app, args, profile, ref):
+    """Ask the extension conflicts nobody has answered yet, before anything changes.
+    Returns the profile as it is after saving the answers."""
+    from themer.commands import resolve
+    pending = [d for d in resolve.decisions(app, profile) if d.pending]
+    if not pending:
+        return profile
+    c = app.console
+    if args.dry_run:
+        for d in pending:
+            c.say(c.paint(f"would ask: {d.question} (recommended: {d.label(d.recommended)})", "dim"))
+        return profile
+    c.heading(f"{profile.name} needs {'a decision' if len(pending) == 1 else 'some decisions'} first")
+    answers = resolve.ask(app, profile, pending, bool(args.yes))
+    if not answers:
+        return profile
+    resolve.save(app, profile.id, answers)
+    return app.load_profile(ref)
+
+
 def check(app, args, profile, before: dict, turned_on: list[str], since: float) -> None:
     c = app.console
     after = health.settle(turned_on)
-    rep = health.compare(before, after, turned_on)
+    on_disk = {u: metadata(f).get("version") for u in turned_on if (f := installed_folder(u, app.paths))}
+    rep = health.compare(before, after, turned_on, on_disk)
+    if rep.later:
+        c.say(f"• {', '.join(name_of(app, u) for u in rep.later)}: GNOME loads "
+              f"{'it' if len(rep.later) == 1 else 'them'} at your next login, so "
+              f"{'it' if len(rep.later) == 1 else 'they'} can't be checked yet.")
     started = [u for u in turned_on if u not in rep.failed and u not in rep.later]
     rep.logged = health.journal_errors({u: installed_folder(u, app.paths) for u in started
                                         if installed_folder(u, app.paths)}, since)
@@ -139,36 +165,65 @@ def check(app, args, profile, before: dict, turned_on: list[str], since: float) 
         c.error(f"{name_of(app, uuid)} didn't start: {msg}")
     for uuid, msg in rep.broken.items():
         c.error(f"{name_of(app, uuid)} was working and isn't now: {msg}")
-    suspects = list(rep.failed) or started
-    if rep.broken and not rep.failed:
-        c.say(f"It broke when themer switched on {', '.join(name_of(app, u) for u in suspects)}.")
-    assume = True if args.yes or not sys.stdin.isatty() else None
-    off = [u for u in suspects if c.confirm(f"Switch {name_of(app, u)} back off?", assume)]
-    if not off:
+    assume = bool(args.yes) or not sys.stdin.isatty()
+    off: list[str] = []          # switched on just now: to switch back off
+    keep_off: list[str] = []     # were running before: you'd rather keep the new ones
+    for uuid in rep.failed:
+        if c.confirm(f"Switch {name_of(app, uuid)} back off?", True if assume else None):
+            off.append(uuid)
+    running = [u for u in started if u not in off]
+    if rep.broken and running:
+        new = ", ".join(name_of(app, u) for u in running)
+        for uuid in rep.broken:
+            old = name_of(app, uuid)
+            answer = c.choose(f"{old} stopped working when themer switched on {new}. Which should stay?",
+                              [("old", f"keep {old}: switch {new} back off"),
+                               ("new", f"keep {new}: switch {old} off while {profile.name} is applied"),
+                               ("both", "keep both as they are (log out and back in: it may have been a "
+                                        "hiccup while starting)")], "old", assume)
+            if answer == "old":
+                off += [u for u in running if u not in off]
+            elif answer == "new":
+                keep_off.append(uuid)
+    if not off and not keep_off:
         c.say("Left as it is.")
         return
     for uuid in off:
         records.record_failure(app.paths, uuid, rep.failed.get(uuid) or
-                              "; ".join(f"broke {name_of(app, b)}: {m}" for b, m in rep.broken.items()))
-    switch_back_off(app, profile, off)
+                               "; ".join(f"broke {name_of(app, b)}: {m}" for b, m in rep.broken.items()))
+    switch_back_off(app, profile, off, keep_off)
     now = shell.list_extensions() or {}
-    for uuid in off:
-        c.ok(f"{name_of(app, uuid)} switched back off" if now.get(uuid, {}).get("state_name") != "active"
-             else f"{name_of(app, uuid)} is still running: log out and back in")
+    for uuid in off + keep_off:
+        if now.get(uuid, {}).get("state_name") == "active":
+            c.warn(f"{name_of(app, uuid)} is still running: log out and back in")
+        else:
+            c.ok(f"{name_of(app, uuid)} switched {'back ' if uuid in off else ''}off")
     for uuid in rep.broken:
+        if uuid in keep_off:
+            continue
         if now.get(uuid, {}).get("state_name") == "active":
             c.ok(f"{name_of(app, uuid)} works again")
         else:
             c.warn(f"{name_of(app, uuid)} still isn't working: log out and back in")
 
 
-def switch_back_off(app, profile, uuids: list[str]) -> None:
-    """Take uuids out of the profile the overlay's way, and apply that."""
+def switch_back_off(app, profile, uuids: list[str], keep_off=()) -> None:
+    """Take uuids out of the profile the overlay's way (out of [add], or into
+    [disable]); keep the keep_off ones off while it's applied; apply that."""
     f = app.paths.overlay(profile.id) / loader.OVERLAY_MANIFEST
     added = [u for u in overlay.read_added(f) if u not in uuids]
     disabled = overlay.read(f) + [f"extensions/{u}" for u in uuids if u not in profile.added]
+    resolve = overlay.read_resolve(f)
+    listed = {e.get("uuid") for e in profile.section("extension", [])}
+    for u in keep_off:
+        if u in profile.added:
+            added = [a for a in added if a != u]
+        elif u in listed:
+            disabled.append(f"extensions/{u}")
+        else:
+            resolve[u] = "off"           # yours: kept off while the profile is applied
     f.parent.mkdir(parents=True, exist_ok=True)
-    overlay.write(f, disabled, added)
+    overlay.write(f, list(dict.fromkeys(disabled)), added, resolve)
     again = app.load_profile(profile.id)
     ops = planner.plan(app.plan_context(again))
     app.executor(app.ctx()).apply(ops, app.profile_info(again))

@@ -21,6 +21,13 @@ Phases
                     broken one (caught, switched back off, listed as failed);
                     one made for an old GNOME is refused; a crash note from a
                     previous shell is reported; remove puts the added one back off
+  H  conflicts    : on a live headless shell (Ubuntu session mode, so Ubuntu Dock
+                    runs without being listed): your own out-of-date Dash to Dock
+                    and the running Ubuntu Dock are asked about before applying;
+                    answers saved, changed with `themer resolve`, each way checked;
+                    an extension that breaks a running one: keep the old one (-y),
+                    or keep the new one (answered "2" in a pseudo-terminal), which
+                    keeps the old one off; remove puts everything back
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -530,6 +537,144 @@ def phase_g() -> None:
         (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
 
 
+H_EXTENSIONS = {
+    "victim@themer-sandbox": ("Victim Test", ["50"], "export default class { enable() {} disable() {} }\n"),
+    "victim2@themer-sandbox": ("Victim Two", ["50"], "export default class { enable() {} disable() {} }\n"),
+    # breaks running extensions the way GNOME reports it: they go to ERROR (and, as in
+    # GNOME, one in ERROR can't be switched on again until the next login)
+    "breaker@themer-sandbox": ("Breaker Test", ["50"],
+        "import * as Main from 'resource:///org/gnome/shell/ui/main.js';\n"
+        "export default class { enable() { for (const u of Main.extensionManager.getUuids()) "
+        "if (u.startsWith('victim') && Main.extensionManager.lookup(u).state === 1) "
+        "Main.extensionManager.logExtensionError(u, new Error('broken by Breaker Test')); } disable() {} }\n"),
+}
+DTD = "dash-to-dock@micxgx.gmail.com"
+DOCK = "ubuntu-dock@ubuntu.com"
+
+
+def phase_h() -> None:
+    log("\n== H: conflicts with what's already here, on a live headless shell")
+    sys.path.insert(0, str(REPO / "tests" / "sandbox"))
+    from terminal import Tty
+    ext_dir = HOME / ".local/share/gnome-shell/extensions"
+    for uuid, (name, versions, js) in H_EXTENSIONS.items():
+        (ext_dir / uuid).mkdir(parents=True, exist_ok=True)
+        (ext_dir / uuid / "metadata.json").write_text(json.dumps(
+            {"uuid": uuid, "name": name, "shell-version": versions, "description": f"{name} for the sandbox."}))
+        (ext_dir / uuid / "extension.js").write_text(js)
+    # your own Dash to Dock: an old one, not made for GNOME 50
+    (ext_dir / DTD).mkdir(parents=True, exist_ok=True)
+    (ext_dir / DTD / "metadata.json").write_text(json.dumps(
+        {"uuid": DTD, "name": "Dash to Dock", "version": 1, "shell-version": ["45"]}))
+    (ext_dir / DTD / "extension.js").write_text("// your old copy\n")
+    mine_dtd = {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()}
+    enabled = dconf_read("/org/gnome/shell/enabled-extensions")
+    dconf_write("/org/gnome/shell/enabled-extensions", enabled[:-1] + ", 'victim@themer-sandbox']")
+    enabled_before = dconf_read("/org/gnome/shell/enabled-extensions")
+    env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
+               GNOME_SHELL_SESSION_MODE="ubuntu")
+    logf = open(OUT / "gnome-shell-h.log", "w")
+    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
+                             "--mode=ubuntu", "--wayland-display=themer-sbx-h"],
+                            env=env, stdout=logf, stderr=subprocess.STDOUT)
+    overlay_file = HOME / ".config/themer/overlay" / PROFILE / "overlay.toml"
+
+    def resolve_table() -> dict:
+        import tomllib
+        return tomllib.loads(overlay_file.read_text()).get("resolve", {}) if overlay_file.exists() else {}
+
+    try:
+        time.sleep(9)
+        check(shell_state(DOCK) == 1 and DOCK not in dconf_read("/org/gnome/shell/enabled-extensions"),
+              "Ubuntu Dock runs by the session mode, without being in enabled-extensions")
+        check(shell_state("victim@themer-sandbox") == 1, "your Victim Test runs")
+        res = themer("resolve", "-p", PROFILE)
+        check("Dash to Dock" in res.stdout and "isn't made for GNOME 50" in res.stdout,
+              "resolve: your out-of-date Dash to Dock needs a choice")
+        check("Ubuntu Dock is on" in res.stdout, "resolve: the running Ubuntu Dock needs a choice")
+        snap = subprocess.run(["themer", "ui", PROFILE, "--snapshot", "130x40"], capture_output=True,
+                              text=True).stdout
+        (OUT / "ui-conflicts.txt").write_text(snap)
+        check("Conflicts" in snap and " ?  Dash to Dock" in snap and " ?  Ubuntu Dock" in snap,
+              "ui: both conflicts at the top")
+        res = themer("apply", PROFILE, "-n", "--offline")
+        check(res.stdout.count("would ask:") == 2 and not resolve_table(), "dry run: says it would ask, saves nothing")
+
+        themer("resolve", DOCK, "keep", "-p", PROFILE)
+        res = themer("apply", PROFILE, "-y", "--offline")
+        check("needs a decision first" in res.stdout and "→ use Graphite's" in res.stdout,
+              "apply -y: asks the one left, takes the recommendation")
+        check(resolve_table() == {DOCK: "keep", DTD: "profile"}, f"both answers saved {resolve_table()}")
+        check((ext_dir / DTD).is_symlink(), "Graphite's Dash to Dock in place of yours")
+        check("can't be checked yet" in res.stdout and "didn't start" not in res.stdout,
+              "the shell still has your old copy loaded: not judged, it starts at the next login")
+        check(shell_state(DOCK) == 1, "Ubuntu Dock kept on, as answered")
+        res = themer("apply", "-y", "--offline", quiet=True)
+        check("needs a decision" not in res.stdout, "apply again: nothing asked twice")
+
+        themer("resolve", DOCK, "off", "--apply", "-y")
+        check(shell_state(DOCK) != 1, "resolve off --apply: Ubuntu Dock switched off")
+        res = themer("resolve", DTD, "mine", "--apply", "-y")
+        check("not what themer recommends" in res.stdout + res.stderr, "resolve mine: says it's not the recommendation")
+        check(not (ext_dir / DTD).is_symlink() and
+              {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd,
+              "your Dash to Dock is back, exactly")
+
+        res = themer("enable", "extensions/breaker@themer-sandbox", "--apply", "-y")
+        out = res.stdout + res.stderr
+        check("Victim Test stopped working when themer switched on Breaker Test" in out
+              and "broken by Breaker Test" in out, "breakage: named, with GNOME's error")
+        check("Breaker Test switched back off" in out, "-y keeps the one that was there: Breaker Test off")
+        check("breaker@" not in overlay_file.read_text(), "Breaker Test taken out of [add]")
+
+        check(shell_state("victim@themer-sandbox") == 3, "Victim Test stays in ERROR (GNOME: until the next login)")
+        subprocess.run(["gnome-extensions", "enable", "victim2@themer-sandbox"], capture_output=True)
+        time.sleep(2)
+        check(shell_state("victim2@themer-sandbox") == 1, "your Victim Two is running")
+        t = Tty(["themer", "enable", "extensions/breaker@themer-sandbox", "--apply"], 140, 40)
+        try:
+            check(t.wait("Which should stay?", 120), "asked which should stay")
+            t.send("2\r")
+            rc = t.close(120)
+            check(rc == 0, f"answered 2 (exit {rc})")
+        finally:
+            if not t.exited():
+                t.close(1)
+            (OUT / "breakage-session.txt").write_text(t.text)
+        check(resolve_table().get("victim2@themer-sandbox") == "off", "your Victim Two kept off: [resolve] off")
+        check("victim2@" not in dconf_read("/org/gnome/shell/enabled-extensions"), "Victim Two switched off")
+        check(shell_state("breaker@themer-sandbox") == 1, "Breaker Test stays on")
+        row = show_json().get("extensions/off:victim2@themer-sandbox", {})
+        check(row.get("group") == "incompatible" and row.get("state") == "kept off",
+              f"show: Victim Two under known incompatibilities, kept off ({row.get('group')}, {row.get('state')})")
+
+        themer("resolve", "victim2@themer-sandbox", "keep", "--apply", "-y")
+        check("victim2@" in dconf_read("/org/gnome/shell/enabled-extensions"),
+              "resolve keep: Victim Two left as you have it (on) again")
+        check("extensions/off:victim2@themer-sandbox" not in show_json(), "and no longer kept off")
+        themer("remove")
+        import ast
+        now = set(ast.literal_eval(dconf_read("/org/gnome/shell/enabled-extensions")))
+        want = set(ast.literal_eval(enabled_before)) | {"victim2@themer-sandbox"}
+        check(now == want, f"remove: enabled-extensions as before, plus Victim Two you switched on ({now ^ want})")
+        check(shell_state(DOCK) == 1, "remove: Ubuntu Dock back on")
+        check({p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd and
+              not (ext_dir / DTD).is_symlink(), "remove: your Dash to Dock untouched")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        logf.close()
+        for uuid in [*H_EXTENSIONS, DTD]:
+            shutil.rmtree(ext_dir / uuid, ignore_errors=True)
+        dconf_write("/org/gnome/shell/enabled-extensions", enabled)
+        shutil.rmtree(overlay_file.parent, ignore_errors=True)
+        (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -551,6 +696,7 @@ def main() -> int:
     phase_f()
     if "--quick" not in sys.argv:
         phase_g()
+        phase_h()
     phase_d()
     log(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED:'}")
     for f in FAILS:

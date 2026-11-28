@@ -177,6 +177,14 @@ class HealthTest(unittest.TestCase):
         self.assertTrue(rep.bad)
         self.assertFalse(health.compare(before, before, ["a@x"]).bad)
 
+    def test_a_version_the_shell_hasnt_loaded_yet_isnt_judged(self):
+        # yours (v1, out of date) was loaded at login; themer just put v110 in its place
+        after = {"d@x": {"state_name": "out of date", "version": 1.0}}
+        rep = health.compare({}, after, ["d@x"], on_disk={"d@x": 110})
+        self.assertEqual((rep.failed, rep.later), ({}, ["d@x"]))
+        rep = health.compare({}, after, ["d@x"], on_disk={"d@x": "1"})       # the same files: it's real
+        self.assertEqual(rep.failed, {"d@x": "it isn't made for this GNOME version"})
+
     def test_journal_errors_are_tied_to_the_extension_folder(self):
         log = ("JS ERROR: TypeError: x is undefined\n_init@file:///home/u/.local/share/gnome-shell/extensions/"
                "foo@bar/extension.js:10:5\n\nJS ERROR: other\n@resource:///org/gnome/shell/ui/main.js:1\n")
