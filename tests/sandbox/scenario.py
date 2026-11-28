@@ -159,6 +159,11 @@ def phase_a() -> tuple[str, dict]:
     fonts = subprocess.run(["fc-list", ":family=Mona Sans", "family"], capture_output=True, text=True).stdout
     check("Mona Sans" in fonts, "Mona Sans visible to fontconfig")
     check((HOME / ".local/state/themer/uninstall.sh").exists(), "standalone uninstall.sh written")
+    check((HOME / ".local/share/icons/Bibata-Modern-Ice/cursors").is_dir(), "cursor theme installed")
+    if shutil.which("flatpak"):
+        shown = subprocess.run(["flatpak", "override", "--user", "--show"], capture_output=True, text=True).stdout
+        check("xdg-config/gtk-4.0:ro" in shown and "Fun Projects/linux-themer/profiles" in shown,
+              "flatpak reads the overrides (profile path with a space included)")
 
     res = themer("apply", PROFILE, "-y")
     last = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
