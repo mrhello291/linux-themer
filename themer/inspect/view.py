@@ -146,14 +146,18 @@ def build(app, profile: Profile | None = None) -> Catalog:
     planned: dict[str, list] = defaultdict(list)
     item_of: dict[str, str] = {}
     errors: dict[str, str] = {}
+    incomplete: set[str] = set()
     for module in MODULES:
         if not module.active(pc):
             continue
+        warned = len(quiet.warnings)
         try:
             ops = module.plan(pc)
         except Exception as e:      # one area failing (say, a download not cached yet) mustn't hide the rest
             errors[module.name] = str(e).splitlines()[0] if str(e) else type(e).__name__
             continue
+        if len(quiet.warnings) > warned:
+            incomplete.add(module.name)   # it skipped something: its plan may be missing ops
         for op in ops:
             op.module = op.module or module.name
             op.item_key = op.item_key or module.name
@@ -169,7 +173,9 @@ def build(app, profile: Profile | None = None) -> Catalog:
             if e["id"] not in item_of:
                 leftovers[e.get("item") or e.get("module") or "?"].append(e)
 
-    def changes_for(key: str) -> list[Change]:
+    def changes_for(key: str, on: bool = True) -> list[Change]:
+        # an area whose plan failed or skipped something can't tell what an apply would undo
+        unsure = on and (key.split("/", 1)[0] in errors or key.split("/", 1)[0] in incomplete)
         out = []
         for op in planned.get(key, []):
             e = ledger.get(op.id) if applied else None
@@ -183,7 +189,8 @@ def build(app, profile: Profile | None = None) -> Catalog:
                 status = op_class(e["kind"]).check(ctx, e).status
             out.append(Change(_text(paths, op.kind, op.describe()), status))
         for e in leftovers.pop(key, []):
-            out.append(Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO))
+            out.append(Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)),
+                              UNKNOWN if unsure else TO_UNDO))
         return out
 
     disabled = set(full.disabled)
@@ -195,10 +202,10 @@ def build(app, profile: Profile | None = None) -> Catalog:
         views = []
         for item in area.items:
             on = area_on and item.key not in disabled and area.module.active(pc)
-            ch = changes_for(item.key)
+            ch = changes_for(item.key, on)
             views.append(_view(item, on, _state(on, ch, errors.get(name, "")), ch))
         # ops tagged with the area only, and leftovers from items that no longer exist
-        rest = changes_for(name)
+        rest = changes_for(name, area_on)
         for key in [k for k in leftovers if k.split("/", 1)[0] == name]:
             rest += [Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO)
                      for e in leftovers.pop(key)]
