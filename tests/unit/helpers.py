@@ -13,7 +13,7 @@ def make_ctx(dconf=None) -> Context:
     home = Path(tempfile.mkdtemp(prefix="themer-test-"))
     paths = Paths.from_env({"HOME": str(home)})
     return Context(paths=paths, dconf=dconf or MemoryDconf(), console=Console(stream=io.StringIO()),
-                   backups=Backups(paths.backups), assume_yes=True)
+                   backups=Backups(paths.backups), assume_yes=True, effects=False)
 
 
 def run_op(ctx, op, prev=None) -> dict:
