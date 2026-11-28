@@ -82,20 +82,24 @@ class Icons(Module):
     def items(self, profile, paths):
         sec = profile.section("icons")
         out = []
-        packs = [p for p in sec.get("pack", []) if "name" in p]
+        cursor = sec.get("cursor")
+        cursor_pack = next((p for p in sec.get("pack", []) if p.get("name") == cursor), None) if cursor else None
+        packs = [p for p in sec.get("pack", []) if "name" in p and p is not cursor_pack]
         theme = sec.get("theme")
         overrides = profile.files("icons/overrides")
         aliases = profile.file("icons/aliases.txt")
         if theme or overrides or aliases:
             names = [p["name"] for p in packs]
             out.append(Item("icons/theme", f"Icon theme {theme or profile.name}",
-                            "Combines the packs below (the first one that has an icon wins) and is set "
-                            "as the icon theme", "built by themer" + (f" from {', '.join(names)}" if names else ""),
+                            "The one icon theme your desktop is set to. themer builds it: the profile's "
+                            "own icons first, then the packs below in order (the first that has an icon "
+                            "wins). It goes with the area; switch the packs or the area off instead",
+                            ", ".join(names + (["the profile's own icons"] if overrides or aliases else []))
+                            + ", combined by themer",
                             locked=True))
         for pack in packs:
             name = pack["name"]
-            desc = pack.get("description") or ("The cursor theme's files" if name == sec.get("cursor")
-                                               else "Icon pack")
+            desc = pack.get("description") or "Icon pack"
             out.append(Item(f"icons/{name}", name, desc, source_label(pack.get("source", "")),
                             (Switch("entry", "icons.pack", ("name", name)),)))
         if overrides or aliases:
@@ -106,10 +110,14 @@ class Icons(Module):
             out.append(Item("icons/own", "The profile's own icons", desc,
                             "icons/overrides" + (", icons/aliases.txt" if aliases else ""),
                             (Switch("file", "icons/overrides"), Switch("file", "icons/aliases.txt"))))
-        if sec.get("cursor"):
-            out.append(Item("icons/cursor", f"Cursor {sec['cursor']}",
-                            "The mouse pointer (cursor-theme), for X11 apps too", "[icons] in theme.toml",
-                            (Switch("key", "icons.cursor"), Switch("key", "icons.cursor-size"))))
+        if cursor:
+            switches = [Switch("key", "icons.cursor"), Switch("key", "icons.cursor-size")]
+            where = "[icons] in theme.toml"
+            if cursor_pack:     # its files: installed with the setting, switched off with it
+                switches.append(Switch("entry", "icons.pack", ("name", cursor)))
+                where = f"{source_label(cursor_pack.get('source', ''))} · {where}"
+            out.append(Item("icons/cursor", f"Cursor {cursor}",
+                            "The mouse pointer (cursor-theme), for X11 apps too", where, tuple(switches)))
         return out
 
     def plan(self, pc):
@@ -130,6 +138,9 @@ class Icons(Module):
                 icon_cache(out)
 
             built = pc.store.ensure("icons", name, key, build)
+            if name == sec.get("cursor"):   # a cursor theme: not one of the icon packs the theme combines
+                ops += tag([LinkOp(built, pc.paths.icons / name)], "icons/cursor")
+                continue
             pack_dirs.append((name, built))
             ops += tag([LinkOp(built, pc.paths.icons / name)], f"icons/{name}")
         overrides = pc.profile.files("icons/overrides")
@@ -186,6 +197,7 @@ class Icons(Module):
     def _combined(self, gen: Path, theme: str, inherits: list[str], overrides: dict[str, Path],
                   aliases: dict[str, Path]) -> GeneratedOp:
         def build(out: Path):
+            out.mkdir(parents=True, exist_ok=True)     # a theme of packs only has no folders of its own
             dirs = set()
             for rel, src in overrides.items():
                 p = out / rel

@@ -69,6 +69,19 @@ def guesses(did: str, entry: dict, icon: str) -> list[str]:
     return list(dict.fromkeys(n for n in out if n))
 
 
+def original_icon(pc, path: Path, icon: str) -> str:
+    """The user's launcher's Icon= from before themer changed it.
+
+    Once themer has set Icon=arduino, the file no longer shows the fixed image
+    path that made it a candidate; deciding from the file alone would plan
+    nothing, and the next apply would undo the change (and the one after redo it)."""
+    ledger = getattr(pc, "ledger", None)
+    prev = ledger.get(KeyfileOp(path, "Desktop Entry", "Icon", "").id) if ledger else None
+    if prev and prev["spec"]["value"] == icon:
+        return (prev["state"].get("baseline") or "").strip()
+    return icon
+
+
 class Desktop(Module):
     name = "desktop"
     title = "App launchers"
@@ -108,6 +121,8 @@ class Desktop(Module):
                 if entry.get("NoDisplay", "").lower() == "true":
                     continue
                 icon = entry.get("Icon", "").strip()
+                if d == user_dir:
+                    icon = original_icon(pc, path, icon)
                 if icon and not icon.startswith("/"):
                     continue
                 name = next((n for n in guesses(did, entry, icon) if n in names), None)

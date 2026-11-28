@@ -200,5 +200,48 @@ class EngineTest(unittest.TestCase):
                          {k: v for k, v in before.items() if not k.startswith(".local")})
 
 
+    def test_launcher_icons_and_cursor_pack_stay_put_on_reapply(self):
+        g = self.profiles / "gamma"
+        write(g / "theme.toml", """
+            [theme]
+            name = "Gamma"
+            [icons]
+            theme = "Gamma-Icons"
+            cursor = "Cursy"
+            [[icons.pack]]
+            name = "Gamma-Pack"
+            source = "local:packs/gamma"
+            [[icons.pack]]
+            name = "Cursy"
+            source = "local:packs/cursy"
+            [desktop-entries]
+            fix-icons = true
+        """)
+        write(g / "packs" / "gamma" / "index.theme", "[Icon Theme]\nName=x\nDirectories=scalable/apps\n")
+        write(g / "packs" / "gamma" / "scalable" / "apps" / "redapp.svg", "<svg/>")
+        write(g / "packs" / "cursy" / "index.theme", "[Icon Theme]\nName=Cursy\n")
+        write(g / "packs" / "cursy" / "cursors" / "left_ptr", "x")
+        own = self.paths.applications / "redapp.desktop"
+        write(own, "[Desktop Entry]\nName=Red\nExec=redapp\nIcon=/opt/red/red.png\nType=Application\n")
+
+        res, ops = self.run_apply("gamma")
+        self.assertTrue(res.ok, res.failed)
+        self.assertIn("Icon=redapp", own.read_text())
+        # the cursor's files go with the cursor, and the icon theme doesn't inherit a cursor theme
+        tags = {op.id: op.item_key for op in ops}
+        self.assertEqual(tags[f"link:{self.paths.icons / 'Cursy'}"], "icons/cursor")
+        idx = (self.home / ".local/share/icons/Gamma-Icons/index.theme").read_text()
+        self.assertIn("Inherits=Gamma-Pack,Adwaita,hicolor", idx)
+
+        # applying again must neither undo the launcher change nor redo it
+        res, ops = self.run_apply("gamma")
+        self.assertTrue(res.ok, res.failed)
+        self.assertEqual((res.applied, res.undone), (0, 0))
+        self.assertIn("Icon=redapp", own.read_text())
+
+        self.executor().remove_all()
+        self.assertIn("Icon=/opt/red/red.png", own.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

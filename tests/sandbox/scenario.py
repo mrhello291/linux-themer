@@ -130,6 +130,10 @@ def seed() -> None:
     (HOME / ".config/gtk-3.0/gtk.css").write_text("/* my own css */\nlabel { letter-spacing: 0; }\n")
     (HOME / ".config/gtk-4.0").mkdir(parents=True)
     (HOME / ".config/gtk-4.0/settings.ini").write_text("[Settings]\ngtk-cursor-blink=false\n")
+    # the user's own launcher with a fixed image: themer changes its Icon= and restores it
+    (HOME / ".local/share/applications").mkdir(parents=True, exist_ok=True)
+    (HOME / ".local/share/applications/mail-local.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Mail\nExec=thunderbird\nIcon=/opt/mail/mail.png\n")
 
 
 # --- phases --------------------------------------------------------------------
@@ -165,6 +169,8 @@ def phase_a() -> tuple[str, dict]:
     check("Mona Sans" in fonts, "Mona Sans visible to fontconfig")
     check((HOME / ".local/state/themer/uninstall.sh").exists(), "standalone uninstall.sh written")
     check((HOME / ".local/share/icons/Bibata-Modern-Ice/cursors").is_dir(), "cursor theme installed")
+    launcher = HOME / ".local/share/applications/mail-local.desktop"
+    check("Icon=thunderbird" in launcher.read_text(), "user's own launcher gets the theme's icon name")
     if shutil.which("flatpak"):
         shown = subprocess.run(["flatpak", "override", "--user", "--show"], capture_output=True, text=True).stdout
         check("xdg-config/gtk-4.0:ro" in shown and "Fun Projects/linux-themer/profiles" in shown,
@@ -172,8 +178,9 @@ def phase_a() -> tuple[str, dict]:
 
     res = themer("apply", PROFILE, "-y")
     last = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
-    check("unchanged" in last and "applied" not in last and "updated" not in last,
+    check("unchanged" in last and not any(w in last for w in ("applied", "updated", "removed")),
           f"re-apply changes nothing ({last})")
+    check("Icon=thunderbird" in launcher.read_text(), "re-apply keeps the launcher's themed icon")
     themer("doctor")
 
     log("-- the user changes a setting the profile owns")
@@ -376,6 +383,7 @@ def phase_f() -> None:
     check(dconf_read("/org/gnome/desktop/interface/color-scheme") == "'default'",
           "disable: dconf/desktop.ini's keys back to the user's values")
     check(dconf_read("/org/gnome/desktop/interface/cursor-theme") == "", "disable: cursor theme reset")
+    check(not os.path.lexists(HOME / ".local/share/icons/Bibata-Modern-Ice"), "disable: and its files unlinked")
     check(dconf_read("/org/gnome/desktop/interface/icon-theme") == "'Graphite'", "disable: the rest stays")
     check(overlay.exists() and bms_key in overlay.read_text(), "disable: written to the overlay")
     items = show_json()
@@ -414,6 +422,7 @@ def phase_f() -> None:
     themer("enable", "dconf/desktop.ini", "icons/cursor", "--apply", "-y")
     import tomllib
     check("disable" not in tomllib.loads(overlay.read_text()), "enable: the overlay's [disable] table is gone")
+    check((HOME / ".local/share/icons/Bibata-Modern-Ice/cursors").is_dir(), "enable: cursor files back")
     items = show_json()
     check(all(i["state"] in ("applied", "nothing to do") for i in items.values()), "show: all applied again")
     themer("remove")
