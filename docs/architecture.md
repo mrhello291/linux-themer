@@ -1,0 +1,148 @@
+# Architecture
+
+linux-themer applies a **profile**: a folder that holds everything a desktop
+look needs, from shell CSS, GTK CSS, icons, fonts and extensions to their
+settings and per-app tweaks. It can remove that profile again without leaving
+anything behind. This document is the design. `docs/roadmap.md` tracks what's
+built.
+
+## Principles
+
+1. **Nothing changes without a record.** Every change is an *operation*.
+   Before an operation runs, the engine writes its intent to a journal. After
+   it runs, the engine stores the result in the ledger. Removing a profile
+   replays the ledger backwards and never reads the profile folder, so removal
+   still works after that folder is deleted.
+2. **The user always wins.** If a setting or managed file no longer matches
+   what we wrote, the user (or an app) changed it. That entry is *released*:
+   it's dropped from the ledger, left alone on removal, and skipped by later
+   applies until the user reclaims it (`themer reclaim`).
+3. **Folder layout over configuration.** A profile is mostly files in
+   well-known sub-folders (`shell/`, `gtk-4.0/`, `extensions/`, `dconf/`,
+   `home/` …). `theme.toml` holds metadata plus anything that has to come from
+   outside the folder: downloads, extensions from extensions.gnome.org, and
+   requirements.
+4. **Layers.** A profile can `extend` other profiles, and the user can put an
+   **overlay** in `~/.config/themer/overlay/<profile>/` with the same layout.
+   Later layers win file by file, so the user's own extensions, icons, CSS
+   and settings survive a `git pull` of the theme.
+5. **Six operations, many modules.** Modules (shell, gtk, icons …) know
+   *what* a desktop needs. They only emit operations, and the operations know
+   *how* to apply, check and undo themselves. Undo needs only the ledger
+   entry, never the module or the manifest.
+
+## Code layout
+
+```
+themer/
+  cli.py              argument parsing → commands/
+  commands/           one file per sub-command (apply, remove, status, doctor …)
+  core/               paths (XDG), errors, console output, filesystem and process helpers
+  state/              ledger (what we own), journal (crash safety), backups, lock
+  ops/                the operations: link, copy, block, keyfile, json, dconf*, run
+  platform/           talking to the desktop: dconf backend, GVariant compare,
+                      GNOME Shell (version, D-Bus), sessions, placeholder resolvers
+  manifest/           theme.toml model, profile discovery, layers + merging
+  sources/            downloads (hash-checked cache), archives, extensions.gnome.org,
+                      git, the content-addressed store
+  modules/            one file per desktop area; each turns a manifest into ops
+  engine/             planner (wanted vs owned → steps), executor (journal, ledger,
+                      effects such as fc-cache and shell reload)
+  doctor/             health checks built on ops.check + module checks
+profiles/graphite/    the first profile
+tests/unit/           fast tests, fake HOME + in-memory dconf
+tests/sandbox/        full runs in an isolated HOME + D-Bus session + headless gnome-shell
+```
+
+Dependencies only go one way:
+`cli → commands → engine → modules → ops → platform/state/core`.
+`ops` never imports `modules`, and `modules` never touch the filesystem
+directly.
+
+## Operations
+
+| kind | what it does | undo |
+|---|---|---|
+| `link` | symlink `dest → src`; anything already at `dest` is moved to backups first | remove the link only if it still points at `src`, then restore the backup and remove folders we created if they're empty |
+| `copy` | copy a file or folder (for consumers that can't follow symlinks) | delete only if the content hash still matches, then restore the backup |
+| `block` | a marked region inside a shared text file | remove the region; delete the file if we created it and it's now empty |
+| `keyfile` | set one key, or add one item to a string list, in an INI/keyfile (comments kept) | restore the original value, if the live value is still ours |
+| `json` | set one key path in a JSON file | same as `keyfile` |
+| `dconf-key` | write one dconf key | restore the original value (or reset), if the live value is still ours |
+| `dconf-list` | add/remove one item in a dconf string list | flip it back, if it's still in the state we left it |
+| `dconf-dict` | set one entry in a dconf dictionary (e.g. Blur My Shell pipelines) | restore or delete that entry |
+| `generated` | a folder or file the engine builds (combined icon theme, merged CSS, launcher copies) | delete it; it lives only in themer's data folder or carries our marker |
+| `run` | a profile hook script (code: always shown and confirmed) | its paired undo script |
+
+An operation has an **id**: what it owns, e.g. `link:~/.config/gtk-4.0/gtk.css`.
+It also has a **spec**: what it wants. The planner compares wanted ops against
+ledger entries by id:
+
+- same id, same spec → keep (it's still re-checked)
+- same id, different spec → update, keeping the *original* value from the
+  first time we touched it
+- in the ledger, not wanted → undo
+- wanted, not in the ledger → apply
+
+That one rule covers re-applying, switching profiles and upgrading a theme.
+
+## Checks (statuses)
+
+`ok` · `missing` (our thing is gone) · `dangling` (link target gone) ·
+`replaced` (a real file where our link was) · `foreign` (someone else's
+link) · `modified` (copy/block content changed) · `released` (the user
+changed a value) · `stale` (generated output is older than its inputs) ·
+`unknown`.
+
+## Desktop areas (modules)
+
+| module | profile input | output |
+|---|---|---|
+| `requires` | `[requires]` | checks only: GTK/icon/cursor themes, commands, GNOME version |
+| `shell` | `shell/` | `~/.themes/<Name>/gnome-shell` link, user-theme name, user-theme enabled |
+| `gtk` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]` | `gtk.css` link (or an inlined block if the user has their own), other assets linked, `settings.ini` keys, `gtk-theme` key |
+| `icons` | `[[icons.pack]]`, `icons/overrides/`, `icons/aliases.txt` | packs built into the store, a generated combined theme that `Inherits=` the packs in order, `icon-theme` key, cursor packs and the `cursor-theme` key |
+| `fonts` | `[[font]]`, `fonts/` | font files linked into `~/.local/share/fonts/themer-<profile>`, `fc-cache` |
+| `fontconfig` | `fontconfig/*.conf` | `~/.config/fontconfig/conf.d/60-themer-*.conf` |
+| `extensions` | `[[extension]]`, `extensions/<uuid>/`, `extensions.d/<uuid>.ini` | install (store + link) or reuse the user's own copy, enable via a list item, conflicting extensions disabled, settings |
+| `dconf` | `dconf/*.ini`, `dconf/*.toml`, `[settings]` | per-key / list-item / dict-item ops; `{placeholders}` filled in at plan time |
+| `env` | `env/*.conf` | `~/.config/environment.d/60-themer-*.conf` (takes effect after logging out) |
+| `home` | `home/**` | mirrors `$HOME`: each file linked to the same path (the generic "custom app" route) |
+| `desktop` | `[desktop-entries]` | launchers with hard-coded image paths or no icon get the theme's icon: copies of system launchers, key edits for the user's own |
+| `flatpak` | `[flatpak]` | `~/.local/share/flatpak/overrides/global`: read-only access to the theme folders so symlinks resolve inside the sandbox |
+| `wallpaper` | `[wallpaper]` | `picture-uri(-dark)` keys |
+| `hooks` | `hooks/apply`, `hooks/remove` | `run` op, needs `--allow-hooks` or a confirmation |
+
+Snap apps are reported by `doctor` as not themeable. Root-level changes (GDM,
+patching app bundles under `/usr`) are out of scope for v1.
+
+## Files on disk
+
+```
+~/.config/themer/config.toml            profile search path, options
+~/.config/themer/overlay/<profile>/     the user's own layer
+~/.local/share/themer/engine/           installed engine (survives deleting the clone)
+~/.local/share/themer/store/            downloads unpacked, by kind/name/hash
+~/.local/share/themer/generated/        combined icon themes, merged CSS, launcher copies
+~/.local/share/themer/profiles/         profiles added from git URLs
+~/.local/state/themer/ledger.json       what we own (atomic writes)
+~/.local/state/themer/journal.json      in-flight operation (crash recovery)
+~/.local/state/themer/backups/          anything we moved out of the way
+~/.cache/themer/downloads/<sha256>      verified download cache
+```
+
+## Safety rails
+
+- One themer at a time (`flock` on `~/.local/state/themer/lock`).
+- Refuses to run as root.
+- Effects that touch processes (restarting `mutter-x11-frames`, `systemctl
+  --user`) only affect processes in **our** D-Bus session. A sandboxed run can
+  never reach the real desktop.
+- `mutter-x11-frames` is restarted with SIGINT: Mutter doesn't respawn it after
+  SIGTERM, and X11 windows lose their titlebars.
+- Archives are unpacked with path-traversal protection, and every download is
+  checked against its sha256.
+- Hooks and git-built extensions are code: shown and confirmed, and their
+  hash is recorded.
+- Removing everything a profile created must leave `dconf dump /` and the
+  file tree byte-identical (tested in `tests/sandbox`).

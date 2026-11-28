@@ -1,0 +1,10 @@
+[project]
+name = "linux-themer"
+version = "0.1.0"
+description = "Apply and cleanly remove complete GNOME desktop themes from one folder"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+dependencies = []   # stdlib + PyGObject (python3-gi), both shipped with Ubuntu
+
+[project.scripts]
+themer = "themer.cli:main"
