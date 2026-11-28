@@ -11,6 +11,11 @@ Phases
                     states and takes screenshots, remove
   C  deleted folder: apply a copy of the profile, enable the watcher, delete the
                     copy, `themer watch run` must remove everything
+  E  hand-made profile: overlay, hooks, wallpaper, home/ files, dry run
+  F  switches     : `themer disable` an extension, a settings file and the cursor,
+                    apply, check they're undone and shown as off; then switch the
+                    extension back on in the real `themer ui` (pseudo-terminal),
+                    save and apply from it; enable the rest; remove → identical
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -331,6 +336,94 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     shutil.rmtree(HOME / ".config/themer/overlay")
 
 
+def show_json() -> dict:
+    res = subprocess.run(["themer", "show", "--json"], capture_output=True, text=True)
+    try:
+        cat = json.loads(res.stdout)
+    except ValueError:
+        log(res.stdout + res.stderr)
+        return {}
+    return {it["key"]: it for area in cat["areas"] for it in area["items"]}
+
+
+def phase_f() -> None:
+    log("\n== F: switching parts off (themer disable/enable, themer ui)")
+    # a baseline of its own: phase B's live shell wrote keys of its own (app folders,
+    # Blur My Shell's built-in defaults), which aren't themer's to remove
+    before_dconf, before_tree = dconf_dump(), tree()
+
+    def bms_dump() -> str:
+        return subprocess.run(["dconf", "dump", "/org/gnome/shell/extensions/blur-my-shell/"],
+                              capture_output=True, text=True).stdout
+    bms_before = bms_dump()
+    sys.path.insert(0, str(REPO / "tests" / "sandbox"))
+    from terminal import Tty
+    bms, bms_key = "blur-my-shell@aunetx", "extensions/blur-my-shell@aunetx"
+    linked = HOME / ".local/share/gnome-shell/extensions" / bms
+    overlay = HOME / ".config/themer/overlay" / PROFILE / "overlay.toml"
+    themer("apply", PROFILE, "-y", "--offline", quiet=True)
+    items = show_json()
+    check(items.get(bms_key, {}).get("state") == "applied", f"show: {bms_key} applied")
+    bad = {k: i["state"] for k, i in items.items() if i["state"] not in ("applied", "nothing to do")}
+    check(not bad, "show: every item applied" + (f" (not: {bad})" if bad else ""))
+    bms_applied = bms_dump()
+
+    themer("disable", bms_key, "dconf/desktop.ini", "icons/cursor", "--apply", "-y")
+    check(not os.path.lexists(linked), "disable: Blur My Shell unlinked")
+    check(bms not in dconf_read("/org/gnome/shell/enabled-extensions"), "disable: and no longer enabled")
+    check(bms_applied != bms_before and bms_dump() == bms_before,
+          "disable: its settings are back to exactly what they were before")
+    check(dconf_read("/org/gnome/desktop/interface/color-scheme") == "'default'",
+          "disable: dconf/desktop.ini's keys back to the user's values")
+    check(dconf_read("/org/gnome/desktop/interface/cursor-theme") == "", "disable: cursor theme reset")
+    check(dconf_read("/org/gnome/desktop/interface/icon-theme") == "'Graphite'", "disable: the rest stays")
+    check(overlay.exists() and bms_key in overlay.read_text(), "disable: written to the overlay")
+    items = show_json()
+    check(all(items.get(k, {}).get("state") == "off" for k in (bms_key, "dconf/desktop.ini", "icons/cursor")),
+          "show: the three items are off")
+
+    log("$ themer ui   (in a 120x36 pseudo-terminal)")
+    snap = subprocess.run(["themer", "ui", "--snapshot", "120x36"], capture_output=True, text=True).stdout
+    (OUT / "ui-snapshot.txt").write_text(snap)
+    check("Areas" in snap and "[ ] Blur" in snap, "ui --snapshot shows the switched-off extension")
+    t = Tty(["themer", "ui"], 120, 36)
+    try:
+        check(t.wait("Areas", 90), "ui: drawn")
+        t.send("lj")                                   # into the items, down to Blur My Shell
+        t.send(" ")
+        check(t.wait("on (unsaved)", 10), "ui: Space shows an unsaved switch")
+        t.send("s")
+        check(t.wait(lambda: overlay.exists() and bms_key not in overlay.read_text(), 60),
+              "ui: s saved it to the overlay")
+        t.send("a")
+        check(t.wait("Apply these changes?", 180), "ui: a shows what will change and asks")
+        t.send("y\r")
+        check(t.wait("Press Enter to go back", 300), "ui: applied in the terminal")
+        t.send("\r")
+        check(t.wait(lambda: t.text.count("Areas") >= 2, 90), "ui: back in the full-screen view")
+        t.send("q")
+        rc = t.close()
+        check(rc == 0, f"ui: quit cleanly (exit {rc})")
+    finally:
+        if not t.exited():
+            t.close(1)
+        (OUT / "ui-session.txt").write_text(t.text)
+    check(linked.exists() and bms in dconf_read("/org/gnome/shell/enabled-extensions"),
+          "ui: Blur My Shell installed and enabled again")
+
+    themer("enable", "dconf/desktop.ini", "icons/cursor", "--apply", "-y")
+    import tomllib
+    check("disable" not in tomllib.loads(overlay.read_text()), "enable: the overlay's [disable] table is gone")
+    items = show_json()
+    check(all(i["state"] in ("applied", "nothing to do") for i in items.values()), "show: all applied again")
+    themer("remove")
+    d = diff_dconf(before_dconf, dconf_dump())
+    check(not d, "dconf byte-identical after remove (switches phase)" + ("" if not d else f": {d[:6]}"))
+    t2 = diff_tree(before_tree, tree())
+    check(not t2, "files identical after remove (switches phase)" + ("" if not t2 else f": {t2[:6]}"))
+    shutil.rmtree(overlay.parent)
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -349,6 +442,7 @@ def main() -> int:
         phase_b(before_tree)
     phase_c(before_tree, before_dconf)
     phase_e(before_tree, before_dconf)
+    phase_f()
     phase_d()
     log(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED:'}")
     for f in FAILS:
