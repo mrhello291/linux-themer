@@ -1,0 +1,216 @@
+"""Extensions beyond the profile: installed ones, [add], incompatibilities, health checks."""
+import json
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from themer.commands import inspect as inspect_cmd
+from themer.core.errors import ThemerError
+from themer.engine import health, planner
+from themer.inspect import catalog, view
+from themer.manifest import loader, overlay
+from themer.modules import extensions
+from themer.state import extensions as records
+from themer.ui.state import ITEMS, State
+from tests.unit.test_engine import ENABLED, write
+from tests.unit.test_inspect import Base
+
+CLASH = "extensions/off:ubuntu-dock@ubuntu.com"
+
+
+def install(base: Path, uuid: str, name: str, versions=("50",)):
+    write(base / uuid / "metadata.json", json.dumps({"uuid": uuid, "name": name, "shell-version": list(versions),
+                                                     "description": f"{name} does things."}))
+    write(base / uuid / "extension.js", "export default class {}\n")
+
+
+class ExtensionsBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.system = self.home.parent / "system-extensions"
+        install(self.paths.extensions, "caffeine@x", "Caffeine")
+        install(self.system, "windowlist@gnome", "Window List")
+        install(self.system, "ubuntu-dock@ubuntu.com", "Ubuntu Dock")
+        install(self.paths.extensions, "oldie@x", "Oldie", versions=("45", "46"))
+        patches = [mock.patch.object(extensions, "SYSTEM_DIRS", (self.system,)),
+                   mock.patch("themer.platform.shell.major", return_value="50")]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def area(self):
+        cat = view.build(self.app, self.full())
+        return {i.key: i for i in cat.area("extensions").items}, cat
+
+
+class GroupsTest(ExtensionsBase):
+    def test_installed_and_incompatible_groups(self):
+        items, _ = self.area()
+        self.assertEqual(items["extensions/hello@alpha"].group, "")
+        self.assertEqual(items["extensions/caffeine@x"].group, "installed")
+        self.assertTrue(items["extensions/caffeine@x"].addable)
+        self.assertEqual(items["extensions/windowlist@gnome"].group, "installed")
+        # the clash is the extension itself, kept off, among the incompatibilities
+        self.assertEqual(items[CLASH].group, "incompatible")
+        self.assertEqual(items[CLASH].title, "Ubuntu Dock")
+        self.assertNotIn("extensions/ubuntu-dock@ubuntu.com", items)
+        old = items["extensions/oldie@x"]
+        self.assertEqual((old.group, old.locked, old.state), ("incompatible", True, "can't run here"))
+        self.assertIn("Not made for GNOME 50", old.description)
+        # the profile's own come first, then installed, then incompatibilities
+        order = [i.group for i in self.area()[1].area("extensions").items]
+        self.assertEqual(order, sorted(order, key=view.GROUP_ORDER.get))
+
+    def test_installed_state_says_whether_it_is_on(self):
+        self.dconf.write(ENABLED, "['caffeine@x']")
+        items, _ = self.area()
+        self.assertEqual(items["extensions/caffeine@x"].state, "on")
+        self.assertEqual(items["extensions/windowlist@gnome"].state, "off")
+
+    def test_a_failed_extension_is_listed_with_why(self):
+        records.record_failure(self.paths, "windowlist@gnome", "TypeError: boom")
+        items, _ = self.area()
+        wl = items["extensions/windowlist@gnome"]
+        self.assertEqual(wl.group, "incompatible")
+        self.assertTrue(wl.addable)                     # it can be tried again
+        self.assertIn("TypeError: boom", wl.description)
+
+
+class AddTest(ExtensionsBase):
+    def test_enable_adds_and_apply_only_switches_it_on(self):
+        pid, changed, _ = inspect_cmd.switch(self.app, "alpha", ["extensions/caffeine@x"], True)
+        self.assertEqual(changed, ["extensions/caffeine@x"])
+        self.assertEqual(overlay.read_added(self.overlay_file), ["caffeine@x"])
+        p = self.full()
+        self.assertEqual(p.added, ("caffeine@x",))
+        ext = [e for e in p.section("extension") if e["uuid"] == "caffeine@x"][0]
+        self.assertEqual(ext["source"], "installed")
+        res, ops = self.apply()
+        mine = [op for op in ops if op.item_key == "extensions/caffeine@x"]
+        self.assertEqual({op.kind for op in mine}, {"dconf-list"})    # nothing installed, only switched on
+        self.assertIn("'caffeine@x'", self.dconf.read(ENABLED))
+        items, _ = self.area()
+        self.assertEqual((items["extensions/caffeine@x"].group, items["extensions/caffeine@x"].state),
+                         ("", "applied"))
+
+    def test_an_extension_already_on_can_be_added_and_stays_on_after_remove(self):
+        self.dconf.write(ENABLED, "['mine@user', 'caffeine@x']")
+        inspect_cmd.switch(self.app, "alpha", ["extensions/caffeine@x"], True)
+        self.apply()
+        from themer.engine.executor import Executor
+        from themer.state.journal import Journal
+        Executor(self.app.ctx(), self.ledger, Journal(self.paths.journal)).remove_all()
+        self.assertIn("'caffeine@x'", self.dconf.read(ENABLED))
+
+    def test_disable_takes_an_added_one_out(self):
+        inspect_cmd.switch(self.app, "alpha", ["extensions/caffeine@x"], True)
+        inspect_cmd.switch(self.app, "alpha", ["extensions/caffeine@x"], False)
+        self.assertEqual(overlay.read_added(self.overlay_file), [])
+        self.assertEqual(overlay.read(self.overlay_file), [])
+
+    def test_refusals(self):
+        with self.assertRaisesRegex(ThemerError, "can't be switched on: Not made for GNOME 50"):
+            inspect_cmd.switch(self.app, "alpha", ["extensions/oldie@x"], True)
+        with self.assertRaisesRegex(ThemerError, "keeps Ubuntu Dock off"):
+            inspect_cmd.switch(self.app, "alpha", ["extensions/ubuntu-dock@ubuntu.com"], True)
+        with self.assertRaisesRegex(ThemerError, "leaves it as you have it"):
+            inspect_cmd.switch(self.app, "alpha", ["extensions/windowlist@gnome"], False)
+
+    def test_added_but_not_installed_here_is_left_out(self):
+        self.overlay_file.parent.mkdir(parents=True, exist_ok=True)
+        overlay.write(self.overlay_file, [], ["gone@nowhere"])
+        pc = self.app.plan_context(self.app.load_profile("alpha"))
+        ops = planner.plan(pc)
+        self.assertFalse([op for op in ops if op.item_key == "extensions/gone@nowhere"])
+        self.assertTrue(any("gone@nowhere" in w and "isn't installed here" in w for w in pc.console.warnings))
+
+    def test_a_clash_the_user_adds_isnt_also_kept_off(self):
+        self.overlay_file.parent.mkdir(parents=True, exist_ok=True)
+        overlay.write(self.overlay_file, [], ["ubuntu-dock@ubuntu.com"])
+        self.assertEqual(extensions.conflicts(self.full()), [])
+
+    def test_overlay_keeps_both_tables_and_the_rest(self):
+        text = overlay.render('# mine\n[settings]\n"/a/b" = "1"\n', ["x/y"], ["c@d"])
+        self.assertIn("# mine", text)
+        self.assertIn('[disable]\nitems = [\n  "x/y",\n]', text)
+        self.assertIn('[add]\nextensions = [\n  "c@d",\n]', text)
+        again = overlay.render(text, ["x/y"], [])
+        self.assertNotIn("[add]", again)
+        self.assertIn('"/a/b" = "1"', again)
+
+    def test_add_belongs_in_the_overlay_only(self):
+        write(self.profiles / "alpha" / "theme.toml",
+              (self.profiles / "alpha" / "theme.toml").read_text() + '\n[add]\nextensions = ["x@y"]\n')
+        from themer.core.errors import ManifestError
+        with self.assertRaisesRegex(ManifestError, r"\[add\] belongs in your overlay"):
+            self.full()
+
+
+class UiAddTest(ExtensionsBase):
+    def test_space_adds_and_takes_out(self):
+        _, cat = self.area()
+        st = State.new(cat)
+        st.focus = ITEMS
+        st.item_index = [i.key for i in st.items].index("extensions/caffeine@x")
+        st.key("space")
+        self.assertEqual(st.wanted_added, ["caffeine@x"])
+        self.assertEqual(st.pending(), ([], ["extensions/caffeine@x"]))
+        self.assertIn("isn't checked by themer", st.message)
+        st.key("space")
+        self.assertFalse(st.dirty)
+        st.item_index = [i.key for i in st.items].index("extensions/oldie@x")
+        st.key("space")
+        self.assertFalse(st.dirty)
+        self.assertIn("can't run here", st.message)
+
+
+class HealthTest(unittest.TestCase):
+    def test_compare(self):
+        act = {"state_name": "active"}
+        before = {"a@x": act, "b@x": act, "c@x": {"state_name": "inactive"}}
+        after = {"a@x": act, "b@x": {"state_name": "error", "error": "TypeError: b"},
+                 "c@x": {"state_name": "error", "error": "SyntaxError"}, "d@x": {"state_name": "out of date"}}
+        rep = health.compare(before, after, ["c@x", "d@x", "e@x"])
+        self.assertEqual(rep.failed, {"c@x": "SyntaxError", "d@x": "it isn't made for this GNOME version"})
+        self.assertEqual(rep.broken, {"b@x": "TypeError: b"})
+        self.assertEqual(rep.later, ["e@x"])          # the shell hasn't seen it since login
+        self.assertTrue(rep.bad)
+        self.assertFalse(health.compare(before, before, ["a@x"]).bad)
+
+    def test_journal_errors_are_tied_to_the_extension_folder(self):
+        log = ("JS ERROR: TypeError: x is undefined\n_init@file:///home/u/.local/share/gnome-shell/extensions/"
+               "foo@bar/extension.js:10:5\n\nJS ERROR: other\n@resource:///org/gnome/shell/ui/main.js:1\n")
+        with mock.patch("themer.core.proc.which", return_value="/usr/bin/journalctl"), \
+             mock.patch("themer.core.proc.run", return_value=mock.Mock(stdout=log)):
+            got = health.journal_errors({"foo@bar": Path("/home/u/.local/share/gnome-shell/extensions/foo@bar"),
+                                         "quiet@x": Path("/elsewhere/quiet@x")}, 0)
+        self.assertEqual(got, {"foo@bar": "TypeError: x is undefined"})
+
+
+class VersionTest(unittest.TestCase):
+    def test_the_shell_reports_versions_as_doubles(self):
+        from themer.commands.apply import same_version
+        self.assertTrue(same_version(78, 78.0))
+        self.assertTrue(same_version("110", 110.0))
+        self.assertFalse(same_version(79, 78.0))
+        self.assertFalse(same_version("local", 1.0))
+
+
+class NoteTest(Base):
+    def test_a_new_shell_means_the_session_ended_while_switching_on(self):
+        records.leave_note(self.paths, ["a@x"], 100)
+        self.assertEqual(records.interrupted(self.paths, None), [])       # no shell yet: keep the note
+        self.assertEqual(records.interrupted(self.paths, 200), ["a@x"])
+        self.assertEqual(records.interrupted(self.paths, 200), [])        # read once
+        records.leave_note(self.paths, ["a@x"], 100)
+        self.assertEqual(records.interrupted(self.paths, 100), [])        # same shell: nothing happened
+
+    def test_failures_are_recorded_and_forgotten(self):
+        records.record_failure(self.paths, "a@x", "boom")
+        self.assertEqual(records.failures(self.paths)["extensions/a@x"]["error"], "boom")
+        records.forget_failure(self.paths, "a@x")
+        self.assertEqual(records.failures(self.paths), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

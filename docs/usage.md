@@ -22,10 +22,13 @@ in a list setting such as enabled extensions). Run it again and everything is
 `unchanged`. Edit the profile and run it again, and only what changed is
 updated.
 
-Some things only take effect after you log out and back in, and themer says so
-at the end:
+Some things only take effect after you log out and back in, and themer says
+exactly which at the end:
 
-- newly installed shell extensions (GNOME on Wayland can't reload the shell)
+- an extension installed during this session: GNOME loads extensions at login,
+  so it starts after the next one. Switching an extension that was already
+  installed on or off takes effect at once.
+- a new version of an extension that's running: the old one runs until you log out
 - environment variables (`env/`)
 
 Shell CSS and GTK 4 changes are picked up straight away: themer reloads the
@@ -149,14 +152,20 @@ uuid = "caffeine@patapon.info"
 ```
 
 The overlay lives outside the profile, so `git pull` on a theme never
-overwrites it. Its `[disable]` table lists the items you switched off
-(written by `themer ui` and `themer disable`):
+overwrites it. Its `[disable]` table lists the items you switched off, and
+`[add]` the extensions you added (both written by `themer ui`, `themer enable`
+and `themer disable`):
 
 ```toml
 [disable]
 items = [
   "extensions/blur-my-shell@aunetx",
   "dconf/ptyxis.ini",
+]
+
+[add]
+extensions = [
+  "caffeine@patapon.info",
 ]
 ```
 
@@ -189,6 +198,48 @@ version, then re-applies.
 
 If you already installed an extension yourself, themer uses your copy rather
 than replacing it (`prefer = "pinned"` in the profile changes that).
+
+### Every extension on this machine
+
+`themer show extensions` and the Extensions area of `themer ui` list three groups:
+
+- **In the profile**: the profile's extensions, and the ones you added.
+- **Installed here**: everything else that's installed, on or off. themer
+  leaves these exactly as you have them. `themer enable extensions/<uuid>` (or
+  Space in `themer ui`) adds one to your profile, whether it's on already or
+  not: the next apply switches it on, `themer disable` takes it out again, and
+  `themer remove` puts it back the way it was before you added it. Since it's
+  in your overlay, it comes along wherever you apply the profile; on a machine
+  where it isn't installed it's skipped with a warning.
+- **Known incompatibilities**: extensions the profile keeps off because they
+  clash with it (Graphite's Ubuntu Dock: two docks), ones not made for your
+  GNOME version (GNOME won't run them; they can't be added), and ones that
+  failed when themer switched them on, with GNOME's error.
+
+### When an extension is switched on
+
+Extensions you add are other people's code. themer switches them on and off
+for you but can't vouch for them: check they support your GNOME version and
+don't overlap with what you already run.
+
+When a GNOME Shell is running, `themer apply` checks the extensions it just
+switched on, using what the shell reports over D-Bus:
+
+| what goes wrong | how it shows | what themer does |
+|---|---|---|
+| it isn't made for this GNOME | its metadata | refuses to add it |
+| it throws while starting | the shell marks it ERROR, with the message | names it, asks to switch it back off |
+| it breaks another extension | that one goes from active to ERROR | names both, asks to switch the new one back off |
+| it errors later, while running | JS errors in the journal from its folder | warns; it stays on |
+| it crashes the shell | the session ends | the next themer run says which extensions it was switching on |
+| two docks, overlapping panels | nothing reports it | nothing; switch it off yourself |
+
+Switching one back off takes it out of your `[add]` (or puts a profile
+extension in `[disable]`), applies that, and lists it under known
+incompatibilities with the error. Switching it off can't undo changes the
+extension made on its own while it ran. If an extension doesn't look right
+after switching it on, log out and back in once: some only set themselves up
+at login.
 
 ## Removing the theme automatically when its folder is deleted
 

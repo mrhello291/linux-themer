@@ -48,9 +48,13 @@ def _env(ctx: Context, notices: list[str]) -> None:
     notices.append("Environment changes take effect after you log out and back in.")
 
 
+EXTENSIONS_NOTICE = ("New or removed shell extensions take effect after you log out and back in "
+                     "(GNOME on Wayland can't reload the shell).")
+
+
 def _extensions(ctx: Context, notices: list[str]) -> None:
-    notices.append("New or removed shell extensions take effect after you log out and back in "
-                   "(GNOME on Wayland can't reload the shell).")
+    # the generic word; `themer apply` replaces it with exact ones when it can ask the shell
+    notices.append(EXTENSIONS_NOTICE)
 
 
 EFFECTS = {

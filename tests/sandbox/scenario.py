@@ -16,6 +16,11 @@ Phases
                     apply, check they're undone and shown as off; then switch the
                     extension back on in the real `themer ui` (pseudo-terminal),
                     save and apply from it; enable the rest; remove → identical
+  G  extensions   : on a live headless shell: every installed extension listed in
+                    its group; `themer enable` adds a good one (it runs) and a
+                    broken one (caught, switched back off, listed as failed);
+                    one made for an old GNOME is refused; a crash note from a
+                    previous shell is reported; remove puts the added one back off
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -371,7 +376,8 @@ def phase_f() -> None:
     themer("apply", PROFILE, "-y", "--offline", quiet=True)
     items = show_json()
     check(items.get(bms_key, {}).get("state") == "applied", f"show: {bms_key} applied")
-    bad = {k: i["state"] for k, i in items.items() if i["state"] not in ("applied", "nothing to do")}
+    bad = {k: i["state"] for k, i in items.items()
+           if not i.get("group") and i["state"] not in ("applied", "nothing to do")}
     check(not bad, "show: every item applied" + (f" (not: {bad})" if bad else ""))
     bms_applied = bms_dump()
 
@@ -424,13 +430,104 @@ def phase_f() -> None:
     check("disable" not in tomllib.loads(overlay.read_text()), "enable: the overlay's [disable] table is gone")
     check((HOME / ".local/share/icons/Bibata-Modern-Ice/cursors").is_dir(), "enable: cursor files back")
     items = show_json()
-    check(all(i["state"] in ("applied", "nothing to do") for i in items.values()), "show: all applied again")
+    check(all(i["state"] in ("applied", "nothing to do") for i in items.values() if not i.get("group")),
+          "show: all applied again")
     themer("remove")
     d = diff_dconf(before_dconf, dconf_dump())
     check(not d, "dconf byte-identical after remove (switches phase)" + ("" if not d else f": {d[:6]}"))
     t2 = diff_tree(before_tree, tree())
     check(not t2, "files identical after remove (switches phase)" + ("" if not t2 else f": {t2[:6]}"))
     shutil.rmtree(overlay.parent)
+
+
+TEST_EXTENSIONS = {
+    "good@themer-sandbox": ("Good Test", ["50"], "export default class { enable() {} disable() {} }\n"),
+    "broken@themer-sandbox": ("Broken Test", ["50"],
+                              "export default class { enable() { throw new Error('broken on purpose'); }"
+                              " disable() {} }\n"),
+    "old@themer-sandbox": ("Old Test", ["40"], "export default class { enable() {} disable() {} }\n"),
+}
+
+
+def shell_state(uuid: str) -> int | None:
+    res = subprocess.run(["gdbus", "call", "--session", "-d", "org.gnome.Shell.Extensions", "-o",
+                          "/org/gnome/Shell/Extensions", "-m", "org.gnome.Shell.Extensions.GetExtensionInfo", uuid],
+                         capture_output=True, text=True)
+    m = __import__("re").search(r"'state': <(?:double |uint32 |int32 )?([\d.]+)>", res.stdout)
+    return int(float(m.group(1))) if m else None
+
+
+def phase_g() -> None:
+    log("\n== G: extensions you add, on a live headless shell")
+    ext_dir = HOME / ".local/share/gnome-shell/extensions"
+    for uuid, (name, versions, js) in TEST_EXTENSIONS.items():
+        (ext_dir / uuid).mkdir(parents=True, exist_ok=True)
+        (ext_dir / uuid / "metadata.json").write_text(json.dumps(
+            {"uuid": uuid, "name": name, "shell-version": versions, "description": f"{name} for the sandbox."}))
+        (ext_dir / uuid / "extension.js").write_text(js)
+    enabled_before = dconf_read("/org/gnome/shell/enabled-extensions")
+    themer("apply", PROFILE, "-y", "--offline", quiet=True)
+    env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
+               GNOME_SHELL_SESSION_MODE="ubuntu")
+    logf = open(OUT / "gnome-shell-g.log", "w")
+    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
+                             "--mode=ubuntu", "--wayland-display=themer-sbx-g"],
+                            env=env, stdout=logf, stderr=subprocess.STDOUT)
+    overlay_file = HOME / ".config/themer/overlay" / PROFILE / "overlay.toml"
+    try:
+        time.sleep(9)
+        items = show_json()
+        g = {k: (i["group"], i["state"]) for k, i in items.items()}
+        check(g.get("extensions/good@themer-sandbox") == ("installed", "off"), f"show: good one installed, off {g.get('extensions/good@themer-sandbox')}")
+        check(g.get("extensions/old@themer-sandbox") == ("incompatible", "can't run here"),
+              f"show: old one under known incompatibilities {g.get('extensions/old@themer-sandbox')}")
+        check(g.get("extensions/off:ubuntu-dock@ubuntu.com", ("",))[0] == "incompatible",
+              "show: Ubuntu Dock under known incompatibilities")
+
+        res = themer("enable", "extensions/good@themer-sandbox", "--apply", "-y")
+        check("switched on and running: Good Test" in res.stdout, "enable: good one switched on and checked")
+        check(shell_state("good@themer-sandbox") == 1, f"shell: good one ACTIVE ({shell_state('good@themer-sandbox')})")
+        check("Extensions you add are other people's code" in res.stdout, "enable: disclaimer shown")
+
+        res = themer("enable", "extensions/broken@themer-sandbox", "--apply", "-y")
+        check("Broken Test didn't start" in res.stdout + res.stderr and "broken on purpose" in res.stdout + res.stderr,
+              "enable: broken one caught, with its error")
+        check("Broken Test switched back off" in res.stdout + res.stderr, "enable: and switched back off")
+        check("broken@themer-sandbox" not in dconf_read("/org/gnome/shell/enabled-extensions"),
+              "broken one no longer in enabled-extensions")
+        check("broken@" not in overlay_file.read_text(), "broken one taken out of [add]")
+        check("good@themer-sandbox" in overlay_file.read_text(), "good one still in [add]")
+        check(shell_state("good@themer-sandbox") == 1, "good one still ACTIVE")
+        b = show_json().get("extensions/broken@themer-sandbox", {})
+        check(b.get("group") == "incompatible" and "broken on purpose" in b.get("description", ""),
+              f"show: broken one listed as failed, with why ({b.get('group')})")
+
+        themer("enable", "extensions/old@themer-sandbox", rc=1)
+
+        note = HOME / ".local/state/themer/switching-on.json"
+        note.write_text(json.dumps({"uuids": ["good@themer-sandbox"], "shell": 1, "when": time.time()}))
+        res = themer("apply", "-y", "--offline", quiet=True)
+        check("your session ended before it could check" in res.stdout + res.stderr,
+              "apply: a crash note from an earlier shell is reported")
+        check(not note.exists(), "and the note is gone")
+
+        res = themer("remove")
+        check("switched off already" in res.stdout, "remove: says no logout is needed for extensions")
+        check(shell_state("good@themer-sandbox") != 1, "remove: the added one is off again (it was off before)")
+        check(dconf_read("/org/gnome/shell/enabled-extensions") == enabled_before,
+              "remove: enabled-extensions exactly as before")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        logf.close()
+        for uuid in TEST_EXTENSIONS:
+            shutil.rmtree(ext_dir / uuid, ignore_errors=True)
+        shutil.rmtree(overlay_file.parent, ignore_errors=True)
+        (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
 
 
 def phase_d() -> None:
@@ -452,6 +549,8 @@ def main() -> int:
     phase_c(before_tree, before_dconf)
     phase_e(before_tree, before_dconf)
     phase_f()
+    if "--quick" not in sys.argv:
+        phase_g()
     phase_d()
     log(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED:'}")
     for f in FAILS:

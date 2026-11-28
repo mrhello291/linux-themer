@@ -1,8 +1,30 @@
-"""themer apply [profile] — put a profile in place (or switch to it, or refresh it)."""
+"""themer apply [profile] — put a profile in place (or switch to it, or refresh it).
+
+When a GNOME Shell is running, extensions the apply switches on are checked
+afterwards (engine/health.py, state/extensions.py): one that fails to start, or breaks another, is
+named, and switched back off if you say so (taken out of your overlay's [add],
+or switched off in its [disable]). Notices say exactly which extensions need a
+logout instead of a blanket "log out".
+"""
 from __future__ import annotations
 
+import sys
+import time
+
 from themer.commands.common import App, summary
-from themer.engine import planner
+from themer.engine import effects, health, planner
+from themer.manifest import loader, overlay
+from themer.modules.common import ENABLED
+from themer.modules.extensions import installed_folder, metadata
+from themer.platform import gvariant as gv
+from themer.platform import shell
+from themer.state import extensions as records
+
+DISCLAIMER = ("Extensions you add are other people's code. themer switches them on and off for you but "
+              "can't vouch for them: check they support your GNOME version and don't overlap with what you "
+              "already run. If one fails to start or breaks another, themer says so and offers to switch it "
+              "back off; it can't spot visual clashes or undo changes an extension makes itself. If one "
+              "doesn't look right, log out and back in once.")
 
 
 def add_parser(sub):
@@ -18,6 +40,7 @@ def add_parser(sub):
 def run(args) -> int:
     app = App(args)
     with app.locked() as ledger:
+        crashed_with(app)
         profile = app.load_profile(args.profile)
         active = ledger.profile
         switching = active and active["id"] != profile.id
@@ -26,10 +49,136 @@ def run(args) -> int:
                             + (f", replacing {active['id']}" if switching else ""))
         pc = app.plan_context(profile)
         ops = planner.plan(pc)
+        turning_on = switched_on(app, ops)
+        added_now = [u for u in turning_on if u in profile.added]
+        if added_now:
+            names = ", ".join(name_of(app, u) for u in added_now)
+            app.console.say(app.console.paint(f"Adding {names}. {DISCLAIMER}", "dim"))
+        before = None
+        if not args.dry_run and turning_on:
+            before = health.snapshot()
+            if before is not None:
+                records.leave_note(app.paths, turning_on, shell.pid())
+        started = time.time()
         ctx = app.ctx(dry_run=args.dry_run)
         result = app.executor(ctx).apply(ops, app.profile_info(profile))
         result.notices = pc.notices + result.notices
         if not args.dry_run:
             app.write_uninstaller()
+            if shell.running():
+                result.notices = exact_notices(app, profile, ops, result.notices)
         summary(app.console, result, profile.id)
+        if before is not None:
+            check(app, args, profile, before, [u for u in turning_on if u in enabled(app)], started)
+            records.clear_note(app.paths)
         return 0 if result.ok else 1
+
+
+# --- which extensions, and what happened to them ---------------------------------------
+def enabled(app) -> list[str]:
+    return gv.str_list(app.dconf.effective(ENABLED))
+
+
+def switched_on(app, ops) -> list[str]:
+    """Extensions this plan switches on that aren't on yet."""
+    now = set(enabled(app))
+    return [op.spec["item"] for op in ops if op.kind == "dconf-list" and op.spec["key"] == ENABLED
+            and op.spec["action"] == "add" and op.spec["item"] not in now]
+
+
+def name_of(app, uuid: str) -> str:
+    folder = installed_folder(uuid, app.paths)
+    return (metadata(folder).get("name") if folder else None) or uuid
+
+
+def exact_notices(app, profile, ops, notices: list[str]) -> list[str]:
+    """With a shell to ask, replace "log out for extension changes" by what's true:
+    switching an installed extension on or off takes effect at once; only ones the
+    shell hasn't seen since login (just installed) or a new version need a logout."""
+    out = [n for n in notices if n != effects.EXTENSIONS_NOTICE]
+    live = shell.list_extensions() or {}
+    wanted = [op.spec["item"] for op in ops if op.kind == "dconf-list" and op.spec["key"] == ENABLED
+              and op.spec["action"] == "add"]
+    later = [u for u in wanted if u not in live and installed_folder(u, app.paths)]
+    if later:
+        out.append(f"{', '.join(name_of(app, u) for u in later)} start{'s' if len(later) == 1 else ''} after you "
+                   "log out and back in (GNOME loads newly installed extensions at login).")
+    for uuid in wanted:
+        info, folder = live.get(uuid), installed_folder(uuid, app.paths)
+        if info and folder and info.get("state_name") == "active":
+            new, running = metadata(folder).get("version"), info.get("version")
+            if new is not None and running is not None and not same_version(new, running):
+                out.append(f"{name_of(app, uuid)} v{new} replaces v{running} after you log out and back in.")
+    return out
+
+
+def same_version(a, b) -> bool:
+    """78 and 78.0 are the same release (the shell reports versions as doubles)."""
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+def check(app, args, profile, before: dict, turned_on: list[str], since: float) -> None:
+    c = app.console
+    after = health.settle(turned_on)
+    rep = health.compare(before, after, turned_on)
+    started = [u for u in turned_on if u not in rep.failed and u not in rep.later]
+    rep.logged = health.journal_errors({u: installed_folder(u, app.paths) for u in started
+                                        if installed_folder(u, app.paths)}, since)
+    for uuid, msg in rep.logged.items():
+        c.warn(f"{name_of(app, uuid)} started, but logged errors since: {msg} "
+               f"(still on; `themer disable extensions/{uuid}` switches it off)")
+    if not rep.bad:
+        if started:
+            c.ok(f"switched on and running: {', '.join(name_of(app, u) for u in started)}")
+        return
+    c.say()
+    for uuid, msg in rep.failed.items():
+        c.error(f"{name_of(app, uuid)} didn't start: {msg}")
+    for uuid, msg in rep.broken.items():
+        c.error(f"{name_of(app, uuid)} was working and isn't now: {msg}")
+    suspects = list(rep.failed) or started
+    if rep.broken and not rep.failed:
+        c.say(f"It broke when themer switched on {', '.join(name_of(app, u) for u in suspects)}.")
+    assume = True if args.yes or not sys.stdin.isatty() else None
+    off = [u for u in suspects if c.confirm(f"Switch {name_of(app, u)} back off?", assume)]
+    if not off:
+        c.say("Left as it is.")
+        return
+    for uuid in off:
+        records.record_failure(app.paths, uuid, rep.failed.get(uuid) or
+                              "; ".join(f"broke {name_of(app, b)}: {m}" for b, m in rep.broken.items()))
+    switch_back_off(app, profile, off)
+    now = shell.list_extensions() or {}
+    for uuid in off:
+        c.ok(f"{name_of(app, uuid)} switched back off" if now.get(uuid, {}).get("state_name") != "active"
+             else f"{name_of(app, uuid)} is still running: log out and back in")
+    for uuid in rep.broken:
+        if now.get(uuid, {}).get("state_name") == "active":
+            c.ok(f"{name_of(app, uuid)} works again")
+        else:
+            c.warn(f"{name_of(app, uuid)} still isn't working: log out and back in")
+
+
+def switch_back_off(app, profile, uuids: list[str]) -> None:
+    """Take uuids out of the profile the overlay's way, and apply that."""
+    f = app.paths.overlay(profile.id) / loader.OVERLAY_MANIFEST
+    added = [u for u in overlay.read_added(f) if u not in uuids]
+    disabled = overlay.read(f) + [f"extensions/{u}" for u in uuids if u not in profile.added]
+    f.parent.mkdir(parents=True, exist_ok=True)
+    overlay.write(f, disabled, added)
+    again = app.load_profile(profile.id)
+    ops = planner.plan(app.plan_context(again))
+    app.executor(app.ctx()).apply(ops, app.profile_info(again))
+    health.settle([])
+
+
+def crashed_with(app) -> None:
+    """Say so if the shell restarted while themer was switching extensions on."""
+    uuids = records.interrupted(app.paths, shell.pid())
+    if uuids:
+        app.console.warn(f"Last time themer switched on {', '.join(uuids)}, your session ended before it "
+                         "could check them. If GNOME crashed then, one of them may be why: "
+                         + " · ".join(f"`themer disable extensions/{u}`" for u in uuids) + " switches it off.")

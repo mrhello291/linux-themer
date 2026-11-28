@@ -5,6 +5,8 @@ Works from the ledger alone, so it also works after the profile folder is gone.
 from __future__ import annotations
 
 from themer.commands.common import App, summary
+from themer.engine import effects
+from themer.platform import shell
 
 
 def add_parser(sub):
@@ -23,6 +25,10 @@ def run(args) -> int:
         app.console.heading(f"{'would remove' if args.dry_run else 'removing'} "
                             f"{active['id'] if active else 'leftover changes'}")
         result = app.executor(app.ctx(dry_run=args.dry_run)).remove_all()
+        if not args.dry_run and effects.EXTENSIONS_NOTICE in result.notices and shell.running():
+            # switched off while the shell runs: they stop at once, nothing waits for a login
+            result.notices = [n for n in result.notices if n != effects.EXTENSIONS_NOTICE]
+            result.notices.append("Its extensions are switched off already; no need to log out for them.")
         if not args.dry_run and result.ok:
             u = app.paths.state / "uninstall.sh"
             if u.exists():

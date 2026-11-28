@@ -159,8 +159,17 @@ prefer = "existing"               # user already has it installed: use theirs (d
                                   # or "pinned": put the profile's in place (theirs is backed up)
 
 [conflicts]
-disable-extensions = ["ubuntu-dock@ubuntu.com"]
+disable-extensions = ["ubuntu-dock@ubuntu.com"]   # kept off while the profile is applied
 ```
+
+A `[conflicts]` extension is listed under "Known incompatibilities"; say what
+it clashes with in `[descriptions]` (`"extensions/off:ubuntu-dock@ubuntu.com" =
+"Clashes with Dash to Dock …"`). If the profile, or the user's `[add]`, switches
+the same extension on, the conflict is dropped.
+
+`source = "installed"` (what a user's `[add]` turns into) installs nothing:
+it switches on whatever copy is installed on the machine, and is skipped with a
+warning where there's none.
 
 Extension settings go in `extensions.d/<name>.ini` (or `<name>-….toml`), where
 `<name>` is the uuid or the part before `@`: `blur-my-shell.ini`,
