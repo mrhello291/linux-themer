@@ -25,7 +25,8 @@ never start or signal any process (`Context.effects = False`). They cover:
 
 ```console
 $ tests/sandbox/run.sh            # graphite, with a live headless GNOME Shell
-$ tests/sandbox/run.sh graphite --quick   # skip the live-shell phases (B, G, H, I)
+$ tests/sandbox/run.sh graphite --quick   # skip the live-shell phases (B, G, H, I, J)
+$ tests/sandbox/run.sh graphite --only=F,J  # A (installs themer), then just these phases, then D
 ```
 
 `run.sh` points HOME and every XDG folder into `.sandbox/home`, then runs
@@ -47,6 +48,7 @@ enabled extension, and a Ptyxis profile. Then it runs:
 | G | a live headless shell: every installed extension listed in its group; `themer enable` adds a good test extension (it runs) and a broken one (caught with its error, switched back off, listed as failed); one made for an old GNOME is refused; a crash note from an earlier shell is reported; remove puts the added one back off |
 | H | a live shell in Ubuntu session mode (Ubuntu Dock runs without being listed): your out-of-date Dash to Dock and the running Ubuntu Dock are asked about before applying (dry run, `-y`, saved answers, `themer resolve`, the UI's Conflicts group); each answer is checked both ways; an extension that breaks a running one: `-y` keeps the old one, and "keep the new one" (typed in a pseudo-terminal) keeps the old one off; remove puts everything back |
 | I | many at once, answered by hand in a pseudo-terminal: two decisions against the recommendation, plus the health check's question about your old Dash to Dock that follows; three extensions switched on together, one failing and one breaking three running ones, each answered differently; "keep the old one" ends the questions; remove leaves enabled-extensions as at the start |
+| J | shell themes: Ember, a theme added in the overlay, sits next to Graphite, and a decoy in `~/.themes` isn't listed; each is one link (no generated folder); on a live shell, `themer pick shell Ember --apply` switches the loaded stylesheet with no restart (screenshots of both); a switch made outside themer shows as yours; `themer ui` picks Graphite again in a pseudo-terminal, leaving no `[choose]`; remove restores the original theme name and files |
 | D | `self-uninstall --purge` leaves no themer files |
 
 Afterwards `run.sh` checks the **real** desktop:

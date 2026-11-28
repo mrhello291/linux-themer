@@ -2,6 +2,10 @@
 // Waits for the session to settle, writes a JSON report (extension states, the
 // loaded shell stylesheet, icon theme) and screenshots to $THEMER_SELFTEST_OUT,
 // then asks the shell to quit.
+//
+// With THEMER_SELFTEST_WATCH=1 it stays instead: every time the shell's theme
+// changes it writes theme.json (the stylesheet now loaded, and a count) and a
+// screenshot theme-<n>-<name>.png, until the scenario stops the shell.
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
@@ -12,6 +16,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const OUT = GLib.getenv('THEMER_SELFTEST_OUT');
 const WAIT = Number(GLib.getenv('THEMER_SELFTEST_WAIT') || '8');
 const UUIDS = (GLib.getenv('THEMER_SELFTEST_UUIDS') || '').split(',').filter(s => s);
+const WATCH = GLib.getenv('THEMER_SELFTEST_WATCH') === '1';
 
 function sleep(seconds) {
     return new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, seconds * 1000, () => {
@@ -42,13 +47,39 @@ export default class SelfTest {
     enable() {
         if (!OUT)
             return;
+        if (WATCH) {
+            this._watch().catch(e => logError(e, 'selftest watch'));
+            return;
+        }
         this._run().catch(e => {
             logError(e, 'selftest');
             this._write({error: String(e)});
         }).finally(() => Meta.exit(Meta.ExitCode.SUCCESS));
     }
 
-    disable() {}
+    disable() {
+        if (this._themeId)
+            St.ThemeContext.get_for_stage(global.stage).disconnect(this._themeId);
+        this._themeId = 0;
+    }
+
+    async _watch() {
+        await sleep(WAIT);
+        let n = 0;
+        const note = async () => {
+            const sheet = Main.getThemeStylesheet ? Main.getThemeStylesheet() : null;
+            const path = sheet ? sheet.get_path() : null;
+            const count = ++n;
+            const name = path ? path.split('/').slice(-3)[0] : 'default';
+            await sleep(2);         // let it draw before the screenshot
+            await shot(`theme-${count}-${name}`);
+            GLib.file_set_contents(`${OUT}/theme.json`, JSON.stringify({n: count, stylesheet: path}));
+        };
+        this._themeId = St.ThemeContext.get_for_stage(global.stage).connect('changed', () => {
+            note().catch(e => logError(e, 'selftest theme note'));
+        });
+        await note();
+    }
 
     _write(report) {
         const text = JSON.stringify(report, null, 1);

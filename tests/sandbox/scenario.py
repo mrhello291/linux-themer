@@ -33,6 +33,11 @@ Phases
                     question that follows); three extensions switched on at once,
                     one failing and one breaking three running ones, each answered
                     differently; "keep the old one" ends the questions; remove
+  J  shell themes : a theme added in the overlay (Ember) next to the profile's own,
+                    and a decoy in ~/.themes that must not be listed; both linked;
+                    on a live shell, `themer pick shell Ember --apply` switches the
+                    loaded stylesheet with no restart; a switch made outside themer
+                    shows as yours; `themer ui` picks Graphite again; remove
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -169,9 +174,8 @@ def phase_a() -> tuple[str, dict]:
     ledger = json.loads((HOME / ".local/state/themer/ledger.json").read_text())
     keys = sorted({e["spec"]["key"] for e in ledger["entries"].values() if e["kind"].startswith("dconf")})
     (OUT / "touched-keys.txt").write_text("\n".join(keys) + "\n")  # run.sh checks these in the real dconf
-    check(os.path.realpath(HOME / ".themes/Graphite/gnome-shell/gnome-shell.css")
-          == str(REPO / "profiles" / PROFILE / "shell" / "gnome-shell.css"),
-          "~/.themes/Graphite/gnome-shell resolves into the profile")
+    check(os.readlink(HOME / ".themes/Graphite") == str(REPO / "profiles" / PROFILE / "shell" / "Graphite"),
+          "~/.themes/Graphite is one link to the profile's shell/Graphite")
     g3 = (HOME / ".config/gtk-3.0/gtk.css").read_text()
     check("/* my own css */" in g3 and ">>> themer:" in g3, "user's gtk-3.0/gtk.css kept, theme block added")
     check((HOME / ".config/gtk-4.0/gtk.css").is_symlink(), "gtk-4.0/gtk.css linked")
@@ -320,7 +324,8 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     themer("new", "demo", "--in", str(HOME / "my-profiles"))
     demo = HOME / "my-profiles" / "demo"
     check((demo / "theme.toml").exists(), "themer new scaffolded a profile")
-    (demo / "shell" / "gnome-shell.css").write_text("stage { color: red; }\n")
+    (demo / "shell" / "Demo" / "gnome-shell").mkdir(parents=True, exist_ok=True)
+    (demo / "shell" / "Demo" / "gnome-shell" / "gnome-shell.css").write_text("stage { color: red; }\n")
     (demo / "wallpapers").mkdir()
     (demo / "wallpapers" / "day.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
     (demo / "home" / ".config" / "demoapp").mkdir(parents=True)
@@ -334,8 +339,8 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
         f.write('\n[wallpaper]\nfile = "wallpapers/day.svg"\n')
     # the user's own layer: replaces the shell CSS, adds a setting
     ov = HOME / ".config/themer/overlay/demo"
-    (ov / "shell").mkdir(parents=True)
-    (ov / "shell" / "gnome-shell.css").write_text("stage { color: blue; }\n")
+    (ov / "shell" / "Demo" / "gnome-shell").mkdir(parents=True)
+    (ov / "shell" / "Demo" / "gnome-shell" / "gnome-shell.css").write_text("stage { color: blue; }\n")
     (ov / "overlay.toml").write_text('[settings]\n"/org/gnome/desktop/interface/clock-show-seconds" = "true"\n')
 
     snap = (dconf_dump(), tree())
@@ -389,7 +394,7 @@ def phase_f() -> None:
     items = show_json()
     check(items.get(bms_key, {}).get("state") == "applied", f"show: {bms_key} applied")
     bad = {k: i["state"] for k, i in items.items()
-           if not i.get("group") and i["state"] not in ("applied", "nothing to do")}
+           if not i.get("group") and i["state"] not in ("applied", "nothing to do", "in use")}
     check(not bad, "show: every item applied" + (f" (not: {bad})" if bad else ""))
     bms_applied = bms_dump()
 
@@ -442,7 +447,7 @@ def phase_f() -> None:
     check("disable" not in tomllib.loads(overlay.read_text()), "enable: the overlay's [disable] table is gone")
     check((HOME / ".local/share/icons/Bibata-Modern-Ice/cursors").is_dir(), "enable: cursor files back")
     items = show_json()
-    check(all(i["state"] in ("applied", "nothing to do") for i in items.values() if not i.get("group")),
+    check(all(i["state"] in ("applied", "nothing to do", "in use") for i in items.values() if not i.get("group")),
           "show: all applied again")
     themer("remove")
     d = diff_dconf(before_dconf, dconf_dump())
@@ -858,6 +863,136 @@ def phase_i() -> None:
         (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
 
 
+EMBER_CSS = """/* Ember: Graphite's dark base with warm top-bar text. A theme added in the sandbox. */
+@import url("/usr/share/gnome-shell/theme/Yaru-dark/gnome-shell.css");
+#panel .panel-button { color: #fb923c; }
+#panel .panel-button:hover { color: #fdba74; }
+.quick-settings { background-color: rgba(124, 45, 18, 0.92); }
+"""
+
+
+def phase_j() -> None:
+    log("\n== J: shell themes: the profile's own, one added in the overlay, one in use")
+    name_key = "/org/gnome/shell/extensions/user-theme/name"
+    name_before, before_tree = dconf_read(name_key), tree()
+    ov = HOME / ".config/themer/overlay" / PROFILE
+    ember = ov / "shell" / "Ember"
+    (ember / "gnome-shell").mkdir(parents=True)
+    (ember / "gnome-shell" / "gnome-shell.css").write_text(EMBER_CSS)
+    decoy = HOME / ".themes" / "Orchis-Dark" / "gnome-shell"
+    decoy.mkdir(parents=True)
+    (decoy / "gnome-shell.css").write_text("/* not the profile's */\n")
+
+    themer("apply", PROFILE, "-y", "--offline", quiet=True)
+    res = themer("pick", "shell")
+    check("(•) Graphite" in res.stdout and "( ) Ember" in res.stdout and "in your overlay" in res.stdout,
+          "pick: lists Graphite (in use) and Ember (yours)")
+    items = {k: i for k, i in show_json().items() if k.startswith("shell/")}
+    check(set(items) == {"shell/Graphite", "shell/Ember"},
+          f"show: only the profile's and the added theme, nothing from ~/.themes or the system ({sorted(items)})")
+    check(items.get("shell/Ember", {}).get("group") == "added", "show: Ember is listed as added by you")
+    check(os.readlink(HOME / ".themes/Graphite") == str(REPO / "profiles" / PROFILE / "shell" / "Graphite"),
+          "apply: ~/.themes/Graphite → the profile's folder")
+    check(os.readlink(HOME / ".themes/Ember") == str(ember), "apply: ~/.themes/Ember → your overlay's folder")
+    check(dconf_read(name_key) == "'Graphite'", "apply: user-theme name = Graphite")
+    check(not (HOME / ".local/share/themer/generated" / PROFILE / "themes").exists(),
+          "apply: no generated theme folder (one layer each)")
+
+    watch = OUT / "themes"
+    watch.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, THEMER_SELFTEST_OUT=str(watch), THEMER_SELFTEST_WATCH="1", THEMER_SELFTEST_WAIT="6",
+               XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME", GNOME_SHELL_SESSION_MODE="ubuntu")
+    logf = open(OUT / "gnome-shell-j.log", "w")
+    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
+                             "--mode=ubuntu", "--wayland-display=themer-sbx-j"],
+                            env=env, stdout=logf, stderr=subprocess.STDOUT)
+
+    def loaded(theme: str, timeout: float = 40) -> str:
+        """Wait until the live shell has `theme`'s stylesheet loaded; returns what it has."""
+        deadline, sheet = time.time() + timeout, None
+        while time.time() < deadline and proc.poll() is None:
+            try:
+                sheet = json.loads((watch / "theme.json").read_text()).get("stylesheet")
+            except (OSError, ValueError):
+                sheet = None
+            if str(sheet).endswith(f".themes/{theme}/gnome-shell/gnome-shell.css"):
+                break
+            time.sleep(0.5)
+        return str(sheet)
+
+    overlay_file = ov / "overlay.toml"
+    try:
+        sheet = loaded("Graphite", 60)
+        check(sheet.endswith(".themes/Graphite/gnome-shell/gnome-shell.css"), f"live: Graphite loaded ({sheet})")
+        res = themer("pick", "shell", "Ember", "--apply", "-y")
+        check("picked Ember" in res.stdout, "pick: Ember saved in the overlay")
+        check('shell = "Ember"' in overlay_file.read_text(), "pick: [choose] shell = Ember")
+        check(dconf_read(name_key) == "'Ember'", "pick: user-theme name = Ember")
+        sheet = loaded("Ember")
+        check(sheet.endswith(".themes/Ember/gnome-shell/gnome-shell.css"),
+              f"live: the shell switched to Ember without a restart ({sheet})")
+        check(os.readlink(HOME / ".themes/Graphite") == str(REPO / "profiles" / PROFILE / "shell" / "Graphite"),
+              "pick: Graphite stays linked, ready to switch back")
+        state = {k: i["state"] for k, i in show_json().items() if k.startswith("shell/")}
+        check(state == {"shell/Graphite": "ready", "shell/Ember": "in use"}, f"show: Ember in use ({state})")
+
+        dconf_write(name_key, "'Graphite'")                   # as Tweaks would
+        sheet = loaded("Graphite")
+        check(sheet.endswith(".themes/Graphite/gnome-shell/gnome-shell.css"), "live: switched outside themer")
+        state = {k: i["state"] for k, i in show_json().items() if k.startswith("shell/")}
+        check(state == {"shell/Graphite": "in use, set outside themer", "shell/Ember": "changed by you"},
+              f"show: the outside switch is yours ({state})")
+        dconf_write(name_key, "'Ember'")                      # back, so the ui's pick is a real switch
+        loaded("Ember")
+
+        sys.path.insert(0, str(REPO / "tests" / "sandbox"))
+        from terminal import Tty
+        log("$ themer ui   (pick Graphite again, in a 120x36 pseudo-terminal)")
+        t = Tty(["themer", "ui"], 120, 36)
+        try:
+            check(t.wait("Areas", 90), "ui: drawn")
+            t.send("j")                                       # Extensions → Shell theme
+            check(t.wait("( ) Graphite", 20), "ui: Shell theme shows ( ) Graphite")
+            t.send("l ")                                      # into the items; Graphite is first
+            check(t.wait("→ in use (unsaved)", 10), "ui: Space picks Graphite (unsaved)")
+            t.send("a")
+            check(t.wait("Apply these changes?", 180), "ui: a saves, shows what will change and asks")
+            t.send("y\r")
+            check(t.wait("Press Enter to go back", 300), "ui: applied in the terminal")
+            t.send("\r")
+            check(t.wait(lambda: t.text.count("Areas") >= 2, 90), "ui: back in the full-screen view")
+            t.send("q")
+            check(t.close() == 0, "ui: quit cleanly")
+        finally:
+            if not t.exited():
+                t.close(1)
+            (OUT / "ui-shell-session.txt").write_text(t.text)
+        check("choose" not in overlay_file.read_text(), "ui: picking the default left no [choose] behind")
+        check(dconf_read(name_key) == "'Graphite'", "ui: user-theme name = Graphite again")
+        sheet = loaded("Graphite")
+        check(sheet.endswith(".themes/Graphite/gnome-shell/gnome-shell.css"), f"live: back on Graphite ({sheet})")
+        shots = sorted((p.name for p in watch.glob("theme-*.png")), key=lambda n: int(n.split("-")[1]))
+        check("default" not in " ".join(shots),
+              f"live: each switch went straight to the theme, no flash of GNOME's default ({', '.join(shots)})")
+        check(any("Ember" in p for p in shots) and any("Graphite" in p for p in shots),
+              f"screenshots of both themes ({', '.join(shots)})")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        logf.close()
+    themer("remove")
+    check(dconf_read(name_key) == name_before, f"remove: user-theme name back to {name_before or 'unset'}")
+    check(not os.path.lexists(HOME / ".themes/Ember"), "remove: the added theme's link is gone")
+    shutil.rmtree(ov)
+    shutil.rmtree(decoy.parent)
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove (shell themes phase)" + ("" if not t else f": {t[:6]}"))
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -872,15 +1007,24 @@ def main() -> int:
         return 2
     seed()
     before_dconf, before_tree = phase_a()
-    if "--quick" not in sys.argv:
+    only = next((a.split("=", 1)[1].upper() for a in sys.argv if a.startswith("--only=")), "")
+    if only:                    # e.g. --only=F,J: A first (it installs themer), then those, then D
+        phases = {"B": lambda: phase_b(before_tree), "C": lambda: phase_c(before_tree, before_dconf),
+                  "E": lambda: phase_e(before_tree, before_dconf), "F": phase_f, "G": phase_g,
+                  "H": phase_h, "I": phase_i, "J": phase_j}
+        for p in only.split(","):
+            phases[p]()
+    elif "--quick" not in sys.argv:
         phase_b(before_tree)
-    phase_c(before_tree, before_dconf)
-    phase_e(before_tree, before_dconf)
-    phase_f()
-    if "--quick" not in sys.argv:
-        phase_g()
-        phase_h()
-        phase_i()
+    if not only:
+        phase_c(before_tree, before_dconf)
+        phase_e(before_tree, before_dconf)
+        phase_f()
+        if "--quick" not in sys.argv:
+            phase_g()
+            phase_h()
+            phase_i()
+            phase_j()
     phase_d()
     log(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED:'}")
     for f in FAILS:
