@@ -24,7 +24,8 @@ from themer.modules import BY_NAME
 
 MARK = {True: "[x]", False: "[ ]"}
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
-               "off, still applied": "warn", "partly applied": "warn"}
+               "off, still applied": "warn", "partly applied": "warn",
+               "out of date": "info"}
 STATUS_STYLE = {"ok": "ok", view.TO_APPLY: "info", view.TO_UPDATE: "info", view.TO_UNDO: "warn",
                 view.YOURS: "warn"}
 

@@ -21,7 +21,8 @@ from themer.ui.state import AREAS, DETAILS, ITEMS, State
 
 MIN_ROWS, MIN_COLS = 16, 64
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
-               "off, still applied": "warn", "partly applied": "warn", "not applied": "info"}
+               "off, still applied": "warn", "partly applied": "warn", "not applied": "info",
+               "out of date": "info"}
 STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
                 "unknown": "dim"}
 
@@ -35,6 +36,20 @@ HELP = [
     ("u", "drop unsaved switches"),
     ("r", "re-read the profile and its state"),
     ("q  Esc", "quit"),
+]
+
+LEGEND = [
+    ("[x]  [ ]", "switched on · switched off by you"),
+    (" - ", "part of its area: can't be switched alone"),
+    ("●  ○", "area on · area switched off"),
+    ("bold row", "what's selected in a pane that isn't focused"),
+    ("applied", "everything it changes is in place"),
+    ("out of date", "in place; the next apply updates it"),
+    ("partly", "some of its changes are in place, some aren't"),
+    ("ok", "this change is in place"),
+    ("to apply", "the next apply makes this change"),
+    ("to undo", "the next apply reverts this change"),
+    ("yours", "you changed it since; themer leaves it alone"),
 ]
 
 
@@ -191,17 +206,18 @@ def _status(scr, st, y, cols):
         parts = ([f"{len(off)} off"] if off else []) + ([f"{len(on)} back on"] if on else [])
         text, style = f"Unsaved: {', '.join(parts)} · s save · a save & apply · u undo", "warn"
     else:
-        text, style = "Space switch · Enter details · a apply · q quit", "dim"
+        text, style = "Space switch · Enter details · a apply · ? keys and marks · q quit", "dim"
     scr.put(y, 0, clip(" " + text, cols).ljust(cols)[:cols - 1], style)
 
 
 def _help(scr, rows, cols):
-    w = min(58, cols - 4)
-    h = len(HELP) + 4
+    lines = HELP + [("", "")] + LEGEND
+    w = min(66, cols - 4)
+    h = min(len(lines) + 4, rows - 2)
     y, x = max((rows - h) // 2, 1), (cols - w) // 2
     for r in range(h):
         scr.put(y + r, x, " " * w, "")
-    box(scr, y, x, h, w, "Keys", True)
-    for n, (k, what) in enumerate(HELP):
+    box(scr, y, x, h, w, "Keys and marks", True)
+    for n, (k, what) in enumerate(lines[:h - 4]):
         scr.put(y + 2 + n, x + 2, f"{k:<12}", "title")
         scr.put(y + 2 + n, x + 15, clip(what, w - 17), "")

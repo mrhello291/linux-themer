@@ -87,9 +87,15 @@ view:
 | u | drop unsaved switches |
 | q | quit (asks if something isn't saved) |
 
-Each item shows its state: `applied`, `not applied`, `partly applied`,
-`needs repair`, `changed by you` (released, see below), `off`, or
-`off, still applied` (switched off, undone at the next apply).
+`[x]` is an item that's on, `[ ]` one you switched off, and ` - ` one that
+belongs to its area and can't be switched alone (the icon theme themer builds
+from the packs, say). `?` in the view lists these marks too.
+
+Each item shows its state: `applied`, `out of date` (applied; the next apply
+updates it), `not applied`, `partly applied` (some of its changes are in place,
+some aren't), `needs repair`, `changed by you` (released, see below), `off`,
+or `off, still applied` (switched off, undone at the next apply). Its changes
+each say `ok`, `to apply`, `to update`, `to undo` or `yours`.
 
 The same without the full screen:
 

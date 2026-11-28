@@ -366,15 +366,27 @@ class UiStateTest(Base):
         small = render.TextScreen(10, 40)
         render.draw(small, st)
         self.assertIn("needs at least", small.text())
-        st.key("right"), st.key("space"), st.key("?")
+        st.key("right"), st.key("space")
         scr = render.TextScreen(30, 100)
         render.draw(scr, st)
         self.assertIn("→ off (unsaved)", scr.text())
-        self.assertIn("Keys", scr.text())
+        st.key("?")
+        for rows in (40, 16):           # the help fits, or is cut, but never spills out of the screen
+            scr = render.TextScreen(rows, 100)
+            render.draw(scr, st)
+            self.assertIn("Keys and marks", scr.text())
+            self.assertEqual(len(scr.text().splitlines()), rows)
+        self.assertIn("part of its area", render_text(st, 40, 100))
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def render_text(st, rows, cols) -> str:
+    scr = render.TextScreen(rows, cols)
+    render.draw(scr, st)
+    return scr.text()
 
 
 class StoreFirstTest(unittest.TestCase):
@@ -392,3 +404,19 @@ class StoreFirstTest(unittest.TestCase):
                                   strip=1, pins=pins, profile_root=home, console=Console(stream=io.StringIO()))
         self.assertEqual((got, pin), (built, sha))
         self.assertFalse(paths.downloads.exists())
+
+
+class ItemStateTest(unittest.TestCase):
+    def test_states_from_change_statuses(self):
+        C = view.Change
+        cases = {
+            ("ok", "ok"): "applied",
+            ("ok", view.TO_UPDATE): "out of date",
+            ("ok", view.TO_APPLY): "partly applied",
+            ("ok", view.TO_UNDO): "partly applied",
+            (view.TO_APPLY,): "not applied",
+            ("ok", view.YOURS): "changed by you",
+        }
+        for statuses, want in cases.items():
+            self.assertEqual(view._state(True, [C("x", s) for s in statuses], ""), want, statuses)
+        self.assertEqual(view._state(False, [C("x", view.TO_UNDO)], ""), "off, still applied")

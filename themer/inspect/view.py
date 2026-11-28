@@ -8,7 +8,7 @@ For every item it combines three things:
 
 into a list of changes with a status each, and one state for the item:
 
-    applied · partly applied · not applied · needs repair · changed by you
+    applied · out of date · partly applied · not applied · needs repair · changed by you
     off · off, still applied (until the next apply) · nothing to do · unknown
 
 Building a view never changes anything: planning only fills themer's own
@@ -117,6 +117,8 @@ def _state(on: bool, changes: list[Change], error: str) -> str:
     done = [s for s in live if s in (OK, UNKNOWN)]
     if len(done) == len(live) and TO_UNDO not in statuses:
         return "applied"
+    if TO_UPDATE in live and all(s in (OK, UNKNOWN, TO_UPDATE) for s in live):
+        return "out of date"        # applied; the profile now wants something a little different
     if not done:
         return "not applied"
     return "partly applied"
