@@ -13,7 +13,9 @@ my-theme/
   icons/overrides/      your own icons, laid out like a theme: scalable/apps/foo.svg
   icons/aliases.txt     "app-icon-name  existing-icon-name" per line
   extensions/<uuid>/    shell extensions shipped with the profile
-  extensions.d/*.ini    settings for extensions (dconf dump format)
+  extensions.d/         settings for extensions: <name>.ini (dconf dump format) or
+                        <name>-anything.toml (like dconf/*.toml); <name> is the uuid
+                        or the part before '@', and the settings belong to that extension
   dconf/*.ini           any other settings (dconf dump format)
   dconf/*.toml          dictionary entries and list items (see below)
   fonts/                font files shipped with the profile
@@ -160,8 +162,11 @@ prefer = "existing"               # user already has it installed: use theirs (d
 disable-extensions = ["ubuntu-dock@ubuntu.com"]
 ```
 
-Extension settings go in `extensions.d/<name>.ini`. Schemas are compiled when
-an extension ships without `gschemas.compiled`.
+Extension settings go in `extensions.d/<name>.ini` (or `<name>-….toml`), where
+`<name>` is the uuid or the part before `@`: `blur-my-shell.ini`,
+`blur-my-shell-pipelines.toml`. They belong to that extension, so switching it
+off (`themer ui`, `themer disable`) takes its settings with it. Schemas are
+compiled when an extension ships without `gschemas.compiled`.
 
 ### Settings (dconf)
 
@@ -236,6 +241,43 @@ enable = true                     # hooks/apply and hooks/remove (with consent)
 [modules]                         # turn modules off for this profile
 desktop = false
 ```
+
+## Items, keys and descriptions
+
+`themer show` and `themer ui` list a profile as areas (one per module) and
+items, each with a key. The key is what a user switches off (`themer disable
+<key>`, or Space in `themer ui`), so keep keys stable between versions of a
+profile:
+
+| item | key |
+|---|---|
+| an `[[extension]]` (with its `extensions/<uuid>/` and `extensions.d/` settings) | `extensions/<uuid>` |
+| a `[conflicts]` extension | `extensions/off:<uuid>` |
+| the shell theme | `shell/theme` |
+| `gtk-3.0/`, `gtk-4.0/`, `[gtk] theme`, `[gtk.settings]` | `gtk/gtk-3.0`, `gtk/gtk-4.0`, `gtk/theme`, `gtk/settings` |
+| an `[[icons.pack]]` | `icons/<name>` |
+| `icons/overrides` + `icons/aliases.txt` | `icons/own` |
+| `[icons] cursor` | `icons/cursor` |
+| the combined icon theme (always on with its area) | `icons/theme` |
+| `[fonts]`, a `[[font]]`, `fonts/` | `fonts/choices`, `fonts/<family>`, `fonts/files` |
+| a file in `dconf/`, `fontconfig/`, `env/`, `home/` | `dconf/desktop.ini`, `fontconfig/x.conf`, `env/x.conf`, `home/.config/app/x` |
+| an `extensions.d/` file of an extension the profile doesn't list | `dconf/extensions.d/<file>` |
+| `[settings]`, `[dconf]`, `[env]` | `dconf/settings`, `dconf/table`, `env/variables` |
+| `[desktop-entries]`, `[flatpak]`, `[wallpaper]`, `hooks/` | `desktop/fix-icons`, `flatpak/access`, `wallpaper/picture`, `hooks/scripts` |
+| a whole area | its module name: `extensions`, `icons`, `flatpak` … |
+
+Each item gets a one-line description, from the first of:
+
+1. `[descriptions]` in theme.toml: `"gtk/gtk-4.0" = "libadwaita apps: translucent chrome"`
+2. `description = "…"` on an `[[extension]]`, `[[font]]` or `[[icons.pack]]`
+3. the first sentence of the file's top comment (`# …`, `/* … */`, `<!-- … -->`),
+   so a profile's files describe themselves:
+   ```ini
+   # Ptyxis terminal: 90% opaque, so the frosted wallpaper glows faintly through.
+   [org/gnome/Ptyxis/Profiles/{ptyxis.default_profile}]
+   opacity=0.90
+   ```
+4. an extension's own `metadata.json` description
 
 ## Hooks
 

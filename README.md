@@ -14,6 +14,7 @@ $ git clone https://github.com/mrhello291/linux-themer && cd linux-themer
 $ ./install.sh
 $ themer apply graphite --dry-run     # see what would change
 $ themer apply graphite
+$ themer ui                           # browse every part, switch parts off
 $ themer doctor                       # is everything healthy?
 $ themer remove                       # back to exactly how it was
 ```
@@ -34,6 +35,10 @@ $ themer remove                       # back to exactly how it was
 - **Icon packs that combine.** Packs are built from upstream sources with
   declarative steps (no third-party install scripts are run). The profile's own
   icons sit on top in a generated theme, and the packs fall back in order.
+- **See and choose every part.** `themer ui` lists each area (extensions,
+  icons, fonts, settings, scripts …) and each item in it, with a short
+  description, everything it changes, and whether that's still in place.
+  Switch any item or area off and the next apply undoes exactly what it did.
 - **Your own layer.** Put extra extensions, icons, CSS or settings in
   `~/.config/themer/overlay/<profile>/`. They win over the profile and survive
   `git pull`.
@@ -48,6 +53,9 @@ $ themer remove                       # back to exactly how it was
 | `themer apply [profile]` | apply a profile, switch to it, or refresh the current one (`--dry-run`, `--allow-hooks`, `--offline`) |
 | `themer remove` | undo everything the applied profile changed |
 | `themer status` | what's applied, and a quick health count |
+| `themer ui [profile]` | browse a profile's areas and items full-screen, switch them off and on, apply |
+| `themer show [area \| item]` | the same as text (`--json`) |
+| `themer disable\|enable <key>…` | switch items or whole areas off / back on (`--apply`) |
 | `themer doctor` | a full health report (`--fix`, `--json`, `--online` for extension updates) |
 | `themer list` | profiles themer can find |
 | `themer new <id>` | start a new profile from a template |

@@ -26,7 +26,13 @@ built.
    **overlay** in `~/.config/themer/overlay/<profile>/` with the same layout.
    Later layers win file by file, so the user's own extensions, icons, CSS
    and settings survive a `git pull` of the theme.
-5. **Six operations, many modules.** Modules (shell, gtk, icons …) know
+5. **Every part can be seen and switched off.** Each module describes its
+   area as *items* (an extension, an icon pack, a settings file) with a
+   description, and tags every op with the item it belongs to. Switching an
+   item off is a manifest edit made before planning, never a special case in
+   the executor: the planner simply doesn't want it any more, so the usual
+   undo takes it away.
+6. **Six operations, many modules.** Modules (shell, gtk, icons …) know
    *what* a desktop needs. They only emit operations, and the operations know
    *how* to apply, check and undo themselves. Undo needs only the ledger
    entry, never the module or the manifest.
@@ -45,19 +51,36 @@ themer/
   manifest/           theme.toml model, profile discovery, layers + merging
   sources/            downloads (hash-checked cache), archives, extensions.gnome.org,
                       git, the content-addressed store
-  modules/            one file per desktop area; each turns a manifest into ops
+  modules/            one file per desktop area; each turns a manifest into ops,
+                      and describes its items
   engine/             planner (wanted vs owned → steps), executor (journal, ledger,
                       effects such as fc-cache and shell reload)
+  inspect/            catalog (areas → items, the user's switches applied) and the
+                      view behind `themer show` / `themer ui` (per item: its changes
+                      and their live state)
+  ui/                 `themer ui`: state.py (keys, cursor, unsaved switches),
+                      render.py (draws on any screen), app.py (the curses loop)
   doctor/             health checks built on ops.check + module checks
 profiles/graphite/    the first profile
 tests/unit/           fast tests, fake HOME + in-memory dconf
 tests/sandbox/        full runs in an isolated HOME + D-Bus session + headless gnome-shell
 ```
 
-Dependencies only go one way:
-`cli → commands → engine → modules → ops → platform/state/core`.
-`ops` never imports `modules`, and `modules` never touch the filesystem
-directly.
+Dependencies only go one way, down these layers (enforced by
+`tests/unit/test_layers.py`):
+
+```
+cli
+commands
+doctor · ui
+engine · inspect
+modules
+ops
+platform · state · manifest · sources
+core
+```
+`ops` never imports `modules`, and `modules` never change anything themselves:
+they read the profile and emit ops.
 
 ## Operations
 
@@ -85,6 +108,31 @@ ledger entries by id:
 - wanted, not in the ledger → apply
 
 That one rule covers re-applying, switching profiles and upgrading a theme.
+
+## Items and switches
+
+```
+theme.toml + folders ──► modules.items() ──► catalog: areas → items (key, description, switches)
+                                                   │
+overlay.toml [disable] keys ─────────────────────► restrict(profile)   (manifest/toggles.py)
+                                                   │
+                                     planner ◄─────┘   ops tagged with their item key
+                                        │
+                     executor ──► ledger entries remember their item ──► view: per item,
+                                                                          its changes + live checks
+```
+
+A switch is one of five kinds, all generic: drop an array entry
+(`[[extension]]` with that uuid), drop a value from a list, drop a key or
+section, hide a file or folder in every layer, turn a module off. A module
+says which switches make up each item (an extension = its `[[extension]]`
+entry + its `extensions/<uuid>/` folder + its `extensions.d/` files), and
+`manifest/toggles.py` applies them without knowing what they mean. A
+`[disable]` key that matches nothing any more (the profile changed) is
+ignored when planning and reported by `themer show`.
+
+The ledger's item label is only a label: ops are still matched by id and
+spec, so relabelling never re-applies anything.
 
 ## Checks (statuses)
 
@@ -122,7 +170,7 @@ patching app bundles under `/usr`) are out of scope for v1.
 
 ```
 ~/.config/themer/config.toml            profile search path, options
-~/.config/themer/overlay/<profile>/     the user's own layer
+~/.config/themer/overlay/<profile>/     the user's own layer (overlay.toml [disable]: switched-off items)
 ~/.local/share/themer/engine/           installed engine (survives deleting the clone)
 ~/.local/share/themer/store/            downloads unpacked, by kind/name/hash
 ~/.local/share/themer/generated/        combined icon themes, merged CSS, launcher copies

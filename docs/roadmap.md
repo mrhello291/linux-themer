@@ -19,6 +19,21 @@ something showed the plan was wrong.
 - [x] Profile graphite (ported from pc-theme)
 - [x] Sandbox: isolated HOME + D-Bus + headless GNOME Shell, byte-identical removal, real-desktop guard
 
+## v0.2: see and choose every part ✓
+
+- [x] Items: every module describes its parts (key, title, description, source)
+      and tags its ops; the ledger remembers each entry's item
+- [x] Switches: overlay.toml `[disable]`, applied before planning through five
+      generic switch kinds; `themer lock` still pins everything
+- [x] `themer show [area | item] [--json]`, `themer enable/disable <key> [--apply]`
+- [x] `themer ui`: areas, items, details with every change checked live; Space,
+      save, apply-with-preview, all without leaving the terminal
+- [x] extensions.d/ takes .toml, matched to its extension by name prefix
+- [x] Built downloads in the store are reused even when the download cache was
+      cleared (offline re-apply works)
+- [x] Sandbox phase F drives the real `themer ui` in a pseudo-terminal;
+      `tests/sandbox/shell.sh` for trying things by hand
+
 ## Learned while building (changes to the original plan)
 
 - **Effects must be opt-in for tests.** A unit test's frames effect reached the
@@ -37,6 +52,13 @@ something showed the plan was wrong.
 - **"Requires" can be wrong about what's system-wide.** Bibata looked like an
   apt package but lived in `~/.icons`. The sandbox's fresh HOME caught it, and
   the profile now ships it.
+- **Switches belong before the planner, not in the executor.** Turning an item
+  off is a manifest edit; the existing "not wanted any more → undo" rule does
+  the rest, and removal stays exactly as safe as `themer remove`.
+- **A view must not guess.** With a download cache cleared, offline planning
+  missed the extensions' install links and the view called them "to undo".
+  Builds already in the store are now reused, and an area that couldn't be
+  planned fully reports its leftovers as unknown, never as removals.
 - **Extension stylesheets outrank the theme**, even its `!important` rules.
   Blur My Shell painted Graphite's toggles with the system accent, which on
   Ubuntu is a Yaru colour (slate → sage) that no setting can make Graphite's.
@@ -51,7 +73,8 @@ something showed the plan was wrong.
 - A doctor check for extension stylesheets that override the theme's accent
   (generalise `dev/check-accent.sh`: any profile, any enabled extension)
 - Templated colours (one accent variable across shell/GTK CSS)
-- GUI on top of `doctor --json`
+- GUI on top of `doctor --json` / `show --json`
+- Per-key switches inside a settings file, and reclaiming released items from `themer ui`
 - Root modules (GDM, Plymouth) behind an explicit opt-in
 - Layered dconf database (theme values as defaults instead of writes)
 - A second profile, to prove sharing a `base` profile in practice

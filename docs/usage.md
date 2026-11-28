@@ -49,6 +49,71 @@ folder, so it also works after you deleted or moved the profile.
 `~/.local/state/themer/uninstall.sh` does the same thing without the `themer`
 command.
 
+## Seeing what a profile does, and switching parts off
+
+A profile is made of **areas** (extensions, shell theme, GTK apps, icons,
+fonts, settings …), and each area of **items**: one extension, one icon pack,
+one font, one settings file. `themer ui` shows them all in one full-screen
+view:
+
+```
+ themer · Graphite (graphite) · applied                                     ? help
+┌─ Areas ─────────────┐┌─ Extensions · GNOME Shell extensions: installed, swi… ─┐
+│ ● Extensions      6 ││ [x] User Themes            applied                     │
+│ ● Shell theme     1 ││ [ ] Blur My Shell          off                         │
+│ ● GTK apps        3 ││ [x] Dash to Dock           applied                     │
+│ ● Icons & cursor  5 ││ [x] Crisp zoomed icons     applied                     │
+│ ● Fonts           3 │└────────────────────────────────────────────────────────┘
+│ ● Font rendering  1 │┌─ Dash to Dock ─────────────────────────────────────────┐
+│ ● Settings        2 ││ extensions/dash-to-dock@micxgx.gmail.com               │
+│ ● Environment     1 ││ The dock: clear glass over the wallpaper, a light lift │
+│ ● App launchers   1 ││ from extensions.gnome.org v110 · settings in           │
+│ ● Flatpak apps    1 ││ state: applied                                         │
+│                     ││ What it changes (21):                                  │
+│                     ││ ok    link ~/.local/share/gnome-shell/extensions/dash… │
+│                     ││ ok    set /org/gnome/shell/extensions/dash-to-dock/…   │
+└─────────────────────┘└────────────────────────────────────────────────────────┘
+ Space switch · Enter details · a apply · q quit
+```
+
+| key | |
+|---|---|
+| ↑ ↓ (j k) | move |
+| → ← Tab | areas · items · details |
+| Enter | what the item changes, every link and setting, each checked live |
+| Space (x) | switch the area or item off / on |
+| s | save the switches |
+| a | save, show what an apply would change, ask, apply, come back |
+| u | drop unsaved switches |
+| q | quit (asks if something isn't saved) |
+
+Each item shows its state: `applied`, `not applied`, `partly applied`,
+`needs repair`, `changed by you` (released, see below), `off`, or
+`off, still applied` (switched off, undone at the next apply).
+
+The same without the full screen:
+
+```console
+$ themer show                                   # every area and item
+$ themer show extensions                        # one area, with descriptions
+$ themer show extensions/blur-my-shell@aunetx   # one item and everything it changes
+$ themer show --json
+$ themer disable extensions/blur-my-shell@aunetx dconf/ptyxis.ini
+$ themer disable flatpak                        # a whole area
+$ themer enable extensions/blur-my-shell@aunetx --apply
+```
+
+Switching only writes a `[disable]` table into your overlay
+(`~/.config/themer/overlay/<profile>/overlay.toml`, see below), so your choices
+survive a `git pull` of the theme, and you can edit that table by hand too.
+Nothing changes on the desktop until the next `themer apply`. Then whatever an
+item had done is undone exactly like `themer remove` would: links removed,
+your earlier settings restored. Switching an extension off takes its
+`extensions.d/` settings with it.
+
+Browsing changes nothing. It works offline from what's already downloaded;
+an area whose downloads aren't cached yet says so.
+
 ## When you change something yourself
 
 Change a setting the profile set, or replace a file it linked, and the next
@@ -78,7 +143,16 @@ uuid = "caffeine@patapon.info"
 ```
 
 The overlay lives outside the profile, so `git pull` on a theme never
-overwrites it.
+overwrites it. Its `[disable]` table lists the items you switched off
+(written by `themer ui` and `themer disable`):
+
+```toml
+[disable]
+items = [
+  "extensions/blur-my-shell@aunetx",
+  "dconf/ptyxis.ini",
+]
+```
 
 ## Health
 
