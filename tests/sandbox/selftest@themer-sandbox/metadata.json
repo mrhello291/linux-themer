@@ -1,0 +1,6 @@
+{
+  "uuid": "selftest@themer-sandbox",
+  "name": "themer sandbox self-test",
+  "description": "Used only inside tests/sandbox: reports extension states and takes screenshots, then exits.",
+  "shell-version": ["50"]
+}

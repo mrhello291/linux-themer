@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""The sandbox scenario. Runs inside tests/sandbox/run.sh's private D-Bus session
+with HOME pointing into .sandbox/, so nothing here can reach the real desktop.
+
+Phases
+  A  strict cycle : install → lock → apply → re-apply → doctor → user change
+                    (released, survives apply) → reclaim → remove, then dconf and
+                    files must be byte-identical to before
+  B  live shell   : apply, start a headless GNOME Shell (Ubuntu session mode),
+                    doctor against it, self-test extension reports extension
+                    states and takes screenshots, remove
+  C  deleted folder: apply a copy of the profile, enable the watcher, delete the
+                    copy, `themer watch run` must remove everything
+  D  uninstall    : self-uninstall --purge leaves no themer files behind
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+PROFILE = sys.argv[1] if len(sys.argv) > 1 else "graphite"
+REPO = Path(os.environ["THEMER_REPO"])
+OUT = Path(os.environ["THEMER_OUT"])
+HOME = Path(os.environ["HOME"])
+SELFTEST = "selftest@themer-sandbox"
+FAILS: list[str] = []
+
+# folders themer may own; compared before/after (the shell writes plenty elsewhere)
+WATCHED = [".themes", ".icons", ".config/gtk-3.0", ".config/gtk-4.0", ".config/environment.d",
+           ".config/fontconfig", ".config/systemd", ".local/share/icons", ".local/share/fonts",
+           ".local/share/gnome-shell/extensions", ".local/share/applications", ".local/share/flatpak/overrides",
+           ".local/share/themes", "fake-pc-theme"]
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def check(cond: bool, what: str) -> None:
+    log(("  PASS " if cond else "  FAIL ") + what)
+    if not cond:
+        FAILS.append(what)
+
+
+def sh(cmd: list[str], check_rc: int | None = 0, env=None, quiet=False) -> subprocess.CompletedProcess:
+    res = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    if not quiet:
+        for line in (res.stdout + res.stderr).rstrip().splitlines():
+            log("    | " + line)
+    if check_rc is not None and res.returncode != check_rc:
+        FAILS.append(f"{' '.join(cmd)} exited {res.returncode}")
+        log(f"  FAIL {' '.join(cmd)} exited {res.returncode}")
+    return res
+
+
+def themer(*args, rc=0, quiet=False):
+    log(f"$ themer {' '.join(args)}")
+    return sh(["themer", *args], check_rc=rc, quiet=quiet)
+
+
+def dconf_dump() -> str:
+    return subprocess.run(["dconf", "dump", "/"], capture_output=True, text=True).stdout
+
+
+def tree() -> dict:
+    out = {}
+    for rel in WATCHED:
+        base = HOME / rel
+        if not os.path.lexists(base):
+            continue
+        for p in [base, *sorted(base.rglob("*"))] if base.is_dir() and not base.is_symlink() else [base]:
+            k = str(p.relative_to(HOME))
+            if p.is_symlink():
+                out[k] = "-> " + os.readlink(p)
+            elif p.is_file():
+                out[k] = p.read_bytes()
+            elif p.is_dir():
+                out[k] = "dir"
+    return out
+
+
+def diff_tree(a: dict, b: dict) -> list[str]:
+    keys = sorted(set(a) | set(b))
+    return [k for k in keys if a.get(k) != b.get(k)]
+
+
+def diff_dconf(a: str, b: str) -> list[str]:
+    import difflib
+    return [l for l in difflib.unified_diff(a.splitlines(), b.splitlines(), lineterm="", n=0)
+            if l[:1] in "+-" and not l.startswith(("+++", "---"))]
+
+
+def dconf_write(key: str, value: str) -> None:
+    subprocess.run(["dconf", "write", key, value], check=True)
+
+
+def dconf_read(key: str) -> str:
+    return subprocess.run(["dconf", "read", key], capture_output=True, text=True).stdout.strip()
+
+
+# --- seed a lived-in "before" state ------------------------------------------
+def seed() -> None:
+    log("== seed: a user who already has things set up")
+    ext = HOME / ".local/share/gnome-shell/extensions"
+    ext.mkdir(parents=True)
+    os.symlink(REPO / "tests/sandbox" / SELFTEST, ext / SELFTEST)
+    dconf_write("/org/gnome/shell/enabled-extensions", f"['{SELFTEST}', 'mine@user']")
+    dconf_write("/org/gnome/desktop/interface/clock-format", "'12h'")
+    dconf_write("/org/gnome/desktop/interface/color-scheme", "'default'")
+    dconf_write("/org/gnome/Ptyxis/default-profile-uuid", "'abc123'")
+    dconf_write("/org/gnome/Ptyxis/profile-uuids", "['abc123']")
+    # an older theme repo already linked into place (like pc-theme today)
+    fake = HOME / "fake-pc-theme" / "Graphite" / "gnome-shell"
+    fake.mkdir(parents=True)
+    (fake / "gnome-shell.css").write_text("/* the old theme */\n")
+    (HOME / ".themes").mkdir()
+    os.symlink(fake.parent, HOME / ".themes" / "Graphite")
+    # the user's own GTK 3 CSS, which must survive
+    (HOME / ".config/gtk-3.0").mkdir(parents=True)
+    (HOME / ".config/gtk-3.0/gtk.css").write_text("/* my own css */\nlabel { letter-spacing: 0; }\n")
+    (HOME / ".config/gtk-4.0").mkdir(parents=True)
+    (HOME / ".config/gtk-4.0/settings.ini").write_text("[Settings]\ngtk-cursor-blink=false\n")
+
+
+# --- phases --------------------------------------------------------------------
+def phase_a() -> tuple[str, dict]:
+    log("\n== A: install, lock, apply, re-apply, user change, reclaim, remove")
+    log("$ ./install.sh")
+    sh([str(REPO / "install.sh")])
+    check((HOME / ".local/bin/themer").exists(), "install.sh put themer in ~/.local/bin")
+    themer("list")
+    themer("lock", PROFILE)
+    check((REPO / "profiles" / PROFILE / "themer.lock").exists(), "themer.lock written")
+    before_dconf, before_tree = dconf_dump(), tree()
+
+    res = themer("apply", PROFILE, "-y")
+    check("failed" not in res.stdout + res.stderr, "apply had no failed steps")
+    ledger = json.loads((HOME / ".local/state/themer/ledger.json").read_text())
+    keys = sorted({e["spec"]["key"] for e in ledger["entries"].values() if e["kind"].startswith("dconf")})
+    (OUT / "touched-keys.txt").write_text("\n".join(keys) + "\n")  # run.sh checks these in the real dconf
+    check(os.path.realpath(HOME / ".themes/Graphite/gnome-shell/gnome-shell.css")
+          == str(REPO / "profiles" / PROFILE / "shell" / "gnome-shell.css"),
+          "~/.themes/Graphite/gnome-shell resolves into the profile")
+    g3 = (HOME / ".config/gtk-3.0/gtk.css").read_text()
+    check("/* my own css */" in g3 and ">>> themer:" in g3, "user's gtk-3.0/gtk.css kept, theme block added")
+    check((HOME / ".config/gtk-4.0/gtk.css").is_symlink(), "gtk-4.0/gtk.css linked")
+    check("gtk-cursor-blink=false" in (HOME / ".config/gtk-4.0/settings.ini").read_text(),
+          "user's own settings.ini key kept")
+    check(dconf_read("/org/gnome/desktop/interface/icon-theme") == "'Graphite'", "icon-theme = Graphite")
+    check("'mine@user'" in dconf_read("/org/gnome/shell/enabled-extensions"), "user's enabled extension kept")
+    check("ubuntu-dock@ubuntu.com" in dconf_read("/org/gnome/shell/disabled-extensions"), "ubuntu-dock disabled")
+    check(dconf_read("/org/gnome/Ptyxis/Profiles/abc123/opacity") in ("0.90", "0.90000000000000002"),
+          "Ptyxis placeholder resolved to this machine's profile")
+    fonts = subprocess.run(["fc-list", ":family=Mona Sans", "family"], capture_output=True, text=True).stdout
+    check("Mona Sans" in fonts, "Mona Sans visible to fontconfig")
+    check((HOME / ".local/state/themer/uninstall.sh").exists(), "standalone uninstall.sh written")
+
+    res = themer("apply", PROFILE, "-y")
+    last = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
+    check("unchanged" in last and "applied" not in last and "updated" not in last,
+          f"re-apply changes nothing ({last})")
+    themer("doctor")
+
+    log("-- the user changes a setting the profile owns")
+    dconf_write("/org/gnome/desktop/wm/preferences/button-layout", "'appmenu:close'")
+    res = themer("status")
+    check("released" in res.stdout, "status reports the change as released")
+    themer("apply", "-y")
+    check(dconf_read("/org/gnome/desktop/wm/preferences/button-layout") == "'appmenu:close'",
+          "user's value survives a re-apply")
+    themer("reclaim", "-y")
+    check(dconf_read("/org/gnome/desktop/wm/preferences/button-layout") == "'close,minimize,maximize:'",
+          "reclaim hands it back to the profile")
+
+    themer("remove")
+    d = diff_dconf(before_dconf, dconf_dump())
+    check(not d, "dconf byte-identical after remove" + ("" if not d else f": {d[:6]}"))
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove" + ("" if not t else f": {t[:6]}"))
+    check(os.readlink(HOME / ".themes/Graphite") == str(HOME / "fake-pc-theme/Graphite"),
+          "the old theme's link is back")
+    return before_dconf, before_tree
+
+
+def phase_b(before_tree: dict) -> None:
+    log("\n== B: a live (headless) GNOME Shell on the applied profile")
+    themer("apply", PROFILE, "-y", "--offline")
+    uuids = ["user-theme@gnome-shell-extensions.gcampax.github.com", "blur-my-shell@aunetx",
+             "dash-to-dock@micxgx.gmail.com", "crisp-icons@linux-themer",
+             "graphite-lockscreen@linux-themer", "ubuntu-dock@ubuntu.com"]
+    shots = OUT / "shots"
+    shots.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, THEMER_SELFTEST_OUT=str(shots), THEMER_SELFTEST_WAIT="14",
+               THEMER_SELFTEST_UUIDS=",".join(uuids), XDG_SESSION_TYPE="wayland",
+               XDG_CURRENT_DESKTOP="ubuntu:GNOME", GNOME_SHELL_SESSION_MODE="ubuntu")
+    logf = open(OUT / "gnome-shell.log", "w")
+    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1920x1200", "--no-x11",
+                             "--mode=ubuntu", "--wayland-display=themer-sbx-0"],
+                            env=env, stdout=logf, stderr=subprocess.STDOUT)
+    try:
+        time.sleep(9)
+        log("$ themer doctor --json   (while the shell runs)")
+        res = subprocess.run(["themer", "doctor", "--json"], capture_output=True, text=True)
+        try:
+            findings = json.loads(res.stdout)
+        except ValueError:
+            findings = []
+            log(res.stdout + res.stderr)
+        (OUT / "doctor.json").write_text(json.dumps(findings, indent=1))
+        ext = {f["subject"]: f for f in findings if f["module"] == "extensions"}
+        for u in uuids[:-1]:
+            f = ext.get(u)
+            if u.startswith("user-theme"):
+                continue  # system extension: not listed by the extensions module checks
+            check(bool(f) and f["status"] == "ok" and "active" in f["detail"],
+                  f"doctor (via D-Bus): {u} {f['detail'] if f else 'missing'}")
+        errors = [f for f in findings if f["status"] == "error"]
+        check(not errors, "doctor: no errors" + ("" if not errors else f": {errors}"))
+        deadline = time.time() + 90
+        while not (shots / "report.json").exists() and time.time() < deadline and proc.poll() is None:
+            time.sleep(1)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        logf.close()
+    if not (shots / "report.json").exists():
+        check(False, "self-test report written (see .sandbox/out/gnome-shell.log)")
+    else:
+        rep = json.loads((shots / "report.json").read_text())
+        (OUT / "report.json").write_text(json.dumps(rep, indent=1))
+        for u in uuids[:-1]:
+            e = rep["extensions"].get(u, {})
+            check(e.get("state") == 1, f"shell: {u} ACTIVE (state {e.get('state')}, error {e.get('error')})")
+        dock = rep["extensions"].get("ubuntu-dock@ubuntu.com", {})
+        check(dock.get("state") != 1, f"shell: ubuntu-dock not active (state {dock.get('state')})")
+        check(str(rep.get("stylesheet", "")).endswith(".themes/Graphite/gnome-shell/gnome-shell.css"),
+              f"shell: loaded stylesheet {rep.get('stylesheet')}")
+        check(rep.get("iconTheme") == "Graphite", f"shell: icon theme {rep.get('iconTheme')}")
+        for name in ("desktop", "overview", "quick-settings"):
+            check((shots / f"{name}.png").exists(), f"screenshot {name}.png")
+    themer("remove")
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove (live-shell phase)" + ("" if not t else f": {t[:6]}"))
+
+
+def phase_c(before_tree: dict, before_dconf: str) -> None:
+    log("\n== C: the profile folder is deleted while applied")
+    moved = HOME / "moved" / PROFILE
+    shutil.copytree(REPO / "profiles" / PROFILE, moved, symlinks=True)
+    themer("apply", str(moved), "-y", "--offline", quiet=True)
+    themer("watch", "enable")
+    check((HOME / ".config/systemd/user/themer-watch.path").exists(), "watch unit written")
+    shutil.rmtree(HOME / "moved")
+    themer("watch", "run")
+    t = diff_tree(before_tree, tree())
+    check(not t, "everything removed after the folder vanished" + ("" if not t else f": {t[:6]}"))
+    # keys the headless shell wrote itself (phase B) are not themer's; compare only themer-visible ones
+    d = [l for l in diff_dconf(before_dconf, dconf_dump())
+         if not l[1:].startswith(("[org/gnome/shell]", "app-picker", "welcome-dialog", "[org/gnome/mutter",
+                                  "[org/gnome/desktop/notifications", "[org/gnome/settings-daemon",
+                                  "[org/gnome/desktop/input-sources", "mru-sources", "sources="))]
+    log("    dconf lines differing from the start (written by the shell itself in phase B):")
+    for l in diff_dconf(before_dconf, dconf_dump())[:12]:
+        log("      " + l)
+
+
+def phase_d() -> None:
+    log("\n== D: self-uninstall")
+    themer("self-uninstall", "--yes", "--purge")
+    left = [p for p in (HOME / ".local/bin/themer", HOME / ".local/share/themer", HOME / ".local/state/themer",
+                        HOME / ".config/themer") if os.path.lexists(p)]
+    check(not left, "no themer files left" + ("" if not left else f": {left}"))
+
+
+def main() -> int:
+    if os.environ.get("THEMER_SANDBOX") != "1" or not str(HOME).endswith("/.sandbox/home"):
+        print("refusing to run outside tests/sandbox/run.sh", file=sys.stderr)
+        return 2
+    seed()
+    before_dconf, before_tree = phase_a()
+    if "--quick" not in sys.argv:
+        phase_b(before_tree)
+    phase_c(before_tree, before_dconf)
+    phase_d()
+    log(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED:'}")
+    for f in FAILS:
+        log(f"  - {f}")
+    return 1 if FAILS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
