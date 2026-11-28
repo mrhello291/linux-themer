@@ -24,12 +24,15 @@ from themer.modules import BY_NAME
 from themer.state import extensions as records
 
 MARK = {True: "[x]", False: "[ ]"}
-GROUP_TITLES = {"installed": "Installed here, not part of the profile (`themer enable <key>` adds one)",
+GROUP_TITLES = {"conflicts": "Conflicts · needs your choice (`themer resolve`)",
+                "installed": "Installed here, not part of the profile (`themer enable <key>` adds one)",
                 "incompatible": "Known incompatibilities"}
 
 
 def item_mark(it) -> str:
     """[x] on · [ ] off · ' - ' part of its area · ' ✗ ' kept off / can't run · ' · ' a clash left alone."""
+    if it.group == "conflicts":
+        return " ? "
     if it.group == "incompatible":
         return " ✗ " if it.on or it.locked else " · "
     if it.group == "installed":
@@ -100,6 +103,13 @@ def run_show(args) -> int:
                 group = it.group
                 c.say(c.paint(f"  {GROUP_TITLES.get(group, group)}", "bold"))
             mark = item_mark(it)
+            if it.group == "conflicts":
+                c.say(f"  {mark} {it.title:<{width}}  " + c.paint(it.question, "warn"))
+                for v, key, label in it.choices:
+                    rec = "  (recommended)" if v == it.recommended else ""
+                    c.say(f"        `themer resolve {it.key.split('/', 1)[1].removeprefix('off:')} {v}`  "
+                          f"{label}{rec}")
+                continue
             state = c.paint(f"{it.state:<20}", STATE_STYLE.get(it.state, "dim"))
             c.say(f"  {mark} {it.title:<{width}}  {state}" + c.paint(it.key, "dim"))
             if args.what:
@@ -156,8 +166,8 @@ def switch(app: App, ref: str | None, keys: list[str], on: bool) -> tuple[str, l
             raise ThemerError(f"{it.title} can't be switched on: {it.description.split('. ')[0]}")
         clash = f"extensions/off:{key.split('/', 1)[-1]}"
         if not it and clash in items:
-            raise ThemerError(f"{profile.name} keeps {items[clash].title} off because it clashes with it; "
-                              f"`themer disable {clash}` stops that")
+            raise ThemerError(f"{profile.name} keeps {items[clash].title} off; "
+                              f"`themer resolve {clash.split(':', 1)[1]} keep` leaves it as you have it")
         if it and it.locked and not on:
             raise ThemerError(f"{key} is part of its area and can't be switched off alone; "
                               f"switch the area off instead: themer disable {key.split('/', 1)[0]}")
@@ -231,7 +241,7 @@ class Session:
         app = App(self.args)
         f = app.paths.overlay(self.profile_id) / loader.OVERLAY_MANIFEST
         f.parent.mkdir(parents=True, exist_ok=True)
-        overlay.write(f, st.wanted, st.wanted_added)
+        overlay.write(f, st.wanted, st.wanted_added, st.wanted_resolve)
         for uuid in st.wanted_added:
             if uuid not in st.saved_added:
                 records.forget_failure(app.paths, uuid)

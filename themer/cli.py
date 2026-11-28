@@ -5,7 +5,7 @@ import argparse
 import sys
 
 from themer import __version__
-from themer.commands import apply, doctor, inspect, maintain, profiles, remove, status, system
+from themer.commands import apply, doctor, inspect, maintain, profiles, remove, resolve, status, system
 from themer.core.errors import ThemerError
 
 
@@ -19,6 +19,7 @@ def parser() -> argparse.ArgumentParser:
     for mod in (apply, remove, status, doctor):
         mod.add_parser(sub)
     inspect.add_parsers(sub)
+    resolve.add_parsers(sub)
     profiles.add_parsers(sub)
     maintain.add_parsers(sub)
     system.add_parsers(sub)

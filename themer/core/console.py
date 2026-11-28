@@ -60,6 +60,29 @@ class Console:
             line = "  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip()
             self._out(self.paint(line, "bold") if header and n == 0 else line)
 
+    def choose(self, question: str, options: list[tuple[str, str]], default: str,
+               assume: bool = False) -> str | None:
+        """Ask for one of options [(value, label)]; Enter takes default. assume (or no
+        terminal to ask on) answers default; None when the person can't be asked and
+        assume is off, so the caller knows nothing was decided."""
+        labels = dict(options)
+        if assume:
+            self._out(question)
+            self._out(f"  → {labels[default]}")
+            return default
+        if not sys.stdin.isatty():
+            return None
+        self._out(question)
+        for n, (value, label) in enumerate(options, 1):
+            self._out(f"  {n}) {label}" + ("   (recommended)" if value == default else ""))
+        while True:
+            reply = input(f"Choose 1-{len(options)} [Enter: {options[[v for v, _ in options].index(default)][1]}] "
+                          ).strip()
+            if not reply:
+                return default
+            if reply.isdigit() and 1 <= int(reply) <= len(options):
+                return options[int(reply) - 1][0]
+
     def confirm(self, question: str, assume: bool | None = None) -> bool:
         if assume is not None:
             return assume

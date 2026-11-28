@@ -25,6 +25,7 @@ from themer.core.console import Console
 from themer.inspect import catalog
 from themer.manifest.profile import Profile
 from themer.modules import MODULES
+from themer.modules import choices
 from themer.modules.base import Item
 from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, op_class
 from themer.state import extensions as records
@@ -57,8 +58,13 @@ class ItemView:
     on: bool
     state: str
     changes: list[Change] = field(default_factory=list)
-    group: str = ""            # "", "installed", "incompatible" (see modules/base.py Item)
+    group: str = ""            # "conflicts", "", "installed", "incompatible" (see modules/base.py Item)
     addable: bool = False
+    choices: list = field(default_factory=list)     # [(value, key, label)] when there's something to decide
+    choice: str = ""           # the saved answer ([resolve] in overlay.toml), "" if not answered yet
+    recommended: str = ""
+    question: str = ""
+    why: str = ""
 
     @property
     def area(self) -> str:
@@ -86,6 +92,7 @@ class Catalog:
     areas: list[AreaView]
     notes: list[str] = field(default_factory=list)
     added: list[str] = field(default_factory=list)     # the overlay's [add] extensions
+    resolve: dict = field(default_factory=dict)        # the overlay's [resolve] answers
 
     def item(self, key: str) -> ItemView | None:
         for area in self.areas:
@@ -200,7 +207,11 @@ def build(app, profile: Profile | None = None) -> Catalog:
         return out
 
     disabled = set(full.disabled)
+    decided = {}
     live = extension_states(app)
+    # from the profile as switched: an extension you switched off has nothing to decide
+    for d in choices.decisions(restricted, paths, ledger, ctx.dconf, pc.shell_major, pc.store.path, live):
+        decided["extensions/" + ("off:" if d.kind == "clash" else "") + d.uuid] = d
     failed = records.failures(paths)
     areas_out = []
     for area in area_list:
@@ -212,11 +223,29 @@ def build(app, profile: Profile | None = None) -> Catalog:
             if item.group or item.addable:
                 # added ones (group "") are part of the profile; merely installed ones aren't on
                 on = area_on and item.key not in disabled and item.group != "installed"
-                views.append(_extension_view(item, on, changes_for, live, failed, ctx))
+                views.append(_extension_view(item, on, changes_for, live, failed, ctx, full.resolve))
                 continue
             on = area_on and item.key not in disabled and area.module.active(pc)
             ch = changes_for(item.key, on)
             views.append(_view(item, on, _state(on, ch, errors.get(name, "")), ch))
+        for v in views:
+            if v.key.startswith("extensions/off:") and v.key not in decided:
+                uuid = v.key.split(":", 1)[1]
+                v.choices = [(choices.OFF, "1", f"keep {v.title} off while {full.name} is applied"),
+                             (choices.KEEP, "2", f"leave {v.title} as you have it")]
+                v.choice, v.recommended = full.resolve.get(uuid, ""), choices.OFF
+            d = decided.get(v.key)
+            if d:
+                v.choices, v.choice, v.recommended = d.choices, d.chosen or "", d.recommended
+                v.question, v.why = d.question, d.why
+                if d.pending:
+                    v.group = "conflicts"
+                elif d.kind == "version":
+                    v.source += f" · {d.label(d.answer).removeprefix('use ')} runs (your choice)"
+            gaps = pc.facts.get("settings_gaps", {}).get(v.key.split("/", 1)[-1])
+            if gaps:
+                v.description += (f" Its installed version ignores {len(gaps)} of the profile's settings "
+                                  f"for it: {', '.join(k.rsplit('/', 1)[1] for k, _ in gaps[:6])}.")
         views.sort(key=lambda v: GROUP_ORDER.get(v.group, 0))
         # ops tagged with the area only, and leftovers from items that no longer exist
         rest = changes_for(name, area_on)
@@ -238,10 +267,10 @@ def build(app, profile: Profile | None = None) -> Catalog:
                                   [_view(other, True, _state(True, ch, ""), ch)]))
     return Catalog(full.id, full.name, applied, active["id"] if active else None, sorted(disabled),
                    catalog.unknown(full.disabled, area_list), areas_out,
-                   list(dict.fromkeys(quiet.warnings + pc.notices)), list(full.added))
+                   list(dict.fromkeys(quiet.warnings + pc.notices)), list(full.added), dict(full.resolve))
 
 
-GROUP_ORDER = {"": 0, "installed": 1, "incompatible": 2}
+GROUP_ORDER = {"conflicts": -1, "": 0, "installed": 1, "incompatible": 2}
 CLASH_STATES = {"applied": "kept off", "not applied": "kept off at the next apply",
                 "nothing to do": "kept off", "off": "left as you have it",
                 "off, still applied": "kept off until the next apply"}
@@ -254,12 +283,14 @@ def extension_states(app) -> dict[str, dict]:
     return (ask() if ask else None) or {}
 
 
-def _extension_view(item: Item, on: bool, changes_for, live: dict, failed: dict, ctx) -> ItemView:
+def _extension_view(item: Item, on: bool, changes_for, live: dict, failed: dict, ctx,
+                    resolve: dict) -> ItemView:
     """Extension items that aren't plain profile parts: added, installed, incompatible."""
     uuid = item.key.split("/", 1)[1].removeprefix("off:")
     info = live.get(uuid, {})
     group, state, description = item.group, "", item.description
-    if item.group == "incompatible" and item.key.endswith(f"off:{uuid}"):     # a clash the profile declares
+    if item.group == "incompatible" and item.key.endswith(f"off:{uuid}"):     # kept off: a clash, or chosen
+        on = on and resolve.get(uuid) != "keep"
         ch = changes_for(item.key, on)
         state = CLASH_STATES.get(_state(on, ch, ""), _state(on, ch, ""))
         return ItemView(item.key, item.title, description, item.source, False, on, state, ch, group)

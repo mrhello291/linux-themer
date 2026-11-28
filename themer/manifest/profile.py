@@ -29,6 +29,7 @@ class Profile:
     masked: frozenset[str] = frozenset()
     disabled: tuple[str, ...] = ()
     added: tuple[str, ...] = ()
+    resolve: dict = field(default_factory=dict)     # the overlay's [resolve]: {uuid: choice}
 
     # --- metadata ---------------------------------------------------------
     @property

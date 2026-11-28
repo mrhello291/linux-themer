@@ -46,6 +46,7 @@ LEGEND = [
     ("bold row", "what's selected in a pane that isn't focused"),
     (" ·   [+]", "installed, not in the profile · added (Space)"),
     (" ✗ ", "kept off (a clash), or can't run on this GNOME"),
+    (" ? ", "a conflict to decide: 1 / 2 (or Space) chooses"),
     ("applied", "everything it changes is in place"),
     ("out of date", "in place; the next apply updates it"),
     ("partly", "some of its changes are in place, some aren't"),
@@ -94,12 +95,20 @@ def box(scr, y: int, x: int, h: int, w: int, title: str = "", focused: bool = Fa
         scr.put(y, x + 2, " " + clip(title, w - 6) + " ", "title" if focused else "")
 
 
-GROUP_TITLES = {"installed": "Installed here · Space adds one to the profile",
+GROUP_TITLES = {"conflicts": "Conflicts · 1 / 2 to choose, s to save",
+                "installed": "Installed here · Space adds one to the profile",
                 "incompatible": "Known incompatibilities"}
 
 
 def item_state(st: State, item) -> tuple[str, str]:
     """The state column, with switches that aren't saved yet shown as what they'll do."""
+    if item.choices:
+        mine = st.choice_of(item)
+        if mine and mine != item.choice:
+            return f"→ {label_of(item, mine)} (unsaved)", "warn"
+        if item.group == "conflicts":
+            rec = next(k for v, k, _ in item.choices if v == item.recommended)
+            return f"choose 1-{len(item.choices)} ({rec} recommended)", "warn"
     on = st.item_on(item)
     if item.addable and on != item.on:
         return ("→ added (unsaved)" if on else "→ taken out (unsaved)"), "warn"
@@ -108,8 +117,16 @@ def item_state(st: State, item) -> tuple[str, str]:
     return item.state, STATE_STYLE.get(item.state, "dim")
 
 
+def label_of(item, value: str) -> str:
+    return next((lbl for v, _, lbl in item.choices if v == value), value)
+
+
 def item_mark(st: State, item, area=None) -> str:
     on = st.item_on(item, area)
+    if item.group == "conflicts":
+        return " ? "
+    if item.group == "incompatible" and item.choices:
+        return " · " if (st.choice_of(item) or item.recommended) == "keep" else " ✗ "
     if item.group == "incompatible":
         return " ✗ " if on or item.locked else " · "
     if item.group == "installed":
@@ -153,7 +170,8 @@ def _areas(scr, st, y, x, h, w):
         i = start + n
         on = st.area_on(area)
         mark = "●" if on else "○"
-        count = str(sum(1 for i in area.items if not i.group))   # the profile's own, not all installed
+        count = str(sum(1 for i in area.items      # the profile's own, not everything installed
+                        if i.group in ("", "conflicts") and not i.key.startswith("extensions/off:")))
         label = clip(f" {mark} {area.title}", inner - len(count) - 1).ljust(inner - len(count) - 1) + count + " "
         selected = i == st.area_index
         style = "sel" if selected and st.focus == AREAS else ("title" if selected else ("" if on else "dim"))
@@ -215,6 +233,16 @@ def _details(scr, st, y, x, h, w):
     text, style = item_state(st, item)
     lines.append((f"state: {text}" + ("   (always part of its area)" if item.locked else ""), style))
     lines.append(("", ""))
+    if item.choices:
+        if item.question:
+            for ln in textwrap.wrap(f"{item.question}. {item.why}.", inner):
+                lines.append((ln, "warn" if item.group == "conflicts" else ""))
+        now = st.choice_of(item)
+        for v, k, label in item.choices:
+            tags = (["recommended"] if v == item.recommended else []) + (["chosen"] if v == now else [])
+            lines.append((f"  {k}  {label}" + (f"  ({', '.join(tags)})" if tags else ""),
+                          "title" if v == now else ""))
+        lines.append(("", ""))
     if item.changes:
         lines.append((f"What it changes ({len(item.changes)}):", "title"))
         for ch in item.changes:
@@ -234,8 +262,9 @@ def _status(scr, st, y, cols):
     off, on = st.pending()
     if st.message:
         text, style = st.message, "warn" if st.confirm_quit else "info"
-    elif off or on:
-        parts = ([f"{len(off)} off"] if off else []) + ([f"{len(on)} back on"] if on else [])
+    elif off or on or st.decided():
+        parts = ([f"{len(off)} off"] if off else []) + ([f"{len(on)} back on"] if on else []) + \
+                ([f"{len(st.decided())} decided"] if st.decided() else [])
         text, style = f"Unsaved: {', '.join(parts)} · s save · a save & apply · u undo", "warn"
     else:
         text, style = "Space switch · Enter details · a apply · ? keys and marks · q quit", "dim"

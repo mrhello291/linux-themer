@@ -55,7 +55,8 @@ $ themer remove                       # back to exactly how it was
 | `themer status` | what's applied, and a quick health count |
 | `themer ui [profile]` | browse a profile's areas and items full-screen, switch them off and on, apply |
 | `themer show [area \| item]` | the same as text (`--json`) |
-| `themer disable\|enable <key>…` | switch items or whole areas off / back on (`--apply`) |
+| `themer disable\|enable <key>…` | switch items or whole areas off / back on, or add an installed extension (`--apply`) |
+| `themer resolve [uuid choice]` | the extension conflicts to decide: two versions, a clash that's running (`--forget`, `--apply`) |
 | `themer doctor` | a full health report (`--fix`, `--json`, `--online` for extension updates) |
 | `themer list` | profiles themer can find |
 | `themer new <id>` | start a new profile from a template |

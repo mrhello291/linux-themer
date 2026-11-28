@@ -155,8 +155,9 @@ source = "ego"                    # extensions.gnome.org, the release for this G
 # source = "git+https://github.com/x/y@<commit>"  with optional subdir = "…"
 version = 78                      # optional: insist on a release
 enable = true
-prefer = "existing"               # user already has it installed: use theirs (default),
-                                  # or "pinned": put the profile's in place (theirs is backed up)
+prefer = "existing"               # the user has another version: recommend theirs (default),
+                                  # or "pinned": recommend the profile's (theirs is backed up)
+                                  # the user is asked once either way (`themer resolve`)
 
 [conflicts]
 disable-extensions = ["ubuntu-dock@ubuntu.com"]   # kept off while the profile is applied

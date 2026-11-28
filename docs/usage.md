@@ -167,6 +167,11 @@ items = [
 extensions = [
   "caffeine@patapon.info",
 ]
+
+[resolve]
+"dash-to-dock@micxgx.gmail.com" = "mine"    # or "profile"
+"ubuntu-dock@ubuntu.com" = "off"            # or "keep"
+"hidetopbar@mathieu.bidon.ca" = "off"       # yours, kept off while the profile is applied
 ```
 
 ## Health
@@ -196,8 +201,39 @@ extension versions and download hashes. Commit it, and everyone gets the same
 thing. `themer update` moves extensions to their newest release for your GNOME
 version, then re-applies.
 
-If you already installed an extension yourself, themer uses your copy rather
-than replacing it (`prefer = "pinned"` in the profile changes that).
+### Conflicts: what themer asks you
+
+Some things are yours to decide, so themer asks, once, before it changes
+anything. In `themer show` / `themer ui` they're at the top of the Extensions
+area, under **Conflicts**:
+
+- **Two versions of an extension.** The profile brings Dash to Dock v110 and
+  you already have v57 (in your home folder, or the system's). Use yours, or
+  the profile's? The recommendation: yours if it runs on this GNOME and is the
+  same or newer; yours, with a warning that some of the profile's settings may
+  not apply, if it's older; the profile's if yours isn't made for this GNOME
+  (or the profile says `prefer = "pinned"`). Choosing the profile's keeps yours
+  in themer's backups; choosing yours later, or removing the theme, puts it back
+  exactly. The same version on both sides is no question: yours is used.
+- **An extension the profile clashes with that's running.** Graphite keeps
+  Ubuntu Dock off; if it's on, switch it off while Graphite is applied, or keep
+  both? If it's off already, nothing is asked.
+
+`themer apply` asks these in the terminal (`-y` takes the recommendations; with
+no terminal to ask on it follows them without saving, so you're asked next
+time). `themer resolve` lists them and what you chose; `themer resolve <uuid>
+<choice>` (or 1 / 2) decides one, `--forget` asks again. In `themer ui`, 1 / 2
+or Space choose, s saves. Answers go in your overlay's `[resolve]`.
+
+A third kind shows up only while applying: an extension that was running
+stops working when the profile's extensions start (GNOME reports it as an
+error). themer asks which should stay: the one that was there (the new ones go
+back off), the new ones (the old one is kept off while the profile is applied,
+and listed under known incompatibilities), or both as they are.
+
+themer also compares the profile's settings for an extension with the
+settings that extension's installed version actually has (its schema), and
+says which ones it would ignore, instead of saving them for nothing.
 
 ### Every extension on this machine
 

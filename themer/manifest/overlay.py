@@ -13,8 +13,12 @@
       "caffeine@patapon.info",          # installed here already; the profile switches it on
     ]
 
+    [resolve]                           # answers to the profile's extension conflicts
+    "dash-to-dock@micxgx.gmail.com" = "mine"    # your copy (or "profile": the profile's)
+    "ubuntu-dock@ubuntu.com" = "off"            # keep off while applied (or "keep": leave it)
+
 The file may hold anything else an overlay can (extra [[extension]] tables,
-settings, comments). Writing touches only these two tables and keeps the rest
+settings, comments). Writing touches only these tables and keeps the rest
 of the text exactly as it was; the result is parsed again before it's saved,
 so a write can't leave a broken file behind.
 """
@@ -54,15 +58,24 @@ def read_added(path: Path) -> list[str]:
     return [str(k) for k in _load(path).get("add", {}).get("extensions", [])]
 
 
-def _table(name: str, values: list[str]) -> str:
+def read_resolve(path: Path) -> dict[str, str]:
+    """The [resolve] answers: {uuid: choice}."""
+    return {str(k): str(v) for k, v in _load(path).get("resolve", {}).items()}
+
+
+def _table(name: str, values) -> str:
     if not values:
         return ""
+    if isinstance(values, dict):
+        body = "".join(f"{json.dumps(k, ensure_ascii=False)} = {json.dumps(v, ensure_ascii=False)}\n"
+                       for k, v in values.items())
+        return f"[{name}]\n{body}"
     body = "".join(f"  {json.dumps(v, ensure_ascii=False)},\n" for v in values)
     return f"[{name}]\n{TABLES[name]} = [\n{body}]\n"
 
 
-def _set(text: str, name: str, values: list[str]) -> str:
-    values = list(dict.fromkeys(values))
+def _set(text: str, name: str, values) -> str:
+    values = dict(values) if isinstance(values, dict) else list(dict.fromkeys(values))
     m = re.search(rf"(?m)^[ \t]*\[{name}\][ \t]*(#.*)?\n", text)
     if m:
         end = _NEXT.search(text, m.end())
@@ -77,11 +90,14 @@ def _set(text: str, name: str, values: list[str]) -> str:
     return base + sep + _table(name, values)
 
 
-def render(text: str, keys: list[str], added: list[str] | None = None) -> str:
-    """text with its [disable] table listing keys (and [add] listing added, when given)."""
+def render(text: str, keys: list[str], added: list[str] | None = None,
+           resolve: dict[str, str] | None = None) -> str:
+    """text with its [disable] table listing keys ([add] and [resolve] too, when given)."""
     out = _set(text, "disable", keys)
     if added is not None:
         out = _set(out, "add", added)
+    if resolve is not None:
+        out = _set(out, "resolve", resolve)
     out = re.sub(r"\n{3,}", "\n\n", out)
     try:
         tomllib.loads(out)
@@ -90,9 +106,17 @@ def render(text: str, keys: list[str], added: list[str] | None = None) -> str:
     return out
 
 
-def write(path: Path, keys: list[str], added: list[str] | None = None) -> None:
-    """Save the [disable] keys, and the [add] extensions when given (None keeps them)."""
+def write(path: Path, keys: list[str], added: list[str] | None = None,
+          resolve: dict[str, str] | None = None) -> None:
+    """Save the [disable] keys, and [add] / [resolve] when given (None keeps them)."""
     text = path.read_text() if path.is_file() else ""
-    if not keys and not added and not text:
+    if not keys and not added and not resolve and not text:
         return
-    atomic_write(path, render(text, keys, added))
+    atomic_write(path, render(text, keys, added, resolve))
+
+
+def update(path: Path, disabled: list[str] | None = None, added: list[str] | None = None,
+           resolve: dict[str, str] | None = None) -> None:
+    """Change some tables, keep the others as they are."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write(path, read(path) if disabled is None else disabled, added, resolve)

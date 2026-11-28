@@ -18,6 +18,10 @@ def uuid_of(item: ItemView) -> str:
     return item.key.split("/", 1)[1]
 
 
+def resolve_uuid(item: ItemView) -> str:
+    return uuid_of(item).removeprefix("off:")
+
+
 @dataclass
 class State:
     catalog: Catalog
@@ -25,6 +29,8 @@ class State:
     wanted: list[str] = field(default_factory=list)   # disabled keys, as switched here
     saved_added: list[str] = field(default_factory=list)    # [add] extension uuids, as saved
     wanted_added: list[str] = field(default_factory=list)   # … as switched here
+    saved_resolve: dict = field(default_factory=dict)       # [resolve] answers, as saved
+    wanted_resolve: dict = field(default_factory=dict)      # … as chosen here
     focus: str = AREAS
     area_index: int = 0
     item_index: int = 0
@@ -36,7 +42,7 @@ class State:
     @classmethod
     def new(cls, catalog: Catalog) -> "State":
         return cls(catalog, list(catalog.disabled), list(catalog.disabled),
-                   list(catalog.added), list(catalog.added))
+                   list(catalog.added), list(catalog.added), dict(catalog.resolve), dict(catalog.resolve))
 
     def reload(self, catalog: Catalog) -> None:
         """A fresh catalog (after saving or applying); keeps the cursor where it was."""
@@ -47,6 +53,8 @@ class State:
         self.wanted = list(catalog.disabled)
         self.saved_added = list(catalog.added)
         self.wanted_added = list(catalog.added)
+        self.saved_resolve = dict(catalog.resolve)
+        self.wanted_resolve = dict(catalog.resolve)
         names = [a.name for a in catalog.areas]
         self.area_index = names.index(area) if area in names else min(self.area_index, len(names) - 1)
         keys = [i.key for i in self.items]
@@ -99,17 +107,39 @@ class State:
         off += [f"extensions/{u}" for u in self.saved_added if u not in self.wanted_added]
         return off, on
 
+    def decided(self) -> list[str]:
+        """uuids whose [resolve] answer changed here and isn't saved."""
+        keys = set(self.wanted_resolve) | set(self.saved_resolve)
+        return sorted(u for u in keys if self.wanted_resolve.get(u) != self.saved_resolve.get(u))
+
+    def choice_of(self, item: ItemView) -> str:
+        """The answer in effect for an item with choices: chosen here, saved, or ''."""
+        return self.wanted_resolve.get(resolve_uuid(item), "")
+
+    def choose(self, item: ItemView, value: str) -> None:
+        label = next(lbl for v, _, lbl in item.choices if v == value)
+        self.wanted_resolve[resolve_uuid(item)] = value
+        saved = self.saved_resolve.get(resolve_uuid(item))
+        self.message = f"{item.title}: {label}" + ("" if saved == value else " (not saved yet)")
+
     @property
     def dirty(self) -> bool:
         off, on = self.pending()
-        return bool(off or on)
+        return bool(off or on or self.decided())
 
     def toggle(self) -> None:
         if self.focus == AREAS and self.area:
             key, what = self.area.name, self.area.title
         elif self.focus in (ITEMS, DETAILS) and self.item:
-            if self.item.addable:
+            if self.item.addable and not self.item.choices:
                 self._toggle_added(self.item)
+                return
+            if self.item.choices and (self.item.group in ("conflicts", "incompatible")):
+                # two answers: Space flips between them (1 / 2 pick one)
+                values = [v for v, _, _ in self.item.choices]
+                now = self.choice_of(self.item) or self.item.recommended
+                self.choose(self.item, values[(values.index(now) + 1) % len(values)] if now in values
+                            else values[0])
                 return
             if self.item.group == "incompatible" and self.item.locked:
                 self.message = f"{self.item.title} can't run here: {self.item.description.split('. ')[0]}"
@@ -180,9 +210,13 @@ class State:
             self._left()
         elif k in (" ", "space", "x"):
             self.toggle()
+        elif k in ("1", "2", "3") and self.focus in (ITEMS, DETAILS) and self.item and self.item.choices:
+            if int(k) <= len(self.item.choices):
+                self.choose(self.item, self.item.choices[int(k) - 1][0])
         elif k == "u":
             self.wanted = list(self.saved)
             self.wanted_added = list(self.saved_added)
+            self.wanted_resolve = dict(self.saved_resolve)
             self.message = "Unsaved switches dropped"
         elif k == "s":
             return "save" if self.dirty else self._nothing()
