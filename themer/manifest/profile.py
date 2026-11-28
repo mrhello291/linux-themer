@@ -1,0 +1,84 @@
+"""A loaded profile: its merged manifest plus the stack of folders it's made of.
+
+Layer order is lowest first: profiles it extends, the profile itself, then the
+user's overlay (~/.config/themer/overlay/<id>/). For any file path inside the
+profile layout, the last layer that has it wins.
+"""
+from __future__ import annotations
+
+import fnmatch
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Profile:
+    id: str
+    root: Path
+    manifest: dict
+    layers: list[Path]
+    lock: dict = field(default_factory=dict)
+
+    # --- metadata ---------------------------------------------------------
+    @property
+    def theme(self) -> dict:
+        return self.manifest.get("theme", {})
+
+    @property
+    def name(self) -> str:
+        return self.theme.get("name", self.id)
+
+    def section(self, name: str, default=None):
+        v = self.manifest.get(name)
+        if v is None:
+            return {} if default is None else default
+        return v
+
+    # --- files across layers ----------------------------------------------
+    def file(self, rel: str) -> Path | None:
+        """The winning copy of a file (or folder) at rel, or None."""
+        for layer in reversed(self.layers):
+            p = layer / rel
+            if os.path.lexists(p):
+                return p
+        return None
+
+    def providers(self, rel: str) -> list[Path]:
+        """Every layer's copy of rel, lowest first."""
+        return [layer / rel for layer in self.layers if os.path.lexists(layer / rel)]
+
+    def files(self, subdir: str, pattern: str = "*", recursive: bool = True) -> dict[str, Path]:
+        """{relative name: winning path} for files under subdir in any layer."""
+        out: dict[str, Path] = {}
+        for layer in self.layers:
+            base = layer / subdir
+            if not base.is_dir():
+                continue
+            walker = os.walk(base, followlinks=False) if recursive else [(str(base), [], os.listdir(base))]
+            for root, dirs, names in walker:
+                dirs.sort()
+                for n in sorted(names + [d for d in dirs if os.path.islink(os.path.join(root, d))]):
+                    p = Path(root) / n
+                    if p.is_dir() and not p.is_symlink():
+                        continue
+                    rel = str(p.relative_to(base))
+                    if fnmatch.fnmatch(n, pattern):
+                        out[rel] = p
+        return dict(sorted(out.items()))
+
+    def dirs(self, subdir: str) -> dict[str, Path]:
+        """{name: winning path} for the immediate sub-folders of subdir (extensions/<uuid>/)."""
+        out: dict[str, Path] = {}
+        for layer in self.layers:
+            base = layer / subdir
+            if base.is_dir():
+                for p in sorted(base.iterdir()):
+                    if p.is_dir():
+                        out[p.name] = p
+        return out
+
+    def info(self) -> dict:
+        """What the ledger remembers about the active profile."""
+        return {"id": self.id, "name": self.name, "root": str(self.root),
+                "layers": [str(p) for p in self.layers], "version": self.theme.get("version")}

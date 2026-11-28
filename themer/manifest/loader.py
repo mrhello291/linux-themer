@@ -1,0 +1,114 @@
+"""Finding and loading profiles."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import tomllib
+from pathlib import Path
+
+from themer.core.errors import ManifestError
+from themer.core.paths import Paths
+from themer.manifest import schema
+from themer.manifest.merge import merge
+from themer.manifest.profile import Profile
+
+MANIFEST = "theme.toml"
+OVERLAY_MANIFEST = "overlay.toml"
+LOCKFILE = "themer.lock"
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+
+
+def search_path(paths: Paths, config: dict) -> list[Path]:
+    """Folders that contain profiles, highest priority first."""
+    out = []
+    env = os.environ.get("THEMER_PROFILE_PATH", "")
+    out += [Path(p) for p in env.split(":") if p]
+    out += [paths.expand(p) for p in config.get("profile_paths", [])]
+    out.append(paths.profiles)
+    seen, uniq = set(), []
+    for p in out:
+        if str(p) not in seen:
+            seen.add(str(p))
+            uniq.append(p)
+    return uniq
+
+
+def available(paths: Paths, config: dict) -> dict[str, Path]:
+    """{profile id: folder} for every profile on the search path (first one wins)."""
+    found: dict[str, Path] = {}
+    for base in search_path(paths, config):
+        if not base.is_dir():
+            continue
+        for d in sorted(base.iterdir()):
+            if (d / MANIFEST).is_file() and d.name not in found:
+                found[d.name] = d
+    return found
+
+
+def locate(ref: str, paths: Paths, config: dict) -> Path:
+    p = Path(ref).expanduser()
+    if (p / MANIFEST).is_file():
+        return p.resolve()
+    profiles = available(paths, config)
+    if ref in profiles:
+        return profiles[ref].resolve()
+    names = ", ".join(sorted(profiles)) or "none found"
+    raise ManifestError(f"no profile {ref!r} (available: {names})")
+
+
+def read_toml(path: Path) -> dict:
+    try:
+        with open(path, "rb") as f:
+            return tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        raise ManifestError(f"{path}: {e}") from None
+
+
+def read_lock(folder: Path) -> dict:
+    f = folder / LOCKFILE
+    if not f.is_file():
+        return {}
+    try:
+        return json.loads(f.read_text())
+    except ValueError as e:
+        raise ManifestError(f"{f}: {e}") from None
+
+
+def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Profile:
+    root = locate(ref, paths, config)
+    manifest, layers, lock = _load_chain(root, paths, config, [])
+    pid = manifest.get("theme", {}).get("id", root.name)
+    if not ID_RE.match(pid):
+        raise ManifestError(f"{root}: profile id {pid!r} must be lowercase letters, digits, . _ -")
+    if with_overlay:
+        ov = paths.overlay(pid)
+        if ov.is_dir():
+            layers.append(ov)
+            if (ov / OVERLAY_MANIFEST).is_file():
+                top = read_toml(ov / OVERLAY_MANIFEST)
+                top.pop("theme", None)
+                schema.validate(top, ov / OVERLAY_MANIFEST, overlay=True)
+                manifest = merge(manifest, top)
+    return Profile(id=pid, root=root, manifest=manifest, layers=layers, lock=lock)
+
+
+def _load_chain(root: Path, paths: Paths, config: dict, stack: list[str]):
+    if str(root) in stack:
+        raise ManifestError("profiles extend each other in a loop: " + " → ".join(stack + [str(root)]))
+    data = read_toml(root / MANIFEST)
+    schema.validate(data, root / MANIFEST)
+    manifest, layers, lock = {}, [], {}
+    for parent in data.get("theme", {}).get("extends", []):
+        base_root = locate(parent, paths, config) if not (root.parent / parent / MANIFEST).is_file() \
+            else (root.parent / parent).resolve()
+        m, l, k = _load_chain(base_root, paths, config, stack + [str(root)])
+        base_theme = m.pop("theme", {})
+        manifest = merge(manifest, m)
+        manifest.setdefault("_bases", []).append(base_theme.get("id", base_root.name))
+        layers += [x for x in l if x not in layers]
+        lock = merge(lock, k)
+    manifest = merge(manifest, data)
+    layers.append(root)
+    lock = merge(lock, read_lock(root))
+    return manifest, layers, lock

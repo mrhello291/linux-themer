@@ -1,0 +1,86 @@
+"""What theme.toml may contain. Unknown sections or keys are errors, so a typo
+can't silently do nothing. The reference for authors is docs/profile-format.md.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from themer.core.errors import ManifestError
+
+ANY = object()
+
+# section -> {key: type}; a type of dict/list/str/bool/int, or ANY.
+# Sections typed `list` are TOML arrays of tables ([[font]], [[extension]]).
+SECTIONS: dict[str, dict | type] = {
+    "theme": {"name": str, "id": str, "version": str, "description": str, "authors": list,
+              "license": str, "homepage": str, "gnome-shell": list, "extends": list},
+    "requires": {"gtk-themes": list, "icon-themes": list, "cursor-themes": list,
+                 "commands": list, "fonts": list, "packages": list},
+    "shell": {"name": str},
+    "gtk": {"theme": str, "mode": str, "settings": dict},
+    "icons": {"theme": str, "inherits": list, "pack": list, "cursor": str, "cursor-size": int},
+    "fonts": {"interface": str, "document": str, "monospace": str, "titlebar": str,
+              "hinting": str, "antialiasing": str, "scaling": ANY},
+    "font": list,
+    "extension": list,
+    "conflicts": {"disable-extensions": list},
+    "settings": dict,
+    "dconf": {"dict": dict, "list-add": dict, "list-remove": dict},
+    "env": dict,
+    "desktop-entries": {"fix-icons": bool},
+    "flatpak": {"enable": ANY, "expose": list, "env": dict},
+    "wallpaper": {"file": str, "dark": str, "options": str},
+    "hooks": {"enable": bool},
+    "modules": dict,
+}
+
+ITEM_KEYS = {
+    "font": {"family": str, "source": str, "sha256": str, "files": list, "strip": int, "remove": bool},
+    "extension": {"uuid": str, "source": str, "version": ANY, "enable": bool, "build": str,
+                  "subdir": str, "prefer": str, "remove": bool},
+    "icons.pack": {"name": str, "source": str, "sha256": str, "strip": int, "steps": list,
+                   "kind": str, "remove": bool},
+}
+
+
+def _type_name(t) -> str:
+    return "anything" if t is ANY else t.__name__
+
+
+def _check_keys(where: str, data: dict, spec: dict, file: Path) -> None:
+    for k, v in data.items():
+        if k not in spec:
+            raise ManifestError(f"{file}: unknown key {k!r} in [{where}] "
+                                f"(known: {', '.join(sorted(spec))})")
+        t = spec[k]
+        if t is not ANY and not isinstance(v, t):
+            raise ManifestError(f"{file}: [{where}] {k} should be a {_type_name(t)}")
+
+
+def validate(data: dict, file: Path, overlay: bool = False) -> None:
+    for section, value in data.items():
+        if section.startswith("_"):
+            continue
+        spec = SECTIONS.get(section)
+        if spec is None:
+            raise ManifestError(f"{file}: unknown section [{section}] "
+                                f"(known: {', '.join(sorted(SECTIONS))})")
+        if spec is dict:
+            if not isinstance(value, dict):
+                raise ManifestError(f"{file}: [{section}] should be a table")
+        elif spec is list:
+            if not isinstance(value, list) or not all(isinstance(i, dict) for i in value):
+                raise ManifestError(f"{file}: {section} should be written as [[{section}]] tables")
+            for item in value:
+                _check_keys(f"[{section}]", item, ITEM_KEYS[section], file)
+        else:
+            if not isinstance(value, dict):
+                raise ManifestError(f"{file}: [{section}] should be a table")
+            _check_keys(section, value, spec, file)
+    if "icons" in data:
+        for item in data["icons"].get("pack", []):
+            _check_keys("[icons.pack]", item, ITEM_KEYS["icons.pack"], file)
+    if not overlay:
+        theme = data.get("theme")
+        if not theme or "name" not in theme:
+            raise ManifestError(f"{file}: [theme] needs at least a name")
