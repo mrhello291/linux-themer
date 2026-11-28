@@ -32,14 +32,17 @@ SECTIONS: dict[str, dict | type] = {
     "wallpaper": {"file": str, "dark": str, "options": str},
     "hooks": {"enable": bool},
     "modules": dict,
+    "descriptions": dict,     # item key → one line shown by `themer show` / `themer ui`
+    "disable": {"items": list},   # overlay.toml only: items the user switched off
 }
 
 ITEM_KEYS = {
-    "font": {"family": str, "source": ANY, "sha256": ANY, "files": list, "strip": int, "remove": bool},
+    "font": {"family": str, "source": ANY, "sha256": ANY, "files": list, "strip": int, "remove": bool,
+             "description": str},
     "extension": {"uuid": str, "source": str, "version": ANY, "enable": bool, "build": str,
-                  "subdir": str, "prefer": str, "remove": bool},
+                  "subdir": str, "prefer": str, "remove": bool, "description": str},
     "icons.pack": {"name": str, "source": str, "sha256": str, "strip": int, "steps": list,
-                   "kind": str, "remove": bool},
+                   "kind": str, "remove": bool, "description": str},
 }
 
 
@@ -61,6 +64,8 @@ def validate(data: dict, file: Path, overlay: bool = False) -> None:
     for section, value in data.items():
         if section.startswith("_"):
             continue
+        if section == "disable" and not overlay:
+            raise ManifestError(f"{file}: [disable] belongs in your overlay.toml, not in a profile")
         spec = SECTIONS.get(section)
         if spec is None:
             raise ManifestError(f"{file}: unknown section [{section}] "

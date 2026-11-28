@@ -3,6 +3,11 @@
 Layer order is lowest first: profiles it extends, the profile itself, then the
 user's overlay (~/.config/themer/overlay/<id>/). For any file path inside the
 profile layout, the last layer that has it wins.
+
+`masked` paths (relative to the profile layout, e.g. "dconf/ptyxis.ini" or a
+whole folder like "extensions/foo@bar") are hidden in every layer: that's how
+an item the user switched off disappears from planning (see manifest/toggles.py).
+`disabled` holds the item keys from the overlay's [disable] table, as written.
 """
 from __future__ import annotations
 
@@ -19,6 +24,8 @@ class Profile:
     manifest: dict
     layers: list[Path]
     lock: dict = field(default_factory=dict)
+    masked: frozenset[str] = frozenset()
+    disabled: tuple[str, ...] = ()
 
     # --- metadata ---------------------------------------------------------
     @property
@@ -36,8 +43,14 @@ class Profile:
         return v
 
     # --- files across layers ----------------------------------------------
+    def hidden(self, rel: str) -> bool:
+        rel = rel.strip("/")
+        return any(rel == m or rel.startswith(m + "/") for m in self.masked)
+
     def file(self, rel: str) -> Path | None:
         """The winning copy of a file (or folder) at rel, or None."""
+        if self.hidden(rel):
+            return None
         for layer in reversed(self.layers):
             p = layer / rel
             if os.path.lexists(p):
@@ -46,6 +59,8 @@ class Profile:
 
     def providers(self, rel: str) -> list[Path]:
         """Every layer's copy of rel, lowest first."""
+        if self.hidden(rel):
+            return []
         return [layer / rel for layer in self.layers if os.path.lexists(layer / rel)]
 
     def files(self, subdir: str, pattern: str = "*", recursive: bool = True) -> dict[str, Path]:
@@ -63,7 +78,7 @@ class Profile:
                     if p.is_dir() and not p.is_symlink():
                         continue
                     rel = str(p.relative_to(base))
-                    if fnmatch.fnmatch(n, pattern):
+                    if fnmatch.fnmatch(n, pattern) and not self.hidden(f"{subdir}/{rel}"):
                         out[rel] = p
         return dict(sorted(out.items()))
 
@@ -74,7 +89,7 @@ class Profile:
             base = layer / subdir
             if base.is_dir():
                 for p in sorted(base.iterdir()):
-                    if p.is_dir():
+                    if p.is_dir() and not self.hidden(f"{subdir}/{p.name}"):
                         out[p.name] = p
         return out
 

@@ -81,6 +81,7 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
     pid = manifest.get("theme", {}).get("id", root.name)
     if not ID_RE.match(pid):
         raise ManifestError(f"{root}: profile id {pid!r} must be lowercase letters, digits, . _ -")
+    disabled: list[str] = []
     if with_overlay:
         ov = paths.overlay(pid)
         if ov.is_dir():
@@ -89,8 +90,10 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
                 top = read_toml(ov / OVERLAY_MANIFEST)
                 top.pop("theme", None)
                 schema.validate(top, ov / OVERLAY_MANIFEST, overlay=True)
+                disabled = [str(k) for k in top.pop("disable", {}).get("items", [])]
                 manifest = merge(manifest, top)
-    return Profile(id=pid, root=root, manifest=manifest, layers=layers, lock=lock)
+    return Profile(id=pid, root=root, manifest=manifest, layers=layers, lock=lock,
+                   disabled=tuple(dict.fromkeys(disabled)))
 
 
 def _load_chain(root: Path, paths: Paths, config: dict, stack: list[str]):
