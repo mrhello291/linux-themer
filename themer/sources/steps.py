@@ -40,6 +40,23 @@ def _globs(root: Path, pattern) -> list[Path]:
     return out
 
 
+def merge_copy(src: Path, dst: Path) -> None:
+    """Copy src's contents into dst like `cp -a src/. dst/`: existing entries are replaced."""
+    for root, dirs, files in os.walk(src):
+        rel = os.path.relpath(root, src)
+        target = dst / rel if rel != "." else dst
+        target.mkdir(parents=True, exist_ok=True)
+        entries = files + [d for d in dirs if os.path.islink(os.path.join(root, d))]
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+        for name in entries:
+            s, d = os.path.join(root, name), target / name
+            if os.path.lexists(d) and not (d.is_dir() and not d.is_symlink()):
+                os.unlink(d)
+            elif d.is_dir() and not d.is_symlink():
+                shutil.rmtree(d)
+            shutil.copy2(s, d, follow_symlinks=False)
+
+
 def _copy(src_root: Path, out: Path, step: dict) -> None:
     to = out / step.get("to", ".")
     if not is_within(to, out):
@@ -50,7 +67,7 @@ def _copy(src_root: Path, out: Path, step: dict) -> None:
     to.mkdir(parents=True, exist_ok=True)
     for m in matches:
         if m.is_dir() and not m.is_symlink():
-            shutil.copytree(m, to, symlinks=True, dirs_exist_ok=True)
+            merge_copy(m, to)
         else:
             dest = to / m.name
             if os.path.lexists(dest):
@@ -120,7 +137,7 @@ def _delete(out: Path, step: dict) -> None:
 
 def run(src_root: Path, out: Path, steps: list[dict]) -> None:
     if not steps:
-        shutil.copytree(src_root, out, symlinks=True, dirs_exist_ok=True)
+        merge_copy(src_root, out)
         return
     for step in steps:
         if "copy" in step:
