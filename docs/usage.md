@@ -1,0 +1,146 @@
+# Using themer
+
+## Install
+
+```console
+$ ./install.sh          # engine copied to ~/.local/share/themer/engine
+$ ./install.sh --dev    # engine linked to the clone instead (for working on themer)
+```
+
+`themer` lands in `~/.local/bin`, and the clone's `profiles/` folder is added
+to the profile search path (`themer path list`).
+
+## Applying
+
+```console
+$ themer apply graphite --dry-run
+$ themer apply graphite
+```
+
+Each line of output is one change: `linked`, `set`, `built`, `listed` (an item
+in a list setting such as enabled extensions). Run it again and everything is
+`unchanged`. Edit the profile and run it again, and only what changed is
+updated.
+
+Some things only take effect after you log out and back in, and themer says so
+at the end:
+
+- newly installed shell extensions (GNOME on Wayland can't reload the shell)
+- environment variables (`env/`)
+
+Shell CSS and GTK 4 changes are picked up straight away: themer reloads the
+shell theme and restarts the window-title-bar drawer for X11 apps.
+
+## Switching
+
+`themer apply other-profile` switches directly. Things both profiles share are
+updated in place. Things only the old one had are undone, and things only the
+new one has are added. "Before" always means before themer, so removing the
+second profile still restores your original settings, not the first profile's.
+
+## Removing
+
+```console
+$ themer remove
+```
+
+This works from the ledger in `~/.local/state/themer/`, not from the profile
+folder, so it also works after you deleted or moved the profile.
+`~/.local/state/themer/uninstall.sh` does the same thing without the `themer`
+command.
+
+## When you change something yourself
+
+Change a setting the profile set, or replace a file it linked, and the next
+themer command notices. That item is **released**: themer stops managing it,
+leaves it as you set it on `remove`, and skips it on later `apply` runs.
+`themer status` counts released items and `themer doctor` lists them.
+
+```console
+$ themer reclaim              # give everything back to the profile
+$ themer reclaim '<id>'       # or one item (ids as doctor prints them)
+```
+
+## Your own additions (the overlay)
+
+`~/.config/themer/overlay/<profile>/` is a layer on top of the profile, laid
+out the same way (`shell/`, `gtk-4.0/`, `extensions/`, `icons/overrides/`,
+`dconf/` …). For each file, the overlay's copy wins. An `overlay.toml` there
+can add to the profile's `theme.toml`, for example more extensions or
+settings:
+
+```toml
+[[extension]]
+uuid = "caffeine@patapon.info"
+
+[settings]
+"/org/gnome/desktop/interface/clock-show-seconds" = "true"
+```
+
+The overlay lives outside the profile, so `git pull` on a theme never
+overwrites it.
+
+## Health
+
+```console
+$ themer doctor            # problems only
+$ themer doctor --all      # everything
+$ themer doctor --online   # also check extensions.gnome.org for newer extensions
+$ themer doctor --fix      # re-apply to repair what can be repaired
+$ themer doctor --json     # for scripts
+```
+
+It checks:
+
+- every owned link, file and setting
+- whether the profile changed since it was applied
+- what the running GNOME Shell says about each extension (active, error with
+  its message, out of date)
+- whether fonts are visible to fontconfig and required themes are installed
+- whether GNOME was upgraded since the theme was applied
+- which snap apps can only partly follow the theme
+
+## Extensions
+
+`themer lock` writes `themer.lock` next to `theme.toml`, with the exact
+extension versions and download hashes. Commit it, and everyone gets the same
+thing. `themer update` moves extensions to their newest release for your GNOME
+version, then re-applies.
+
+If you already installed an extension yourself, themer uses your copy rather
+than replacing it (`prefer = "pinned"` in the profile changes that).
+
+## Removing the theme automatically when its folder is deleted
+
+```console
+$ themer watch enable
+```
+
+This adds a systemd user path unit that watches the profile folder. When the
+folder disappears, everything is removed. `themer watch disable` turns it off.
+
+## Uninstalling themer
+
+```console
+$ themer self-uninstall          # removes the applied profile, then themer
+$ themer self-uninstall --purge  # also config, overlays and the download cache
+```
+
+## Where things live
+
+| path | what |
+|---|---|
+| `~/.config/themer/config.toml` | profile search path, modules turned off |
+| `~/.config/themer/overlay/<profile>/` | your layer |
+| `~/.local/share/themer/engine/` | the installed engine |
+| `~/.local/share/themer/store/` | unpacked downloads and builds (a cache) |
+| `~/.local/share/themer/generated/` | combined icon themes, theme folders |
+| `~/.local/state/themer/` | ledger, journal, backups of what themer moved aside |
+| `~/.cache/themer/downloads/` | verified downloads, by sha256 |
+
+Turning a module off for every profile (in `config.toml`):
+
+```toml
+[modules]
+flatpak = false
+```

@@ -1,0 +1,254 @@
+# Profile format
+
+A profile is a folder with a `theme.toml` and any of the sub-folders below.
+Most of a theme is just files in the right place. `theme.toml` holds metadata,
+plus anything that has to come from outside the folder.
+
+```
+my-theme/
+  theme.toml            metadata, downloads, extensions, settings (below)
+  themer.lock           written by `themer lock`: pinned versions and hashes
+  shell/                the gnome-shell theme folder (gnome-shell.css + assets)
+  gtk-3.0/  gtk-4.0/    gtk.css + assets → ~/.config/gtk-*; settings.ini keys
+  icons/overrides/      your own icons, laid out like a theme: scalable/apps/foo.svg
+  icons/aliases.txt     "app-icon-name  existing-icon-name" per line
+  extensions/<uuid>/    shell extensions shipped with the profile
+  extensions.d/*.ini    settings for extensions (dconf dump format)
+  dconf/*.ini           any other settings (dconf dump format)
+  dconf/*.toml          dictionary entries and list items (see below)
+  fonts/                font files shipped with the profile
+  fontconfig/*.conf     → ~/.config/fontconfig/conf.d/60-themer-*.conf
+  env/*.conf            → ~/.config/environment.d/ (read at login)
+  home/                 mirrors $HOME: home/.config/foo/bar → ~/.config/foo/bar
+  wallpapers/           referenced from [wallpaper]
+  hooks/apply, hooks/remove   scripts for anything else (run only with consent)
+  dev/                  your own authoring tools; themer ignores it
+```
+
+Any sub-folder can also come from a profile you `extend`, or from the user's
+overlay (`~/.config/themer/overlay/<id>/`). For each file, the last layer wins.
+
+## theme.toml
+
+Unknown sections or keys are errors, so a typo can't silently do nothing.
+
+### [theme]
+
+```toml
+[theme]
+name = "Graphite"                 # required
+id = "graphite"                   # default: the folder name
+version = "1.0.0"
+description = "…"
+gnome-shell = ["50"]              # major versions it's made for (doctor warns otherwise)
+extends = ["base"]                # profiles whose layers sit underneath this one
+license = "GPL-3.0-or-later"
+homepage = "https://…"
+```
+
+### [requires]
+
+Things the profile needs but doesn't ship. Nothing is installed; `doctor`
+reports anything missing, with an install hint.
+
+```toml
+[requires]
+gtk-themes = ["Yaru-sage-dark"]
+icon-themes = []
+cursor-themes = []
+fonts = []
+commands = []
+packages = ["yaru-theme-gtk"]     # shown as: sudo apt install …
+```
+
+### Shell, GTK
+
+```toml
+[shell]
+name = "Graphite"                 # ~/.themes/<name>; default: theme name
+
+[gtk]
+theme = "Yaru-sage-dark"          # org.gnome.desktop.interface gtk-theme
+mode = "auto"                     # how gtk.css is placed: auto | link | block
+settings = { gtk-hint-font-metrics = true }   # keys for both settings.ini files
+```
+
+`gtk.css` is **linked** when the user has none, so edits stay live. If they
+already have their own, `auto` puts the profile's CSS in a marked block at the
+top of their file. It's inlined, not `@import`-ed, because snap apps can't
+follow a relative import out of their confinement.
+
+### Icons and cursor
+
+```toml
+[icons]
+theme = "Graphite"                # the combined theme's name (icon-theme setting)
+inherits = ["Adwaita", "hicolor"] # fallbacks after the packs
+cursor = "Bibata-Modern-Ice"
+cursor-size = 24
+
+[[icons.pack]]
+name = "Graphite-Colloid"
+source = "https://api.github.com/repos/vinceliuice/Colloid-icon-theme/tarball/<commit>"
+sha256 = "…"                      # or leave it to themer.lock
+strip = 1                         # drop the archive's top folder
+steps = [ … ]                     # see "Build steps"; none = use the archive as is
+```
+
+Each pack is built once into the store and linked to `~/.local/share/icons/<name>`.
+If there are `icons/overrides/`, `icons/aliases.txt` or an `[icons] theme`,
+a combined theme is generated:
+
+- its own folders hold the overrides and aliases
+- `Inherits=` lists the packs in order, then `inherits`
+
+So several packs work together: the first that has an icon wins.
+
+### Build steps
+
+These assemble a download without running its install script:
+
+```toml
+steps = [
+  { copy = "src", to = "." },                                 # folder contents, like cp -a src/. ./
+  { copy = "dark/*.svg", to = "places/scalable" },            # files by glob
+  { replace = ["#60c0f0", "#888888"], in = "places/scalable/*.svg", follow = true },
+  { relink = ["blue", "grey"], in = "*/places/*" },           # re-point symlinks
+  { index = { Name = "My-Icons", Inherits = "Adwaita,hicolor" } },  # edit index.theme
+  { delete = "**/*.png" },
+]
+```
+
+`replace` edits regular files; with `follow = true` it also edits the files
+that matched symlinks point to. `copy` paths are relative to the download, and
+everything else is relative to the output. No step can reach outside those.
+
+### Fonts
+
+```toml
+[[font]]
+family = "JetBrains Mono"
+source = "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip"
+files = ["fonts/variable/*.ttf"]  # default: every .ttf/.otf
+# source and sha256 can be lists, for families that ship as separate files
+
+[fonts]                           # the font settings
+interface = "Mona Sans 10.5"
+document = "Mona Sans 10.5"
+monospace = "JetBrains Mono 10.5"
+titlebar = "Mona Sans Semi-Bold 10.5"
+hinting = "slight"
+antialiasing = "grayscale"
+scaling = 1.0
+```
+
+### Extensions
+
+```toml
+[[extension]]
+uuid = "blur-my-shell@aunetx"
+source = "ego"                    # extensions.gnome.org, the release for this GNOME version
+# source = "local"                # extensions/<uuid>/ in the profile (default when it exists)
+# source = "system"               # installed by the distro: just enable it
+# source = "git+https://github.com/x/y@<commit>"  with optional subdir = "…"
+version = 78                      # optional: insist on a release
+enable = true
+prefer = "existing"               # user already has it installed: use theirs (default),
+                                  # or "pinned": put the profile's in place (theirs is backed up)
+
+[conflicts]
+disable-extensions = ["ubuntu-dock@ubuntu.com"]
+```
+
+Extension settings go in `extensions.d/<name>.ini`. Schemas are compiled when
+an extension ships without `gschemas.compiled`.
+
+### Settings (dconf)
+
+The simplest way is a `dconf dump`-style file:
+
+```ini
+# dconf/desktop.ini
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+accent-color='slate'
+```
+
+Or inline:
+
+```toml
+[settings]
+"/org/gnome/desktop/interface/clock-show-seconds" = "true"
+```
+
+Values are GVariant text, exactly as `dconf read` prints them. Every key is
+owned separately, so the rest of dconf is untouched.
+
+For one entry of a dictionary, or one item of a list, without taking over the
+whole key (this can go in theme.toml under `[dconf]`, or in `dconf/*.toml`):
+
+```toml
+[dict."/org/gnome/shell/extensions/blur-my-shell/pipelines"]
+pipeline_mine = "{'name': <'Mine'>, 'effects': <[]>}"
+
+[list-add]
+"/org/gnome/shell/favorite-apps" = ["org.gnome.Nautilus.desktop"]
+
+[list-remove]
+"/org/gnome/shell/favorite-apps" = ["yelp.desktop"]
+```
+
+#### Placeholders
+
+Some settings live under per-machine paths. Write them with a placeholder and
+themer fills it in:
+
+| placeholder | value |
+|---|---|
+| `{ptyxis.default_profile}` | the default Ptyxis profile id |
+| `{gnome-terminal.default_profile}` | the default GNOME Terminal profile (`:id`) |
+
+If a placeholder can't be resolved (Ptyxis was never opened, say), that setting
+is skipped and themer says why.
+
+### Other sections
+
+```toml
+[env]                             # → a block in ~/.config/environment.d/60-themer-<id>.conf
+QT_QPA_PLATFORM = "xcb;wayland"
+
+[desktop-entries]
+fix-icons = true                  # launchers with hard-coded image paths get the theme's icon
+
+[flatpak]
+enable = "auto"                   # let flatpak apps see the theme (when flatpak is installed)
+expose = ["~/Pictures:ro"]        # extra paths
+env = { }                         # [Environment] for every flatpak app
+
+[wallpaper]
+file = "wallpapers/day.jpg"
+dark = "wallpapers/night.jpg"
+options = "zoom"
+
+[hooks]
+enable = true                     # hooks/apply and hooks/remove (with consent)
+
+[modules]                         # turn modules off for this profile
+desktop = false
+```
+
+## Hooks
+
+`hooks/apply` runs after everything else, and `hooks/remove` when the profile
+is removed. A hook is code, so it runs only with `--allow-hooks` or after the
+person confirms. The remove script is copied into themer's state folder at
+apply time, so it still runs after the profile folder is gone. Hooks get
+`THEMER_HOME` and `THEMER_DATA` in their environment. Use a hook only for what
+the folders above can't express.
+
+## Pinning
+
+`themer lock` writes `themer.lock`: extension versions (with their
+extensions.gnome.org tag and sha256), download hashes and git commits. A
+download with neither a `sha256` in theme.toml nor an entry in the lock still
+works, but themer warns that it isn't pinned.

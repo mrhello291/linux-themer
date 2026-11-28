@@ -96,9 +96,10 @@ changed a value) · `stale` (generated output is older than its inputs) ·
 
 ## Desktop areas (modules)
 
+In planning order: extensions come before dconf, because settings need the extension's schema installed. Icons come before desktop entries, which need the icon names.
+
 | module | profile input | output |
 |---|---|---|
-| `requires` | `[requires]` | checks only: GTK/icon/cursor themes, commands, GNOME version |
 | `shell` | `shell/` | `~/.themes/<Name>/gnome-shell` link, user-theme name, user-theme enabled |
 | `gtk` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]` | `gtk.css` link (or an inlined block if the user has their own), other assets linked, `settings.ini` keys, `gtk-theme` key |
 | `icons` | `[[icons.pack]]`, `icons/overrides/`, `icons/aliases.txt` | packs built into the store, a generated combined theme that `Inherits=` the packs in order, `icon-theme` key, cursor packs and the `cursor-theme` key |
@@ -112,6 +113,7 @@ changed a value) · `stale` (generated output is older than its inputs) ·
 | `flatpak` | `[flatpak]` | `~/.local/share/flatpak/overrides/global`: read-only access to the theme folders so symlinks resolve inside the sandbox |
 | `wallpaper` | `[wallpaper]` | `picture-uri(-dark)` keys |
 | `hooks` | `hooks/apply`, `hooks/remove` | `run` op, needs `--allow-hooks` or a confirmation |
+| `requires` | `[requires]` | checks only: GTK/icon/cursor themes, commands, fonts, GNOME version (runs last, so it knows what the icons module builds) |
 
 Snap apps are reported by `doctor` as not themeable. Root-level changes (GDM,
 patching app bundles under `/usr`) are out of scope for v1.

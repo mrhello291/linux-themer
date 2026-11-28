@@ -57,7 +57,9 @@ class Module:
     triggers: ClassVar[tuple[str, ...]] = ()
 
     def active(self, pc: PlanContext) -> bool:
-        if not module_enabled(pc.config, self.name):
+        if not module_enabled(pc.config, self.name):            # the user turned it off
+            return False
+        if pc.profile.section("modules").get(self.name) is False:  # the profile turned it off
             return False
         if not self.triggers:
             return True
