@@ -23,8 +23,11 @@ class Backups:
 
     def stash(self, path: Path) -> str:
         """Move path into a new backup; return its id."""
+        return self.stash_as(path, uuid.uuid4().hex[:12])
+
+    def stash_as(self, path: Path, bid: str) -> str:
+        """Move path into a backup with an id chosen beforehand (recorded in the journal)."""
         path = Path(path)
-        bid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
         folder = self.root / bid
         folder.mkdir(parents=True)
         (folder / "origin.json").write_text(json.dumps({"path": str(path), "at": int(time.time())}))
