@@ -221,7 +221,7 @@ class UiTest(ShellBase):
         self.apply()
         st = self.state()
         text = self.draw(st)
-        self.assertIn("Shell theme Alpha", " ".join(text.split()))       # the sidebar names the one in use
+        self.assertIn("│ ● Shell             3 │", text)     # like every area: its name and a count
         self.assertIn("In Alpha · Space picks one", text)
         self.assertIn("Added by you · in your overlay", text)
         self.assertIn("(•) Alpha", text)

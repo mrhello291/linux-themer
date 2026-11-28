@@ -951,8 +951,8 @@ def phase_j() -> None:
         t = Tty(["themer", "ui"], 120, 36)
         try:
             check(t.wait("Areas", 90), "ui: drawn")
-            t.send("j")                                       # Extensions → Shell theme
-            check(t.wait("( ) Graphite", 20), "ui: Shell theme shows ( ) Graphite")
+            t.send("j")                                       # Extensions → Shell
+            check(t.wait("( ) Graphite", 20), "ui: Shell shows ( ) Graphite")
             t.send("l ")                                      # into the items; Graphite is first
             check(t.wait("→ in use (unsaved)", 10), "ui: Space picks Graphite (unsaved)")
             t.send("a")

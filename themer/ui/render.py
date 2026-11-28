@@ -7,7 +7,7 @@ here reads keys or touches the terminal.
 
     ┌ Areas ─────────┐┌ Extensions · GNOME Shell extensions … ───────────┐
     │>Extensions    6││ [x] Blur my Shell          applied               │
-    │ Shell theme   1││ [ ] Dash to Dock           off, still applied    │
+    │ Shell         1││ [ ] Dash to Dock           off, still applied    │
     │ …              │└──────────────────────────────────────────────────┘
     │                │┌ Blur my Shell ───────────────────────────────────┐
     │                ││ Adds blur to GNOME Shell …                        │
@@ -158,8 +158,7 @@ def draw(scr, st: State) -> None:
         scr.put(0, cols - len(hint), hint, "bar")
 
     body_top, body_h = 1, rows - 2
-    left_w = min(max([len(a.title) + max(len(area_tag(st, a)) - 2, 0) for a in st.areas] + [10]) + 9,
-                 max(cols // 3, 20))
+    left_w = min(max([len(a.title) for a in st.areas] + [10]) + 9, max(cols // 3, 20))
     right_x, right_w = left_w, cols - left_w
     _areas(scr, st, body_top, 0, body_h, left_w)
     groups = len({i.group for i in st.items})
@@ -172,11 +171,11 @@ def draw(scr, st: State) -> None:
 
 
 def area_tag(st: State, area) -> str:
-    """What the sidebar shows after an area's name: the one in use, or how many items."""
-    if area.picked is not None:
-        return clip(st.pick_of(area) or "", 16)
-    return str(sum(1 for i in area.items      # the profile's own, not everything installed
-                   if i.group in ("", "conflicts") and not i.key.startswith("extensions/off:")))
+    """What the sidebar shows after an area's name: how many items are the profile's (and
+    yours, for picks), not everything installed."""
+    return str(sum(1 for i in area.items
+                   if (i.group in ("", "conflicts") or i.pick is not None)
+                   and not i.key.startswith("extensions/off:")))
 
 
 def _areas(scr, st, y, x, h, w):

@@ -63,7 +63,7 @@ view:
  themer · Graphite (graphite) · applied                                     ? help
 ┌─ Areas ─────────────┐┌─ Extensions · GNOME Shell extensions: installed, swi… ─┐
 │ ● Extensions      6 ││ [x] User Themes            applied                     │
-│ ● Shell theme     1 ││ [ ] Blur My Shell          off                         │
+│ ● Shell           1 ││ [ ] Blur My Shell          off                         │
 │ ● GTK apps        3 ││ [x] Dash to Dock           applied                     │
 │ ● Icons & cursor  5 ││ [x] Crisp zoomed icons     applied                     │
 │ ● Fonts           3 │└────────────────────────────────────────────────────────┘
@@ -126,12 +126,12 @@ an area whose downloads aren't cached yet says so.
 ## Picking the shell theme
 
 A profile can ship more than one shell theme, and you can add your own for it.
-GNOME uses one at a time, so the Shell theme area is a pick, not switches:
+GNOME uses one at a time, so the Shell area is a pick, not switches:
 `(•)` is the one in use, Space on another picks it.
 
 ```console
 $ themer pick shell
-Shell theme · Graphite: one is used
+Shell · Graphite: one is used
   (•) Graphite        in use     (the profile's default)
   ( ) Graphite-Solid  ready
   ( ) Ember           ready      in your overlay

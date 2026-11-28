@@ -83,7 +83,7 @@ def pick_of(profile, found: list[Theme]) -> str | None:
 
 class Shell(Module):
     name = AREA
-    title = "Shell theme"
+    title = "Shell"
     summary = "GNOME Shell's own look: top bar, menus, quick settings, overview"
     triggers = ("shell",)
     groups = {ADDED: "Added by you · in your overlay"}
