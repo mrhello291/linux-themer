@@ -92,6 +92,9 @@ def op_class(kind: str) -> type["Op"]:
 class Op:
     kind: ClassVar[str] = ""
     effects: ClassVar[tuple[str, ...]] = ()
+    # Which item of the profile this op belongs to ("extensions/blur-my-shell@aunetx").
+    # Set by modules; a label only: it isn't part of the spec and never decides anything.
+    item_key: str = ""
 
     def __init__(self, module: str = "", effects: tuple[str, ...] = (), **spec):
         self.module = module
@@ -110,8 +113,9 @@ class Op:
         return self.ident()
 
     def entry(self, state: dict) -> dict:
-        return {"id": self.id, "kind": self.kind, "module": self.module, "spec": self.spec,
-                "state": state, "effects": sorted(set(self.effects) | set(self.extra_effects))}
+        return {"id": self.id, "kind": self.kind, "module": self.module, "item": self.item_key,
+                "spec": self.spec, "state": state,
+                "effects": sorted(set(self.effects) | set(self.extra_effects))}
 
     # lifecycle -------------------------------------------------------------
     def prepare(self, ctx: Context, prev: dict | None) -> dict:

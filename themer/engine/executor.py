@@ -115,6 +115,8 @@ class Executor:
                 status = op_class(prev["kind"]).check(self.ctx, prev).status
                 if status in (OK, UNKNOWN):
                     result.kept += 1
+                    if (prev.get("module"), prev.get("item")) != (op.module, op.item_key):
+                        prev["module"], prev["item"] = op.module, op.item_key   # labels only
                     continue
                 if status not in REPAIRABLE:
                     continue

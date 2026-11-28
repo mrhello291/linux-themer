@@ -18,6 +18,8 @@ def plan(pc: PlanContext, only: set[str] | None = None) -> list[Op]:
         for op in module.plan(pc):
             if not op.module:
                 op.module = module.name
+            if not op.item_key:
+                op.item_key = module.name   # belongs to the area as a whole
             other = seen.get(op.id)
             if other is not None:
                 if other.spec == op.spec:
