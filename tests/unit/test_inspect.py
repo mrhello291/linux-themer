@@ -167,7 +167,7 @@ class CatalogTest(Base):
     def test_items_and_keys(self):
         areas = catalog.areas(self.full(), self.paths)
         keys = set(catalog.by_key(areas))
-        for k in (HELLO, "extensions/off:ubuntu-dock@ubuntu.com", "shell/theme", "gtk/gtk-3.0",
+        for k in (HELLO, "extensions/off:ubuntu-dock@ubuntu.com", "shell/Alpha", "gtk/gtk-3.0",
                   "gtk/gtk-4.0", "gtk/theme", "icons/theme", "icons/Alpha-Pack", "icons/own",
                   "fontconfig/emoji.conf", "dconf/main.ini", "dconf/settings", "dconf/table",
                   "env/variables", "home/.config/someapp/theme.conf", "flatpak/access"):

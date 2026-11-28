@@ -5,6 +5,7 @@
     themer show extensions/blur-my-shell@aunetx    one item and everything it changes
     themer disable dconf/ptyxis.ini    switch an item (or a whole area) off in your overlay
     themer enable  dconf/ptyxis.ini    and back on
+    themer pick shell Graphite-Solid   where the profile has several and one is used, pick it
     themer ui                          all of the above, browsable
 
 Switching only edits ~/.config/themer/overlay/<profile>/overlay.toml; the next
@@ -30,7 +31,10 @@ GROUP_TITLES = {"conflicts": "Conflicts · needs your choice (`themer resolve`)"
 
 
 def item_mark(it) -> str:
-    """[x] on · [ ] off · ' - ' part of its area · ' ✗ ' kept off / can't run · ' · ' a clash left alone."""
+    """[x] on · [ ] off · ' - ' part of its area · ' ✗ ' kept off / can't run · ' · ' a clash left alone
+    · (•) the one in use · ( ) one that could be picked."""
+    if it.pick is not None:
+        return "(•)" if it.on else "( )"
     if it.group == "conflicts":
         return " ? "
     if it.group == "incompatible":
@@ -41,7 +45,7 @@ def item_mark(it) -> str:
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
                "fails to start": "error", "can't run here": "dim", "kept off": "dim",
                "off, still applied": "warn", "partly applied": "warn",
-               "out of date": "info"}
+               "out of date": "info", "in use": "ok", "in use, set outside themer": "warn"}
 STATUS_STYLE = {"ok": "ok", view.TO_APPLY: "info", view.TO_UPDATE: "info", view.TO_UNDO: "warn",
                 view.YOURS: "warn"}
 
@@ -59,6 +63,13 @@ def add_parsers(sub):
         p.add_argument("--apply", action="store_true", help="apply the profile right away")
         p.add_argument("-y", "--yes", action="store_true", help="answer yes to questions")
         p.set_defaults(func=run_switch, on=on)
+    p = sub.add_parser("pick", help="pick the one in use where the profile has several (a shell theme)")
+    p.add_argument("area", help="the area: shell")
+    p.add_argument("name", nargs="?", help="what to pick; leave out to list the choices")
+    p.add_argument("-p", "--profile", help="profile (default: the applied one)")
+    p.add_argument("--apply", action="store_true", help="apply the profile right away")
+    p.add_argument("-y", "--yes", action="store_true", help="answer yes to questions")
+    p.set_defaults(func=run_pick)
     p = sub.add_parser("ui", help="browse and switch a profile's parts in a full-screen terminal view")
     p.add_argument("profile", nargs="?", help="profile (default: the applied one)")
     p.add_argument("--snapshot", metavar="COLSxROWS", help="draw the view once as plain text and exit")
@@ -101,7 +112,7 @@ def run_show(args) -> int:
         for it in area.items:
             if it.group != group:
                 group = it.group
-                c.say(c.paint(f"  {GROUP_TITLES.get(group, group)}", "bold"))
+                c.say(c.paint(f"  {area.groups.get(group) or GROUP_TITLES.get(group, group)}", "bold"))
             mark = item_mark(it)
             if it.group == "conflicts":
                 c.say(f"  {mark} {it.title:<{width}}  " + c.paint(it.question, "warn"))
@@ -110,7 +121,7 @@ def run_show(args) -> int:
                     c.say(f"        `themer resolve {it.key.split('/', 1)[1].removeprefix('off:')} {v}`  "
                           f"{label}{rec}")
                 continue
-            state = c.paint(f"{it.state:<20}", STATE_STYLE.get(it.state, "dim"))
+            state = c.paint(f"{it.state:<26}", STATE_STYLE.get(it.state, "dim"))
             c.say(f"  {mark} {it.title:<{width}}  {state}" + c.paint(it.key, "dim"))
             if args.what:
                 if it.description:
@@ -171,6 +182,9 @@ def switch(app: App, ref: str | None, keys: list[str], on: bool) -> tuple[str, l
         if it and it.locked and not on:
             raise ThemerError(f"{key} is part of its area and can't be switched off alone; "
                               f"switch the area off instead: themer disable {key.split('/', 1)[0]}")
+        if it and it.pick is not None:
+            raise ThemerError(f"{it.title} is one of several, of which one is used: "
+                              f"`themer pick {it.module} {it.pick}` picks it")
         if it and it.group == "installed" and not on:
             raise ThemerError(f"{it.title} isn't part of {profile.name}, so themer leaves it as you have it")
         if not it and key not in BY_NAME and not (on and key in disabled):
@@ -223,6 +237,60 @@ def apply_args(args, profile: str) -> argparse.Namespace:
                               verbose=getattr(args, "verbose", 0), quiet=getattr(args, "quiet", False))
 
 
+# --- pick ----------------------------------------------------------------------------
+def pick(app: App, ref: str | None, area: str, name: str) -> tuple[str, bool]:
+    """Pick name in area (the overlay's [choose]). Returns (profile id, whether it changed)."""
+    profile = load(app, ref)
+    module = BY_NAME.get(area)
+    names = [i.pick for i in module.items(profile, app.paths) if i.pick is not None] if module else []
+    if not names:
+        raise ThemerError(f"{area!r} has nothing to pick in {profile.id} (`themer pick shell` lists themes)")
+    match = name if name in names else next((n for n in names if n.lower() == name.lower()), None)
+    if match is None:
+        raise ThemerError(f"no {module.title.lower()} {name!r} in {profile.id} (choices: {', '.join(names)})")
+    chosen = dict(profile.chosen)
+    if match == module.pick_default(profile, app.paths):
+        chosen.pop(area, None)          # the default: nothing to keep in the overlay
+    else:
+        chosen[area] = match
+    if chosen == profile.chosen:
+        return profile.id, False
+    f = app.paths.overlay(profile.id) / loader.OVERLAY_MANIFEST
+    overlay.update(f, chosen=chosen)
+    return profile.id, True
+
+
+def run_pick(args) -> int:
+    app = App(args)
+    c = app.console
+    if not args.name:
+        cat = view.build(app, load(app, args.profile))
+        area = cat.area(args.area)
+        if not area or area.picked is None:
+            raise ThemerError(f"{args.area!r} has nothing to pick (areas with picks: "
+                              f"{', '.join(a.name for a in cat.areas if a.picked is not None) or 'none'})")
+        c.heading(f"{area.title} · {cat.profile_name}: one is used")
+        picks = [i for i in area.items if i.pick is not None]
+        width = max(len(i.title) for i in picks)
+        for it in picks:
+            tag = "  (the profile's default)" if it.pick == area.pick_default else ""
+            c.say(f"  {item_mark(it)} {it.title:<{width}}  "
+                  + c.paint(f"{it.state:<26}", STATE_STYLE.get(it.state, "dim"))
+                  + c.paint(("in your overlay" if it.group == "added" else "") + tag, "dim"))
+        c.say(c.paint(f"\n`themer pick {args.area} <name>` picks one.", "dim"))
+        return 0
+    pid, changed = pick(app, args.profile, args.area, args.name)
+    if not changed:
+        c.ok(f"{args.name} is already the one in use")
+        return 0
+    c.ok(f"picked {args.name} · saved in "
+         f"{app.paths.show(app.paths.overlay(pid) / loader.OVERLAY_MANIFEST)}")
+    if args.apply:
+        return apply_cmd.run(apply_args(args, pid))
+    c.say(f"Run `themer apply {pid}` to put it into effect (it switches straight away, no logout).")
+    return 0
+
+
 # --- ui ------------------------------------------------------------------------------
 class Session:
     """Loading, saving and applying for `themer ui` (ui/app.py only draws and reads keys)."""
@@ -241,7 +309,7 @@ class Session:
         app = App(self.args)
         f = app.paths.overlay(self.profile_id) / loader.OVERLAY_MANIFEST
         f.parent.mkdir(parents=True, exist_ok=True)
-        overlay.write(f, st.wanted, st.wanted_added, st.wanted_resolve)
+        overlay.write(f, st.wanted, st.wanted_added, st.wanted_resolve, st.wanted_chosen)
         for uuid in st.wanted_added:
             if uuid not in st.saved_added:
                 records.forget_failure(app.paths, uuid)

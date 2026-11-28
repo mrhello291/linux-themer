@@ -1,7 +1,7 @@
 /* =====================================================================
    PC THEME · GRAPHITE · GNOME Shell 50
    ---------------------------------------------------------------------
-   Live path : ~/.themes/Graphite/gnome-shell  ->  profiles/graphite/shell
+   Live path : ~/.themes/Graphite  ->  profiles/graphite/shell/Graphite
    Check     : dev/check-shell-css.sh   (St parser)
                dev/st-query.sh "stage|.message@second-in-stack"
    Reload    : themer apply (re-run) 

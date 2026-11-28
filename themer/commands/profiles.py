@@ -61,6 +61,10 @@ gnome-shell = ["{shell}"]
 
 # Everything below is optional; see docs/profile-format.md.
 #
+# Shell themes: shell/<Name>/gnome-shell/gnome-shell.css, one folder each.
+# [shell]
+# default = "{name}"
+#
 # [gtk]
 # theme = "Adwaita-dark"
 #
@@ -84,10 +88,11 @@ def run_new(args) -> int:
     if folder.exists():
         raise ThemerError(f"{app.paths.show(folder)} already exists")
     from themer.platform import shell
-    for sub in ("shell", "gtk-4.0", "gtk-3.0", "icons/overrides", "extensions", "extensions.d", "dconf"):
+    name = args.id.replace("-", " ").title()
+    for sub in (f"shell/{name.replace(' ', '-')}/gnome-shell", "gtk-4.0", "gtk-3.0", "icons/overrides",
+                "extensions", "extensions.d", "dconf"):
         (folder / sub).mkdir(parents=True)
-    (folder / "theme.toml").write_text(TEMPLATE.format(name=args.id.replace("-", " ").title(),
-                                                      shell=shell.major() or "50"))
+    (folder / "theme.toml").write_text(TEMPLATE.format(name=name, shell=shell.major() or "50"))
     (folder / "README.md").write_text(textwrap.dedent(f"""\
         # {args.id}
 

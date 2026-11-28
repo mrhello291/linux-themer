@@ -31,6 +31,8 @@ class State:
     wanted_added: list[str] = field(default_factory=list)   # … as switched here
     saved_resolve: dict = field(default_factory=dict)       # [resolve] answers, as saved
     wanted_resolve: dict = field(default_factory=dict)      # … as chosen here
+    saved_chosen: dict = field(default_factory=dict)        # [choose] picks, as saved
+    wanted_chosen: dict = field(default_factory=dict)       # … as picked here
     focus: str = AREAS
     area_index: int = 0
     item_index: int = 0
@@ -42,7 +44,8 @@ class State:
     @classmethod
     def new(cls, catalog: Catalog) -> "State":
         return cls(catalog, list(catalog.disabled), list(catalog.disabled),
-                   list(catalog.added), list(catalog.added), dict(catalog.resolve), dict(catalog.resolve))
+                   list(catalog.added), list(catalog.added), dict(catalog.resolve), dict(catalog.resolve),
+                   dict(catalog.chosen), dict(catalog.chosen))
 
     def reload(self, catalog: Catalog) -> None:
         """A fresh catalog (after saving or applying); keeps the cursor where it was."""
@@ -55,6 +58,8 @@ class State:
         self.wanted_added = list(catalog.added)
         self.saved_resolve = dict(catalog.resolve)
         self.wanted_resolve = dict(catalog.resolve)
+        self.saved_chosen = dict(catalog.chosen)
+        self.wanted_chosen = dict(catalog.chosen)
         names = [a.name for a in catalog.areas]
         self.area_index = names.index(area) if area in names else min(self.area_index, len(names) - 1)
         keys = [i.key for i in self.items]
@@ -89,6 +94,8 @@ class State:
         area = area or self.area
         if area and not self.area_on(area):
             return False
+        if item.pick is not None:
+            return area is not None and item.pick == self.pick_of(area)
         if item.addable:
             return uuid_of(item) in self.wanted_added
         if item.group == "incompatible" and item.locked:
@@ -106,6 +113,37 @@ class State:
         on += [f"extensions/{u}" for u in self.wanted_added if u not in self.saved_added]
         off += [f"extensions/{u}" for u in self.saved_added if u not in self.wanted_added]
         return off, on
+
+    def pick_of(self, area: AreaView) -> str | None:
+        """The one in use in an area of picks, with the pick made here (unsaved) counted."""
+        want, saved = self.wanted_chosen.get(area.name), self.saved_chosen.get(area.name)
+        if want == saved:
+            return area.picked
+        return want or area.pick_default
+
+    def picks_changed(self) -> list[str]:
+        """Areas whose pick changed here and isn't saved."""
+        keys = set(self.wanted_chosen) | set(self.saved_chosen)
+        return sorted(a for a in keys if self.wanted_chosen.get(a) != self.saved_chosen.get(a))
+
+    def pick(self, item: ItemView) -> None:
+        area = self.area
+        if not area:
+            return
+        if not self.area_on(area):
+            self.message = f"{area.title} is switched off as a whole: switch it on first"
+            return
+        if item.pick == self.pick_of(area):
+            self.message = f"{item.title} is the one in use"
+            return
+        if item.pick == area.pick_default:
+            self.wanted_chosen.pop(area.name, None)     # back to the default: nothing to keep
+        else:
+            self.wanted_chosen[area.name] = item.pick
+        if self.picks_changed():
+            self.message = f"{item.title}: picked (not saved yet) · a applies it, straight away, no logout"
+        else:
+            self.message = f"{item.title}: back to what's saved"
 
     def decided(self) -> list[str]:
         """uuids whose [resolve] answer changed here and isn't saved."""
@@ -125,12 +163,15 @@ class State:
     @property
     def dirty(self) -> bool:
         off, on = self.pending()
-        return bool(off or on or self.decided())
+        return bool(off or on or self.decided() or self.picks_changed())
 
     def toggle(self) -> None:
         if self.focus == AREAS and self.area:
             key, what = self.area.name, self.area.title
         elif self.focus in (ITEMS, DETAILS) and self.item:
+            if self.item.pick is not None:
+                self.pick(self.item)
+                return
             if self.item.addable and not self.item.choices:
                 self._toggle_added(self.item)
                 return
@@ -217,6 +258,7 @@ class State:
             self.wanted = list(self.saved)
             self.wanted_added = list(self.saved_added)
             self.wanted_resolve = dict(self.saved_resolve)
+            self.wanted_chosen = dict(self.saved_chosen)
             self.message = "Unsaved switches dropped"
         elif k == "s":
             return "save" if self.dirty else self._nothing()

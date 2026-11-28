@@ -27,7 +27,7 @@ from themer.manifest.profile import Profile
 from themer.modules import MODULES
 from themer.modules import choices
 from themer.modules.base import Item
-from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, op_class
+from themer.ops.base import OK, RELEASED, REPAIRABLE, TAKEN_OVER, UNKNOWN, op_class
 from themer.state import extensions as records
 from themer.state.ledger import Ledger
 
@@ -65,6 +65,7 @@ class ItemView:
     recommended: str = ""
     question: str = ""
     why: str = ""
+    pick: str | None = None    # in an area that uses one of several: the name it's picked by
 
     @property
     def area(self) -> str:
@@ -79,6 +80,9 @@ class AreaView:
     on: bool
     items: list[ItemView]
     error: str = ""
+    picked: str | None = None          # areas that use one of several: the one in use (saved pick or default)
+    pick_default: str | None = None    # … and the one used when nothing is picked
+    groups: dict = field(default_factory=dict)     # headings for groups only this area has
 
 
 @dataclass
@@ -93,6 +97,7 @@ class Catalog:
     notes: list[str] = field(default_factory=list)
     added: list[str] = field(default_factory=list)     # the overlay's [add] extensions
     resolve: dict = field(default_factory=dict)        # the overlay's [resolve] answers
+    chosen: dict = field(default_factory=dict)         # the overlay's [choose] picks
 
     def item(self, key: str) -> ItemView | None:
         for area in self.areas:
@@ -120,7 +125,7 @@ def _state(on: bool, changes: list[Change], error: str) -> str:
         return "unknown"
     live = [s for s in statuses if s != TO_UNDO]
     if not live:
-        return "nothing to do"
+        return "undone at the next apply" if statuses else "nothing to do"
     if YOURS in live:
         return "changed by you"
     if any(s in REPAIRABLE or s in TAKEN_OVER for s in live):
@@ -219,7 +224,14 @@ def build(app, profile: Profile | None = None) -> Catalog:
         area_on = (name not in disabled and module_enabled(app.config, name)
                    and full.section("modules").get(name) is not False)
         views = []
+        picked = area.module.picked(full, paths)
+        running = area.module.running(ctx.dconf) if applied and picked is not None else None
         for item in area.items:
+            if item.pick is not None:
+                on = area_on and item.pick == picked
+                ch = changes_for(item.key, area_on)
+                views.append(_pick_view(item, area_on, on, ch, errors.get(name, ""), running, picked))
+                continue
             if item.group or item.addable:
                 # added ones (group "") are part of the profile; merely installed ones aren't on
                 on = area_on and item.key not in disabled and item.group != "installed"
@@ -257,7 +269,8 @@ def build(app, profile: Profile | None = None) -> Catalog:
                          locked=True)
             views.append(_view(other, area_on, _state(area_on, rest, ""), rest))
         areas_out.append(AreaView(name, area.module.title or name, area.module.summary, area_on, views,
-                                  errors.get(name, "")))
+                                  errors.get(name, ""), picked, area.module.pick_default(full, paths),
+                                  dict(area.module.groups)))
     stray = [e for entries in leftovers.values() for e in entries]
     if stray:
         ch = [Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO) for e in stray]
@@ -267,10 +280,29 @@ def build(app, profile: Profile | None = None) -> Catalog:
                                   [_view(other, True, _state(True, ch, ""), ch)]))
     return Catalog(full.id, full.name, applied, active["id"] if active else None, sorted(disabled),
                    catalog.unknown(full.disabled, area_list), areas_out,
-                   list(dict.fromkeys(quiet.warnings + pc.notices)), list(full.added), dict(full.resolve))
+                   list(dict.fromkeys(quiet.warnings + pc.notices)), list(full.added), dict(full.resolve),
+                   dict(full.chosen))
 
 
-GROUP_ORDER = {"conflicts": -1, "": 0, "installed": 1, "incompatible": 2}
+GROUP_ORDER = {"conflicts": -1, "": 0, "added": 1, "installed": 1, "incompatible": 2}
+PICK_STATES = {"applied": "ready", "not applied": "ready at the next apply"}   # linked, but not the one in use
+
+
+def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str, running: str | None,
+               picked: str | None) -> ItemView:
+    """One of several, of which one is used (a shell theme)."""
+    state = _state(area_on, ch, error)
+    if area_on and on:
+        if any(c.status == RELEASED for c in ch):      # switched in Tweaks, say: not themer's to repair
+            state = "changed by you"
+        state = "in use" if state == "applied" else state
+    elif area_on:
+        state = PICK_STATES.get(state, state)
+        if running is not None and running == item.pick and running != picked:
+            state = "in use, set outside themer"
+    v = _view(item, on, state, ch)
+    v.pick = item.pick
+    return v
 CLASH_STATES = {"applied": "kept off", "not applied": "kept off at the next apply",
                 "nothing to do": "kept off", "off": "left as you have it",
                 "off, still applied": "kept off until the next apply"}

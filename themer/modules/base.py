@@ -45,6 +45,8 @@ class Item:
                machine, not part of the profile: switching it on adds it to the
                overlay's [add]), "incompatible" (clashes, can't run here)
     addable    switching it on/off adds it to / takes it out of the overlay's [add]
+    pick       in an area that uses one of several (the shell theme): the name this item
+               is picked by, stored in the overlay's [choose] <area> = "<name>"
     """
     key: str
     title: str
@@ -54,6 +56,7 @@ class Item:
     locked: bool = False
     group: str = ""
     addable: bool = False
+    pick: str | None = None
 
     @property
     def module(self) -> str:
@@ -86,6 +89,8 @@ class Module:
     summary: ClassVar[str] = ""        # one line: what this area of the desktop is
     # The section(s)/folders that switch this module on; empty = always runs.
     triggers: ClassVar[tuple[str, ...]] = ()
+    # Headings for item groups this area uses besides the shared ones ({group: title}).
+    groups: ClassVar[dict[str, str]] = {}
 
     def active(self, pc: PlanContext) -> bool:
         if not module_enabled(pc.config, self.name):            # the user turned it off
@@ -104,6 +109,20 @@ class Module:
         """The parts of this area the profile has. Reads the profile only: no downloads,
         no desktop state, so it's cheap and works offline."""
         return []
+
+    def picked(self, profile: Profile, paths: Paths) -> str | None:
+        """For an area that uses one of several items: the name in use (the overlay's
+        [choose] pick, or the profile's default). None for every other area."""
+        return None
+
+    def pick_default(self, profile: Profile, paths: Paths) -> str | None:
+        """What's used when nothing is picked (None for areas without picks)."""
+        return None
+
+    def running(self, dconf: DconfBackend) -> str | None:
+        """For an area of picks: the one the desktop uses right now, whoever set it
+        (None when that can't be told)."""
+        return None
 
     def checks(self, pc: PlanContext) -> list[Finding]:
         """Extra health checks for doctor (ledger entries are checked separately)."""

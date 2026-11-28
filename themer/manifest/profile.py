@@ -9,7 +9,8 @@ whole folder like "extensions/foo@bar") are hidden in every layer: that's how
 an item the user switched off disappears from planning (see manifest/toggles.py).
 `disabled` holds the item keys from the overlay's [disable] table, as written;
 `added` the extension uuids from its [add] table (each also becomes an
-[[extension]] with source = "installed" in the manifest).
+[[extension]] with source = "installed" in the manifest); `chosen` its [choose]
+table: in an area that uses one of several (the shell theme), the one picked.
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ class Profile:
     disabled: tuple[str, ...] = ()
     added: tuple[str, ...] = ()
     resolve: dict = field(default_factory=dict)     # the overlay's [resolve]: {uuid: choice}
+    chosen: dict = field(default_factory=dict)      # the overlay's [choose]: {area: name}
 
     # --- metadata ---------------------------------------------------------
     @property

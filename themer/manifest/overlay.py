@@ -17,6 +17,9 @@
     "dash-to-dock@micxgx.gmail.com" = "mine"    # your copy (or "profile": the profile's)
     "ubuntu-dock@ubuntu.com" = "off"            # keep off while applied (or "keep": leave it)
 
+    [choose]                            # where the profile has several and one is used: your pick
+    shell = "Graphite-Solid"            # one of the profile's shell themes (shell/<Name>/)
+
 The file may hold anything else an overlay can (extra [[extension]] tables,
 settings, comments). Writing touches only these tables and keeps the rest
 of the text exactly as it was; the result is parsed again before it's saved,
@@ -58,17 +61,29 @@ def read_added(path: Path) -> list[str]:
     return [str(k) for k in _load(path).get("add", {}).get("extensions", [])]
 
 
+def read_chosen(path: Path) -> dict[str, str]:
+    """The [choose] picks: {area: name}."""
+    return {str(k): str(v) for k, v in _load(path).get("choose", {}).items()}
+
+
 def read_resolve(path: Path) -> dict[str, str]:
     """The [resolve] answers: {uuid: choice}."""
     return {str(k): str(v) for k, v in _load(path).get("resolve", {}).items()}
+
+
+_BARE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _key(k: str) -> str:
+    """A TOML key: bare when it can be (shell), quoted otherwise (uuids with @ and .)."""
+    return k if _BARE.match(k) else json.dumps(k, ensure_ascii=False)
 
 
 def _table(name: str, values) -> str:
     if not values:
         return ""
     if isinstance(values, dict):
-        body = "".join(f"{json.dumps(k, ensure_ascii=False)} = {json.dumps(v, ensure_ascii=False)}\n"
-                       for k, v in values.items())
+        body = "".join(f"{_key(k)} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in values.items())
         return f"[{name}]\n{body}"
     body = "".join(f"  {json.dumps(v, ensure_ascii=False)},\n" for v in values)
     return f"[{name}]\n{TABLES[name]} = [\n{body}]\n"
@@ -91,13 +106,15 @@ def _set(text: str, name: str, values) -> str:
 
 
 def render(text: str, keys: list[str], added: list[str] | None = None,
-           resolve: dict[str, str] | None = None) -> str:
-    """text with its [disable] table listing keys ([add] and [resolve] too, when given)."""
+           resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None) -> str:
+    """text with its [disable] table listing keys ([add], [resolve], [choose] too, when given)."""
     out = _set(text, "disable", keys)
     if added is not None:
         out = _set(out, "add", added)
     if resolve is not None:
         out = _set(out, "resolve", resolve)
+    if chosen is not None:
+        out = _set(out, "choose", chosen)
     out = re.sub(r"\n{3,}", "\n\n", out)
     try:
         tomllib.loads(out)
@@ -107,16 +124,16 @@ def render(text: str, keys: list[str], added: list[str] | None = None,
 
 
 def write(path: Path, keys: list[str], added: list[str] | None = None,
-          resolve: dict[str, str] | None = None) -> None:
-    """Save the [disable] keys, and [add] / [resolve] when given (None keeps them)."""
+          resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None) -> None:
+    """Save the [disable] keys, and [add] / [resolve] / [choose] when given (None keeps them)."""
     text = path.read_text() if path.is_file() else ""
-    if not keys and not added and not resolve and not text:
+    if not keys and not added and not resolve and not chosen and not text:
         return
-    atomic_write(path, render(text, keys, added, resolve))
+    atomic_write(path, render(text, keys, added, resolve, chosen))
 
 
 def update(path: Path, disabled: list[str] | None = None, added: list[str] | None = None,
-           resolve: dict[str, str] | None = None) -> None:
+           resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None) -> None:
     """Change some tables, keep the others as they are."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    write(path, read(path) if disabled is None else disabled, added, resolve)
+    write(path, read(path) if disabled is None else disabled, added, resolve, chosen)

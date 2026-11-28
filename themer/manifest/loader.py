@@ -17,6 +17,8 @@ MANIFEST = "theme.toml"
 OVERLAY_MANIFEST = "overlay.toml"
 LOCKFILE = "themer.lock"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+# item keys that were renamed: an overlay written before keeps meaning the same thing
+RENAMED_KEYS = {"shell/theme": "shell"}     # the one shell theme item became the area (one theme per folder)
 
 
 def search_path(paths: Paths, config: dict) -> list[Path]:
@@ -84,6 +86,7 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
     disabled: list[str] = []
     added: list[str] = []
     resolve: dict[str, str] = {}
+    chosen: dict[str, str] = {}
     if with_overlay:
         ov = paths.overlay(pid)
         if ov.is_dir():
@@ -92,15 +95,17 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
                 top = read_toml(ov / OVERLAY_MANIFEST)
                 top.pop("theme", None)
                 schema.validate(top, ov / OVERLAY_MANIFEST, overlay=True)
-                disabled = [str(k) for k in top.pop("disable", {}).get("items", [])]
+                disabled = [RENAMED_KEYS.get(str(k), str(k)) for k in top.pop("disable", {}).get("items", [])]
                 added = [str(u) for u in top.pop("add", {}).get("extensions", [])]
                 resolve = {str(k): str(v) for k, v in top.pop("resolve", {}).items()}
+                chosen = {str(k): str(v) for k, v in top.pop("choose", {}).items()}
                 manifest = merge(manifest, top)
     added = list(dict.fromkeys(added))
     if added:
         manifest = add_extensions(manifest, added)
     return Profile(id=pid, root=root, manifest=manifest, layers=layers, lock=lock,
-                   disabled=tuple(dict.fromkeys(disabled)), added=tuple(added), resolve=resolve)
+                   disabled=tuple(dict.fromkeys(disabled)), added=tuple(added), resolve=resolve,
+                   chosen=chosen)
 
 
 def add_extensions(manifest: dict, uuids: list[str]) -> dict:

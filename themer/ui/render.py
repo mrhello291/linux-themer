@@ -23,7 +23,7 @@ MIN_ROWS, MIN_COLS = 16, 64
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
                "fails to start": "error", "kept off": "dim", "can't run here": "dim",
                "off, still applied": "warn", "partly applied": "warn", "not applied": "info",
-               "out of date": "info"}
+               "out of date": "info", "undone at the next apply": "warn", "in use": "ok", "in use, set outside themer": "warn"}
 STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
                 "unknown": "dim"}
 
@@ -31,7 +31,7 @@ HELP = [
     ("↑ ↓  j k", "move"),
     ("→ ← Tab", "areas · items · details"),
     ("Enter", "show what the item changes"),
-    ("Space  x", "switch the area or item off / on"),
+    ("Space  x", "switch the area or item off / on, or pick it"),
     ("s", "save the switches to your overlay"),
     ("a", "save, then apply the profile (asks first)"),
     ("u", "drop unsaved switches"),
@@ -41,6 +41,7 @@ HELP = [
 
 LEGEND = [
     ("[x]  [ ]", "switched on · switched off by you"),
+    ("(•)  ( )", "in use · Space picks it (one per area)"),
     (" - ", "part of its area: can't be switched alone"),
     ("●  ○", "area on · area switched off"),
     ("bold row", "what's selected in a pane that isn't focused"),
@@ -102,6 +103,11 @@ GROUP_TITLES = {"conflicts": "Conflicts · 1 / 2 to choose, s to save",
 
 def item_state(st: State, item) -> tuple[str, str]:
     """The state column, with switches that aren't saved yet shown as what they'll do."""
+    if item.pick is not None:
+        on = st.item_on(item)
+        if on != item.on:
+            return ("→ in use (unsaved)" if on else "→ not in use (unsaved)"), "warn"
+        return item.state, STATE_STYLE.get(item.state, "dim")
     if item.choices:
         mine = st.choice_of(item)
         if mine and mine != item.choice:
@@ -123,6 +129,8 @@ def label_of(item, value: str) -> str:
 
 def item_mark(st: State, item, area=None) -> str:
     on = st.item_on(item, area)
+    if item.pick is not None:
+        return "(•)" if on else "( )"
     if item.group == "conflicts":
         return " ? "
     if item.group == "incompatible" and item.choices:
@@ -150,7 +158,8 @@ def draw(scr, st: State) -> None:
         scr.put(0, cols - len(hint), hint, "bar")
 
     body_top, body_h = 1, rows - 2
-    left_w = min(max([len(a.title) for a in st.areas] + [10]) + 9, max(cols // 3, 20))
+    left_w = min(max([len(a.title) + max(len(area_tag(st, a)) - 2, 0) for a in st.areas] + [10]) + 9,
+                 max(cols // 3, 20))
     right_x, right_w = left_w, cols - left_w
     _areas(scr, st, body_top, 0, body_h, left_w)
     groups = len({i.group for i in st.items})
@@ -162,6 +171,14 @@ def draw(scr, st: State) -> None:
         _help(scr, rows, cols)
 
 
+def area_tag(st: State, area) -> str:
+    """What the sidebar shows after an area's name: the one in use, or how many items."""
+    if area.picked is not None:
+        return clip(st.pick_of(area) or "", 16)
+    return str(sum(1 for i in area.items      # the profile's own, not everything installed
+                   if i.group in ("", "conflicts") and not i.key.startswith("extensions/off:")))
+
+
 def _areas(scr, st, y, x, h, w):
     box(scr, y, x, h, w, "Areas", st.focus == AREAS)
     inner = w - 2
@@ -170,8 +187,7 @@ def _areas(scr, st, y, x, h, w):
         i = start + n
         on = st.area_on(area)
         mark = "●" if on else "○"
-        count = str(sum(1 for i in area.items      # the profile's own, not everything installed
-                        if i.group in ("", "conflicts") and not i.key.startswith("extensions/off:")))
+        count = area_tag(st, area)
         label = clip(f" {mark} {area.title}", inner - len(count) - 1).ljust(inner - len(count) - 1) + count + " "
         selected = i == st.area_index
         style = "sel" if selected and st.focus == AREAS else ("title" if selected else ("" if on else "dim"))
@@ -196,7 +212,9 @@ def _items(scr, st, y, x, h, w):
     for i, item in enumerate(area.items):
         if item.group != group:
             group = item.group
-            lines.append((GROUP_TITLES.get(group) or f"In {st.catalog.profile_name}", -1))
+            lines.append((area.groups.get(group) or GROUP_TITLES.get(group) or
+                          f"In {st.catalog.profile_name}" + (" · Space picks one" if item.pick is not None
+                                                             else ""), -1))
         lines.append(("", i))
     at = next((n for n, (_, i) in enumerate(lines) if i == st.item_index), 0)
     start = max(0, at - (rows - 1))
@@ -243,6 +261,9 @@ def _details(scr, st, y, x, h, w):
             lines.append((f"  {k}  {label}" + (f"  ({', '.join(tags)})" if tags else ""),
                           "title" if v == now else ""))
         lines.append(("", ""))
+    if item.pick is not None and st.area and not st.item_on(item):
+        lines.append(("Space picks it: GNOME switches to it as soon as it's applied, no logout.", "info"))
+        lines.append(("", ""))
     if item.changes:
         lines.append((f"What it changes ({len(item.changes)}):", "title"))
         for ch in item.changes:
@@ -262,9 +283,10 @@ def _status(scr, st, y, cols):
     off, on = st.pending()
     if st.message:
         text, style = st.message, "warn" if st.confirm_quit else "info"
-    elif off or on or st.decided():
+    elif off or on or st.decided() or st.picks_changed():
         parts = ([f"{len(off)} off"] if off else []) + ([f"{len(on)} back on"] if on else []) + \
-                ([f"{len(st.decided())} decided"] if st.decided() else [])
+                ([f"{len(st.decided())} decided"] if st.decided() else []) + \
+                ([f"{len(st.picks_changed())} picked"] if st.picks_changed() else [])
         text, style = f"Unsaved: {', '.join(parts)} · s save · a save & apply · u undo", "warn"
     else:
         text, style = "Space switch · Enter details · a apply · ? keys and marks · q quit", "dim"

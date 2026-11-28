@@ -62,7 +62,7 @@ def make_profiles(root: Path):
         [flatpak]
         enable = true
     """)
-    write(a / "shell" / "gnome-shell.css", "stage { color: red; }\n")
+    write(a / "shell" / "Alpha" / "gnome-shell" / "gnome-shell.css", "stage { color: red; }\n")
     write(a / "gtk-4.0" / "gtk.css", "window { color: red; }\n")
     write(a / "gtk-4.0" / "settings.ini", "[Settings]\ngtk-hint-font-metrics=1\n")
     write(a / "gtk-3.0" / "gtk.css", "button { color: red; }\n")
@@ -85,7 +85,7 @@ def make_profiles(root: Path):
         [settings]
         "/org/gnome/desktop/interface/color-scheme" = "'prefer-light'"
     """)
-    write(b / "shell" / "gnome-shell.css", "stage { color: blue; }\n")
+    write(b / "shell" / "Beta" / "gnome-shell" / "gnome-shell.css", "stage { color: blue; }\n")
 
 
 class EngineTest(unittest.TestCase):

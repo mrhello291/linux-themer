@@ -16,7 +16,7 @@ SECTIONS: dict[str, dict | type] = {
               "license": str, "homepage": str, "gnome-shell": list, "extends": list},
     "requires": {"gtk-themes": list, "icon-themes": list, "cursor-themes": list,
                  "commands": list, "fonts": list, "packages": list},
-    "shell": {"name": str},
+    "shell": {"default": str},   # shell/<Name>/ are the themes; default = the one used until you pick
     "gtk": {"theme": str, "mode": str, "settings": dict},
     "icons": {"theme": str, "inherits": list, "pack": list, "cursor": str, "cursor-size": int},
     "fonts": {"interface": str, "document": str, "monospace": str, "titlebar": str,
@@ -36,9 +36,10 @@ SECTIONS: dict[str, dict | type] = {
     "disable": {"items": list},   # overlay.toml only: items the user switched off
     "add": {"extensions": list},  # overlay.toml only: installed extensions the user added
     "resolve": dict,              # overlay.toml only: {uuid: choice} answers to extension conflicts
+    "choose": dict,               # overlay.toml only: {area: name}, the one picked where one of several is used
 }
 
-OVERLAY_ONLY = ("disable", "add", "resolve")
+OVERLAY_ONLY = ("disable", "add", "resolve", "choose")
 RESOLVE_CHOICES = ("mine", "profile", "off", "keep")
 
 ITEM_KEYS = {
@@ -76,6 +77,10 @@ def validate(data: dict, file: Path, overlay: bool = False) -> None:
                 if choice not in RESOLVE_CHOICES:
                     raise ManifestError(f"{file}: [resolve] {uuid} = {choice!r}: choose one of "
                                         f"{', '.join(RESOLVE_CHOICES)}")
+        if section == "choose":
+            for area, picked in value.items():
+                if not isinstance(picked, str):
+                    raise ManifestError(f"{file}: [choose] {area} should be a name in quotes")
         spec = SECTIONS.get(section)
         if spec is None:
             raise ManifestError(f"{file}: unknown section [{section}] "

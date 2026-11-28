@@ -14,9 +14,6 @@ homepage = "https://github.com/mrhello291/linux-themer"
 gtk-themes = ["Yaru-sage-dark"]
 packages = ["yaru-theme-gtk", "gnome-shell-extensions"]
 
-[shell]
-name = "Graphite"
-
 [gtk]
 theme = "Yaru-sage-dark"     # GTK 3 base; gtk-3.0/gtk.css recolours its sage accent to slate
 
@@ -125,7 +122,7 @@ fix-icons = true
 # What `themer show` / `themer ui` say about parts that have no description of their own.
 [descriptions]
 "extensions/off:ubuntu-dock@ubuntu.com" = "Clashes with Dash to Dock: two docks would show. Kept off while Graphite is applied, and put back as it was when it's removed"
-"shell/theme" = "Borderless frosted cards on Yaru-dark: top bar, quick settings, calendar, overview, dialogs; slate accent"
+"shell/Graphite" = "Borderless frosted cards on Yaru-dark: top bar, quick settings, calendar, overview, dialogs; slate accent"
 "gtk/gtk-4.0" = "libadwaita apps: translucent chrome, the same titlebar controls everywhere"
 "gtk/gtk-3.0" = "GTK 3 apps: Yaru's sage accent recoloured to slate"
 "gtk/theme" = "GTK 3 apps are drawn with Yaru-sage-dark (gtk-3.0/gtk.css recolours its accent)"
