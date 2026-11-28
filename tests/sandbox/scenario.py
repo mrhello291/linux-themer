@@ -278,6 +278,51 @@ def phase_c(before_tree: dict, before_dconf: str) -> None:
         log("      " + l)
 
 
+def phase_e(before_tree: dict, before_dconf: str) -> None:
+    log("\n== E: a hand-made profile: new, overlay, hooks, wallpaper, home/, dry-run")
+    themer("new", "demo", "--in", str(HOME / "my-profiles"))
+    demo = HOME / "my-profiles" / "demo"
+    check((demo / "theme.toml").exists(), "themer new scaffolded a profile")
+    (demo / "shell" / "gnome-shell.css").write_text("stage { color: red; }\n")
+    (demo / "wallpapers").mkdir()
+    (demo / "wallpapers" / "day.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    (demo / "home" / ".config" / "demoapp").mkdir(parents=True)
+    (demo / "home" / ".config" / "demoapp" / "colors.conf").write_text("accent=slate\n")
+    (demo / "hooks").mkdir()
+    (demo / "hooks" / "apply").write_text('#!/bin/sh\necho ran > "$THEMER_HOME/hook-ran"\n')
+    (demo / "hooks" / "remove").write_text('#!/bin/sh\nrm -f "$THEMER_HOME/hook-ran"\n')
+    for h in ("apply", "remove"):
+        (demo / "hooks" / h).chmod(0o755)
+    with open(demo / "theme.toml", "a") as f:
+        f.write('\n[wallpaper]\nfile = "wallpapers/day.svg"\n')
+    # the user's own layer: replaces the shell CSS, adds a setting
+    ov = HOME / ".config/themer/overlay/demo"
+    (ov / "shell").mkdir(parents=True)
+    (ov / "shell" / "gnome-shell.css").write_text("stage { color: blue; }\n")
+    (ov / "overlay.toml").write_text('[settings]\n"/org/gnome/desktop/interface/clock-show-seconds" = "true"\n')
+
+    snap = (dconf_dump(), tree())
+    res = themer("apply", "demo", "--dry-run")
+    check("would apply" in res.stdout and (dconf_dump(), tree()) == snap, "--dry-run changes nothing")
+    themer("apply", "demo", "--allow-hooks")
+    check((HOME / "hook-ran").exists(), "hook ran (with --allow-hooks)")
+    check((HOME / ".themes/Demo/gnome-shell/gnome-shell.css").read_text() == "stage { color: blue; }\n",
+          "overlay CSS wins over the profile's")
+    check(dconf_read("/org/gnome/desktop/interface/clock-show-seconds") == "true", "overlay setting applied")
+    check("day.svg" in dconf_read("/org/gnome/desktop/background/picture-uri"), "wallpaper set")
+    check((HOME / ".config/demoapp/colors.conf").is_symlink(), "home/ file linked")
+    themer("doctor", "--online", rc=None)
+    themer("remove")
+    check(not (HOME / "hook-ran").exists(), "hook's undo ran on remove")
+    check(not (HOME / ".config/demoapp").exists(), "home/ file and its new folder removed")
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after removing the hand-made profile" + ("" if not t else f": {t[:6]}"))
+    d = [l for l in diff_dconf(snap[0], dconf_dump())]
+    check(not d, "dconf back to before the hand-made profile" + ("" if not d else f": {d[:6]}"))
+    shutil.rmtree(HOME / "my-profiles")
+    shutil.rmtree(HOME / ".config/themer/overlay")
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -295,6 +340,7 @@ def main() -> int:
     if "--quick" not in sys.argv:
         phase_b(before_tree)
     phase_c(before_tree, before_dconf)
+    phase_e(before_tree, before_dconf)
     phase_d()
     log(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED:'}")
     for f in FAILS:
