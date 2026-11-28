@@ -82,6 +82,9 @@ class App:
                            shell_major=shell.major(), offline=self.offline,
                            facts={"pins": Pins(profile.lock if lock_override is None else lock_override)})
 
+    def extension_states(self) -> dict[str, dict] | None:
+        return shell.list_extensions()
+
     def profile_info(self, profile: Profile) -> dict:
         return {**profile.info(), "applied_at": int(time.time()), "gnome_shell": shell.version()}
 

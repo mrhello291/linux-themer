@@ -27,6 +27,7 @@ from themer.manifest.profile import Profile
 from themer.modules import MODULES
 from themer.modules.base import Item
 from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, op_class
+from themer.state import extensions as records
 from themer.state.ledger import Ledger
 
 KIND_VERBS = {"link": "link", "copy": "copy", "block": "add to", "keyfile": "set", "json": "set",
@@ -56,6 +57,8 @@ class ItemView:
     on: bool
     state: str
     changes: list[Change] = field(default_factory=list)
+    group: str = ""            # "", "installed", "incompatible" (see modules/base.py Item)
+    addable: bool = False
 
     @property
     def area(self) -> str:
@@ -82,6 +85,7 @@ class Catalog:
     unknown: list[str]         # [disable] keys that match nothing in the profile
     areas: list[AreaView]
     notes: list[str] = field(default_factory=list)
+    added: list[str] = field(default_factory=list)     # the overlay's [add] extensions
 
     def item(self, key: str) -> ItemView | None:
         for area in self.areas:
@@ -196,6 +200,8 @@ def build(app, profile: Profile | None = None) -> Catalog:
         return out
 
     disabled = set(full.disabled)
+    live = extension_states(app)
+    failed = records.failures(paths)
     areas_out = []
     for area in area_list:
         name = area.name
@@ -203,9 +209,15 @@ def build(app, profile: Profile | None = None) -> Catalog:
                    and full.section("modules").get(name) is not False)
         views = []
         for item in area.items:
+            if item.group or item.addable:
+                # added ones (group "") are part of the profile; merely installed ones aren't on
+                on = area_on and item.key not in disabled and item.group != "installed"
+                views.append(_extension_view(item, on, changes_for, live, failed, ctx))
+                continue
             on = area_on and item.key not in disabled and area.module.active(pc)
             ch = changes_for(item.key, on)
             views.append(_view(item, on, _state(on, ch, errors.get(name, "")), ch))
+        views.sort(key=lambda v: GROUP_ORDER.get(v.group, 0))
         # ops tagged with the area only, and leftovers from items that no longer exist
         rest = changes_for(name, area_on)
         for key in [k for k in leftovers if k.split("/", 1)[0] == name]:
@@ -225,8 +237,62 @@ def build(app, profile: Profile | None = None) -> Catalog:
         areas_out.append(AreaView("(earlier)", "Earlier changes", "Removed at the next apply", True,
                                   [_view(other, True, _state(True, ch, ""), ch)]))
     return Catalog(full.id, full.name, applied, active["id"] if active else None, sorted(disabled),
-                   catalog.unknown(full.disabled, area_list), areas_out, list(dict.fromkeys(quiet.warnings + pc.notices)))
+                   catalog.unknown(full.disabled, area_list), areas_out,
+                   list(dict.fromkeys(quiet.warnings + pc.notices)), list(full.added))
+
+
+GROUP_ORDER = {"": 0, "installed": 1, "incompatible": 2}
+CLASH_STATES = {"applied": "kept off", "not applied": "kept off at the next apply",
+                "nothing to do": "kept off", "off": "left as you have it",
+                "off, still applied": "kept off until the next apply"}
+
+
+def extension_states(app) -> dict[str, dict]:
+    """The running shell's view of every extension ({} without a shell, or an app
+    that can't ask one)."""
+    ask = getattr(app, "extension_states", None)
+    return (ask() if ask else None) or {}
+
+
+def _extension_view(item: Item, on: bool, changes_for, live: dict, failed: dict, ctx) -> ItemView:
+    """Extension items that aren't plain profile parts: added, installed, incompatible."""
+    uuid = item.key.split("/", 1)[1].removeprefix("off:")
+    info = live.get(uuid, {})
+    group, state, description = item.group, "", item.description
+    if item.group == "incompatible" and item.key.endswith(f"off:{uuid}"):     # a clash the profile declares
+        ch = changes_for(item.key, on)
+        state = CLASH_STATES.get(_state(on, ch, ""), _state(on, ch, ""))
+        return ItemView(item.key, item.title, description, item.source, False, on, state, ch, group)
+    if item.group == "incompatible":                                       # can't run on this GNOME
+        return ItemView(item.key, item.title, description, item.source, True, False,
+                        "can't run here", [], group)
+    ch = changes_for(item.key, True) if on else []
+    if item.key in failed or info.get("state_name") == "error":
+        why = info.get("error") or failed.get(item.key, {}).get("error", "")
+        when = failed.get(item.key, {}).get("when", "")
+        if info.get("state_name") == "error":
+            state = "fails to start"
+        else:
+            state = "failed when switched on" + (f" ({when})" if when else "")
+        if why:
+            description = f"{state[0].upper() + state[1:]}: {why}. " + description
+        if not on:
+            group = "incompatible"
+    if not state:
+        running = info.get("state_name") == "active" if info else uuid in _enabled(ctx)
+        if on:
+            state = _state(True, ch, "")
+        else:
+            state = "on" if running else "off"
+    return ItemView(item.key, item.title, description, item.source, item.locked, on, state, ch, group,
+                    item.addable)
+
+
+def _enabled(ctx) -> list[str]:
+    from themer.platform import gvariant as gv
+    return gv.str_list(ctx.dconf.effective("/org/gnome/shell/enabled-extensions"))
 
 
 def _view(item: Item, on: bool, state: str, changes: list[Change]) -> ItemView:
-    return ItemView(item.key, item.title, item.description, item.source, item.locked, on, state, changes)
+    return ItemView(item.key, item.title, item.description, item.source, item.locked, on, state, changes,
+                    item.group, item.addable)

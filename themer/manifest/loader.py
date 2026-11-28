@@ -82,6 +82,7 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
     if not ID_RE.match(pid):
         raise ManifestError(f"{root}: profile id {pid!r} must be lowercase letters, digits, . _ -")
     disabled: list[str] = []
+    added: list[str] = []
     if with_overlay:
         ov = paths.overlay(pid)
         if ov.is_dir():
@@ -91,9 +92,21 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
                 top.pop("theme", None)
                 schema.validate(top, ov / OVERLAY_MANIFEST, overlay=True)
                 disabled = [str(k) for k in top.pop("disable", {}).get("items", [])]
+                added = [str(u) for u in top.pop("add", {}).get("extensions", [])]
                 manifest = merge(manifest, top)
+    added = list(dict.fromkeys(added))
+    if added:
+        manifest = add_extensions(manifest, added)
     return Profile(id=pid, root=root, manifest=manifest, layers=layers, lock=lock,
-                   disabled=tuple(dict.fromkeys(disabled)))
+                   disabled=tuple(dict.fromkeys(disabled)), added=tuple(added))
+
+
+def add_extensions(manifest: dict, uuids: list[str]) -> dict:
+    """[add] extensions → [[extension]] tables that only switch on what's installed."""
+    exts = list(manifest.get("extension", []))
+    have = {e.get("uuid") for e in exts}
+    exts += [{"uuid": u, "source": "installed", "added": True} for u in uuids if u not in have]
+    return {**manifest, "extension": exts}
 
 
 def _load_chain(root: Path, paths: Paths, config: dict, stack: list[str]):

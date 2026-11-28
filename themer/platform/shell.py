@@ -87,3 +87,41 @@ def install_remote(uuid: str) -> str | None:
     """Ask the shell to install from extensions.gnome.org (shows a dialog, loads at once)."""
     res = _ext_call("InstallRemoteExtension", GLib.Variant("(s)", (uuid,)), "(s)", timeout=120000)
     return res[0] if res else None
+
+
+def list_extensions() -> dict[str, dict] | None:
+    """{uuid: info} for every extension the running shell knows (None if no shell).
+
+    The shell learns about extensions at login: one installed later isn't listed
+    until the next login, which is how "starts after you log out" is told apart."""
+    if not running():
+        return None
+    res = _ext_call("ListExtensions", None, "(a{sa{sv}})")
+    if res is None:
+        return None
+    out = {}
+    for uuid, info in res[0].items():
+        info = dict(info)
+        state = int(info.get("state", 0))
+        info["state_name"] = STATES.get(state, str(state))
+        out[uuid] = info
+    return out
+
+
+def extension_errors(uuid: str) -> list[str]:
+    res = _ext_call("GetExtensionErrors", GLib.Variant("(s)", (uuid,)), "(as)")
+    return list(res[0]) if res else []
+
+
+def pid() -> int | None:
+    """The running shell's process id: a different one later means the shell restarted."""
+    bus = _bus()
+    if not bus or not running():
+        return None
+    try:
+        res = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                            "GetConnectionUnixProcessID", GLib.Variant("(s)", ("org.gnome.Shell",)),
+                            GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 2000, None)
+        return int(res.unpack()[0])
+    except GLib.Error:
+        return None

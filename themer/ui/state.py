@@ -14,11 +14,17 @@ from themer.inspect.view import AreaView, Catalog, ItemView
 AREAS, ITEMS, DETAILS = "areas", "items", "details"
 
 
+def uuid_of(item: ItemView) -> str:
+    return item.key.split("/", 1)[1]
+
+
 @dataclass
 class State:
     catalog: Catalog
     saved: list[str]                       # disabled keys, as in overlay.toml
     wanted: list[str] = field(default_factory=list)   # disabled keys, as switched here
+    saved_added: list[str] = field(default_factory=list)    # [add] extension uuids, as saved
+    wanted_added: list[str] = field(default_factory=list)   # … as switched here
     focus: str = AREAS
     area_index: int = 0
     item_index: int = 0
@@ -29,7 +35,8 @@ class State:
 
     @classmethod
     def new(cls, catalog: Catalog) -> "State":
-        return cls(catalog, list(catalog.disabled), list(catalog.disabled))
+        return cls(catalog, list(catalog.disabled), list(catalog.disabled),
+                   list(catalog.added), list(catalog.added))
 
     def reload(self, catalog: Catalog) -> None:
         """A fresh catalog (after saving or applying); keeps the cursor where it was."""
@@ -38,6 +45,8 @@ class State:
         self.catalog = catalog
         self.saved = list(catalog.disabled)
         self.wanted = list(catalog.disabled)
+        self.saved_added = list(catalog.added)
+        self.wanted_added = list(catalog.added)
         names = [a.name for a in catalog.areas]
         self.area_index = names.index(area) if area in names else min(self.area_index, len(names) - 1)
         keys = [i.key for i in self.items]
@@ -72,6 +81,10 @@ class State:
         area = area or self.area
         if area and not self.area_on(area):
             return False
+        if item.addable:
+            return uuid_of(item) in self.wanted_added
+        if item.group == "incompatible" and item.locked:
+            return False
         if item.locked:
             return True
         if item.key in self.wanted:
@@ -82,6 +95,8 @@ class State:
         """(keys to switch off, keys to switch back on) compared with what's saved."""
         off = [k for k in self.wanted if k not in self.saved]
         on = [k for k in self.saved if k not in self.wanted]
+        on += [f"extensions/{u}" for u in self.wanted_added if u not in self.saved_added]
+        off += [f"extensions/{u}" for u in self.saved_added if u not in self.wanted_added]
         return off, on
 
     @property
@@ -93,6 +108,12 @@ class State:
         if self.focus == AREAS and self.area:
             key, what = self.area.name, self.area.title
         elif self.focus in (ITEMS, DETAILS) and self.item:
+            if self.item.addable:
+                self._toggle_added(self.item)
+                return
+            if self.item.group == "incompatible" and self.item.locked:
+                self.message = f"{self.item.title} can't run here: {self.item.description.split('. ')[0]}"
+                return
             if self.item.locked:
                 self.message = f"{self.item.title} is part of its area: switch the whole area off instead"
                 return
@@ -108,6 +129,16 @@ class State:
         else:
             self.wanted.append(key)
             self.message = f"{what}: off (not saved yet)" if key not in self.saved else ""
+
+    def _toggle_added(self, item: ItemView) -> None:
+        uuid = uuid_of(item)
+        if uuid in self.wanted_added:
+            self.wanted_added.remove(uuid)
+            self.message = f"{item.title}: taken out of {self.catalog.profile_name} (not saved yet)"
+        else:
+            self.wanted_added.append(uuid)
+            self.message = (f"{item.title}: added (not saved yet) · its code isn't checked by themer; "
+                            "if it fails when switched on, themer offers to switch it back off")
 
     # --- keys ---------------------------------------------------------------
     def key(self, k: str) -> str | None:
@@ -151,6 +182,7 @@ class State:
             self.toggle()
         elif k == "u":
             self.wanted = list(self.saved)
+            self.wanted_added = list(self.saved_added)
             self.message = "Unsaved switches dropped"
         elif k == "s":
             return "save" if self.dirty else self._nothing()

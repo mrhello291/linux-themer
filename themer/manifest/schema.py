@@ -34,7 +34,10 @@ SECTIONS: dict[str, dict | type] = {
     "modules": dict,
     "descriptions": dict,     # item key → one line shown by `themer show` / `themer ui`
     "disable": {"items": list},   # overlay.toml only: items the user switched off
+    "add": {"extensions": list},  # overlay.toml only: installed extensions the user added
 }
+
+OVERLAY_ONLY = ("disable", "add")
 
 ITEM_KEYS = {
     "font": {"family": str, "source": ANY, "sha256": ANY, "files": list, "strip": int, "remove": bool,
@@ -64,8 +67,8 @@ def validate(data: dict, file: Path, overlay: bool = False) -> None:
     for section, value in data.items():
         if section.startswith("_"):
             continue
-        if section == "disable" and not overlay:
-            raise ManifestError(f"{file}: [disable] belongs in your overlay.toml, not in a profile")
+        if section in OVERLAY_ONLY and not overlay:
+            raise ManifestError(f"{file}: [{section}] belongs in your overlay.toml, not in a profile")
         spec = SECTIONS.get(section)
         if spec is None:
             raise ManifestError(f"{file}: unknown section [{section}] "

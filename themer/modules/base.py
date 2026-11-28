@@ -41,6 +41,10 @@ class Item:
     key        stable id, "<module>/<name>"; what [disable] in overlay.toml lists
     switches   what switching it off means (manifest/toggles.py)
     locked     can't be switched off on its own (switch the whole area off instead)
+    group      where it's listed in its area: "" (the profile's), "installed" (on this
+               machine, not part of the profile: switching it on adds it to the
+               overlay's [add]), "incompatible" (clashes, can't run here)
+    addable    switching it on/off adds it to / takes it out of the overlay's [add]
     """
     key: str
     title: str
@@ -48,6 +52,8 @@ class Item:
     source: str = ""                  # where it comes from: "extensions.gnome.org", "dconf/desktop.ini" …
     switches: tuple[Switch, ...] = ()
     locked: bool = False
+    group: str = ""
+    addable: bool = False
 
     @property
     def module(self) -> str:

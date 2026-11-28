@@ -21,9 +21,22 @@ from themer.core.errors import ThemerError
 from themer.inspect import view
 from themer.manifest import loader, overlay
 from themer.modules import BY_NAME
+from themer.state import extensions as records
 
 MARK = {True: "[x]", False: "[ ]"}
+GROUP_TITLES = {"installed": "Installed here, not part of the profile (`themer enable <key>` adds one)",
+                "incompatible": "Known incompatibilities"}
+
+
+def item_mark(it) -> str:
+    """[x] on · [ ] off · ' - ' part of its area · ' ✗ ' kept off / can't run · ' · ' a clash left alone."""
+    if it.group == "incompatible":
+        return " ✗ " if it.on or it.locked else " · "
+    if it.group == "installed":
+        return " · "
+    return " - " if it.locked else MARK[it.on]
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
+               "fails to start": "error", "can't run here": "dim", "kept off": "dim",
                "off, still applied": "warn", "partly applied": "warn",
                "out of date": "info"}
 STATUS_STYLE = {"ok": "ok", view.TO_APPLY: "info", view.TO_UPDATE: "info", view.TO_UNDO: "warn",
@@ -81,8 +94,12 @@ def run_show(args) -> int:
         if area.error:
             c.say(c.paint(f"  ! couldn't work out its changes: {area.error}", "warn"))
         width = max(len(i.title) for i in area.items)
+        group = ""
         for it in area.items:
-            mark = " - " if it.locked else MARK[it.on]
+            if it.group != group:
+                group = it.group
+                c.say(c.paint(f"  {GROUP_TITLES.get(group, group)}", "bold"))
+            mark = item_mark(it)
             state = c.paint(f"{it.state:<20}", STATE_STYLE.get(it.state, "dim"))
             c.say(f"  {mark} {it.title:<{width}}  {state}" + c.paint(it.key, "dim"))
             if args.what:
@@ -124,28 +141,52 @@ def _show_item(app, cat, key: str) -> int:
 
 # --- enable / disable ------------------------------------------------------------
 def switch(app: App, ref: str | None, keys: list[str], on: bool) -> tuple[str, list[str], list[str]]:
-    """Switch keys on/off in the profile's overlay. Returns (profile id, changed keys, now-disabled keys)."""
+    """Switch keys on/off in the profile's overlay. Returns (profile id, changed keys, now-disabled keys).
+
+    An installed extension that isn't part of the profile is switched on by adding
+    it to the overlay's [add] (and off by taking it out again)."""
     profile = load(app, ref)
     from themer.inspect import catalog
     areas = catalog.areas(profile, app.paths)
     items = catalog.by_key(areas)
-    disabled = list(profile.disabled)
+    disabled, added = list(profile.disabled), list(profile.added)
     for key in keys:
-        if key in items and items[key].locked and not on:
+        it = items.get(key)
+        if it and it.group == "incompatible" and it.locked:
+            raise ThemerError(f"{it.title} can't be switched on: {it.description.split('. ')[0]}")
+        clash = f"extensions/off:{key.split('/', 1)[-1]}"
+        if not it and clash in items:
+            raise ThemerError(f"{profile.name} keeps {items[clash].title} off because it clashes with it; "
+                              f"`themer disable {clash}` stops that")
+        if it and it.locked and not on:
             raise ThemerError(f"{key} is part of its area and can't be switched off alone; "
                               f"switch the area off instead: themer disable {key.split('/', 1)[0]}")
-        if key not in items and key not in BY_NAME and not (on and key in disabled):
+        if it and it.group == "installed" and not on:
+            raise ThemerError(f"{it.title} isn't part of {profile.name}, so themer leaves it as you have it")
+        if not it and key not in BY_NAME and not (on and key in disabled):
             raise ThemerError(f"no item or area {key!r} in {profile.id} (see `themer show`)")
-    if on:
-        changed = [k for k in keys if k in disabled]
-        disabled = [k for k in disabled if k not in keys]
-    else:
-        changed = [k for k in keys if k not in disabled]
-        disabled += changed
+    changed = []
+    for key in keys:
+        it = items.get(key)
+        if it and it.addable:
+            uuid = key.split("/", 1)[1]
+            if on and uuid not in added:
+                added.append(uuid)
+                records.forget_failure(app.paths, uuid)     # a fresh try; the apply checks it again
+                changed.append(key)
+            elif not on and uuid in added:
+                added.remove(uuid)
+                changed.append(key)
+        elif on and key in disabled:
+            disabled.remove(key)
+            changed.append(key)
+        elif not on and key not in disabled:
+            disabled.append(key)
+            changed.append(key)
     if changed:
         folder = app.paths.overlay(profile.id)
         folder.mkdir(parents=True, exist_ok=True)
-        overlay.write(folder / loader.OVERLAY_MANIFEST, disabled)
+        overlay.write(folder / loader.OVERLAY_MANIFEST, disabled, added)
     return profile.id, changed, disabled
 
 
@@ -190,7 +231,10 @@ class Session:
         app = App(self.args)
         f = app.paths.overlay(self.profile_id) / loader.OVERLAY_MANIFEST
         f.parent.mkdir(parents=True, exist_ok=True)
-        overlay.write(f, st.wanted)
+        overlay.write(f, st.wanted, st.wanted_added)
+        for uuid in st.wanted_added:
+            if uuid not in st.saved_added:
+                records.forget_failure(app.paths, uuid)
         return app.paths.show(f)
 
     def apply(self) -> int:

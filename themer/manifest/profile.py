@@ -7,7 +7,9 @@ profile layout, the last layer that has it wins.
 `masked` paths (relative to the profile layout, e.g. "dconf/ptyxis.ini" or a
 whole folder like "extensions/foo@bar") are hidden in every layer: that's how
 an item the user switched off disappears from planning (see manifest/toggles.py).
-`disabled` holds the item keys from the overlay's [disable] table, as written.
+`disabled` holds the item keys from the overlay's [disable] table, as written;
+`added` the extension uuids from its [add] table (each also becomes an
+[[extension]] with source = "installed" in the manifest).
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ class Profile:
     lock: dict = field(default_factory=dict)
     masked: frozenset[str] = frozenset()
     disabled: tuple[str, ...] = ()
+    added: tuple[str, ...] = ()
 
     # --- metadata ---------------------------------------------------------
     @property

@@ -21,6 +21,7 @@ from themer.ui.state import AREAS, DETAILS, ITEMS, State
 
 MIN_ROWS, MIN_COLS = 16, 64
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
+               "fails to start": "error", "kept off": "dim", "can't run here": "dim",
                "off, still applied": "warn", "partly applied": "warn", "not applied": "info",
                "out of date": "info"}
 STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
@@ -43,6 +44,8 @@ LEGEND = [
     (" - ", "part of its area: can't be switched alone"),
     ("●  ○", "area on · area switched off"),
     ("bold row", "what's selected in a pane that isn't focused"),
+    (" ·   [+]", "installed, not in the profile · added (Space)"),
+    (" ✗ ", "kept off (a clash), or can't run on this GNOME"),
     ("applied", "everything it changes is in place"),
     ("out of date", "in place; the next apply updates it"),
     ("partly", "some of its changes are in place, some aren't"),
@@ -91,12 +94,27 @@ def box(scr, y: int, x: int, h: int, w: int, title: str = "", focused: bool = Fa
         scr.put(y, x + 2, " " + clip(title, w - 6) + " ", "title" if focused else "")
 
 
+GROUP_TITLES = {"installed": "Installed here · Space adds one to the profile",
+                "incompatible": "Known incompatibilities"}
+
+
 def item_state(st: State, item) -> tuple[str, str]:
     """The state column, with switches that aren't saved yet shown as what they'll do."""
     on = st.item_on(item)
+    if item.addable and on != item.on:
+        return ("→ added (unsaved)" if on else "→ taken out (unsaved)"), "warn"
     if on != item.on and not item.locked:
         return ("→ on (unsaved)" if on else "→ off (unsaved)"), "warn"
     return item.state, STATE_STYLE.get(item.state, "dim")
+
+
+def item_mark(st: State, item, area=None) -> str:
+    on = st.item_on(item, area)
+    if item.group == "incompatible":
+        return " ✗ " if on or item.locked else " · "
+    if item.group == "installed":
+        return "[+]" if on else " · "
+    return " - " if item.locked else ("[x]" if on else "[ ]")
 
 
 def draw(scr, st: State) -> None:
@@ -118,7 +136,8 @@ def draw(scr, st: State) -> None:
     left_w = min(max([len(a.title) for a in st.areas] + [10]) + 9, max(cols // 3, 20))
     right_x, right_w = left_w, cols - left_w
     _areas(scr, st, body_top, 0, body_h, left_w)
-    list_h = min(max(len(st.items) + 3, 6), max(body_h // 2, 6))
+    groups = len({i.group for i in st.items})
+    list_h = min(max(len(st.items) + groups + 3, 6), max(body_h // 2, 6))
     _items(scr, st, body_top, right_x, list_h, right_w)
     _details(scr, st, body_top + list_h, right_x, body_h - list_h, right_w)
     _status(scr, st, rows - 1, cols)
@@ -134,7 +153,7 @@ def _areas(scr, st, y, x, h, w):
         i = start + n
         on = st.area_on(area)
         mark = "●" if on else "○"
-        count = str(len(area.items))
+        count = str(sum(1 for i in area.items if not i.group))   # the profile's own, not all installed
         label = clip(f" {mark} {area.title}", inner - len(count) - 1).ljust(inner - len(count) - 1) + count + " "
         selected = i == st.area_index
         style = "sel" if selected and st.focus == AREAS else ("title" if selected else ("" if on else "dim"))
@@ -153,13 +172,26 @@ def _items(scr, st, y, x, h, w):
     rows = h - 2 - (1 if area.error else 0)
     state_w = 20
     title_w = max(min(max(len(i.title) for i in area.items) + 2, inner - state_w - 6), 8)
-    start = max(0, st.item_index - (rows - 1))
-    for n, item in enumerate(area.items[start:start + rows]):
-        i = start + n
+    lines: list[tuple[str, int]] = []          # ("group", -1) headings and ("item", index) rows
+    grouped = any(i.group for i in area.items)
+    group = None if grouped else ""
+    for i, item in enumerate(area.items):
+        if item.group != group:
+            group = item.group
+            lines.append((GROUP_TITLES.get(group) or f"In {st.catalog.profile_name}", -1))
+        lines.append(("", i))
+    at = next((n for n, (_, i) in enumerate(lines) if i == st.item_index), 0)
+    start = max(0, at - (rows - 1))
+    if start and lines[start - 1][1] == -1 and at - start + 1 < rows:
+        start -= 1                             # keep the selected item's heading in view
+    for n, (heading, i) in enumerate(lines[start:start + rows]):
+        if i < 0:
+            scr.put(y + 1 + n, x + 2, clip(heading, inner - 2), "title")
+            continue
+        item = area.items[i]
         on = st.item_on(item, area)
-        mark = " - " if item.locked else ("[x]" if on else "[ ]")
         text, style = item_state(st, item)
-        line = f" {mark} {clip(item.title, title_w).ljust(title_w)} "
+        line = f" {item_mark(st, item, area)} {clip(item.title, title_w).ljust(title_w)} "
         selected = i == st.item_index
         row_style = "sel" if selected and st.focus == ITEMS else ("title" if selected else ("" if on else "dim"))
         scr.put(y + 1 + n, x + 1, line.ljust(inner)[:inner], row_style)

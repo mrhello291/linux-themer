@@ -64,7 +64,37 @@ def conflict_key(uuid: str) -> str:
     return f"extensions/off:{uuid}"
 
 
-SOURCES = {"ego": "extensions.gnome.org", "local": "this profile", "system": "installed with the system"}
+SOURCES = {"ego": "extensions.gnome.org", "local": "this profile", "system": "installed with the system",
+           "installed": "added by you"}
+
+
+def installed_folder(uuid: str, paths) -> Path | None:
+    """Where uuid is installed on this machine: the user's folder first, then the system's."""
+    dest = paths.extensions / uuid
+    return dest if (dest / "metadata.json").exists() else system_copy(uuid)
+
+
+def installed(paths) -> dict[str, Path]:
+    """{uuid: folder} for every extension installed here (the user's copy wins)."""
+    out: dict[str, Path] = {}
+    for base in (paths.extensions, *SYSTEM_DIRS):
+        if not base.is_dir():
+            continue
+        for d in sorted(base.iterdir()):
+            if d.name not in out and (d / "metadata.json").is_file():
+                out[d.name] = d
+    return out
+
+
+def supports(meta: dict, major: str | None) -> bool:
+    supported = [str(s).split(".")[0] for s in meta.get("shell-version", [])]
+    return not major or not supported or major in supported
+
+
+def conflicts(profile) -> list[str]:
+    """[conflicts] uuids, minus any the profile (or the user) switches on itself."""
+    wanted = {e.get("uuid") for e in profile.section("extension", []) if e.get("enable", True)}
+    return [u for u in profile.section("conflicts").get("disable-extensions", []) if u not in wanted]
 
 
 class Extensions(Module):
@@ -81,6 +111,9 @@ class Extensions(Module):
             if not uuid:
                 raise ManifestError("[[extension]] needs a uuid")
             source = ext.get("source") or ("local" if uuid in local_dirs else "ego")
+            if source == "installed" and not installed_folder(uuid, pc.paths):
+                pc.console.warn(f"extension {uuid} (added by you) isn't installed here; left out")
+                continue
             try:
                 ops += tag(self._install(pc, uuid, source, ext, local_dirs), item_key(uuid))
             except SourceError as e:
@@ -88,7 +121,7 @@ class Extensions(Module):
                 continue
             if ext.get("enable", True):
                 ops += tag(enable_extension(uuid), item_key(uuid))
-        for uuid in pc.profile.section("conflicts").get("disable-extensions", []):
+        for uuid in conflicts(pc.profile):
             ops += tag(disable_extension(uuid), conflict_key(uuid))
         return ops
 
@@ -114,17 +147,43 @@ class Extensions(Module):
             if settings.get(uuid):
                 switches += [Switch("file", rel) for rel in settings[uuid]]
                 where += f" · settings in {', '.join(settings[uuid])}"
+            if ext.get("added"):
+                folder = installed_folder(uuid, paths)
+                where = "added by you" + (f" · installed in {paths.show(str(folder.parent))}" if folder
+                                          else " · not installed here")
+                out.append(Item(item_key(uuid), meta.get("name") or _title(uuid),
+                                first_sentence(meta.get("description", "")), where, addable=True))
+                continue
             out.append(Item(item_key(uuid), meta.get("name") or _title(uuid),
                             ext.get("description") or first_sentence(meta.get("description", "")),
                             where, tuple(switches)))
-        for uuid in profile.section("conflicts").get("disable-extensions", []):
+        listed = {e.get("uuid") for e in profile.section("extension", [])}
+        clashing = profile.section("conflicts").get("disable-extensions", [])
+        for uuid in clashing:
+            if uuid in listed:
+                continue
             name = _find_metadata(uuid, {}, paths).get("name") or _title(uuid)
-            out.append(Item(conflict_key(uuid), f"Switch off {name} (clashes)",
-                            f"Not an extension this profile adds: {name} is already on your system and "
-                            "clashes with the profile, so it's switched off while the profile is applied and "
-                            "back on when it's removed. Untick to leave it on.",
+            out.append(Item(conflict_key(uuid), name,
+                            f"Clashes with this profile, so it's kept off while the profile is applied "
+                            f"(and put back as it was when the profile is removed). Switch this off to "
+                            f"leave {name} as you have it.",
                             "[conflicts] in theme.toml",
-                            (Switch("value", "conflicts.disable-extensions", uuid),)))
+                            (Switch("value", "conflicts.disable-extensions", uuid),), group="incompatible"))
+        major = shell.major()
+        for uuid, folder in installed(paths).items():
+            if uuid in listed or uuid in clashing:
+                continue
+            meta = metadata(folder)
+            where = f"installed in {paths.show(str(folder.parent))}"
+            desc = first_sentence(meta.get("description", ""))
+            if not supports(meta, major):
+                made_for = ", ".join(str(s) for s in meta.get("shell-version", []))
+                out.append(Item(item_key(uuid), meta.get("name") or _title(uuid),
+                                f"Not made for GNOME {major} (it lists {made_for}), so GNOME won't run it. "
+                                + desc, where, locked=True, group="incompatible"))
+                continue
+            out.append(Item(item_key(uuid), meta.get("name") or _title(uuid), desc, where,
+                            group="installed", addable=True))
         return out
 
     def _install(self, pc, uuid: str, source: str, ext: dict, local_dirs: dict) -> list:
