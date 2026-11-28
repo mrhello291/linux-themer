@@ -23,15 +23,9 @@ dconf dump / > "$ROOT/real-dconf-before.ini"
 # --- the sandbox ------------------------------------------------------------
 rm -rf "$ROOT/home" "$ROOT/out"
 mkdir -p "$ROOT/home/.config" "$ROOT/out" "$ROOT/cache"
-export HOME="$ROOT/home"
-export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
-export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-export THEMER_CACHE="$ROOT/cache"      # downloads survive between runs
-export THEMER_SANDBOX=1 THEMER_REPO="$REPO" THEMER_OUT="$ROOT/out"
-export PATH="$HOME/.local/bin:$PATH"
-# XDG_CONFIG_HOME must be set before dbus-run-session: the private bus's
-# dconf-service reads it at start, otherwise it writes the REAL ~/.config/dconf.
-unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY SESSION_MANAGER GNOME_SETUP_DISPLAY
+source "$REPO/tests/sandbox/env.sh"
+sandbox_env "$ROOT/home" "$REPO" "$ROOT"
+export THEMER_OUT="$ROOT/out"
 
 set +e
 dbus-run-session -- python3 "$REPO/tests/sandbox/scenario.py" "${@:-graphite}" 2>&1 | tee "$ROOT/out/log.txt"
