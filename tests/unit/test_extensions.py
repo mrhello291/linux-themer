@@ -222,3 +222,104 @@ class NoteTest(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckManyTest(ExtensionsBase):
+    """`themer apply`'s check with several extensions switched on and several broken at once."""
+    ACTIVE = {"state_name": "active"}
+
+    def run_check(self, after, answers=(), yes=False):
+        import argparse
+        import io
+        from themer.commands import apply as apply_cmd
+        from themer.core.console import Console
+        before = {u: self.ACTIVE for u in ("v1@x", "v2@x", "v3@x")}
+        self.app.console = Console(stream=io.StringIO(), color=False)
+        calls = {}
+
+        def fake_switch(app, profile, off, keep_off=()):
+            calls["off"], calls["keep_off"] = sorted(off), sorted(keep_off)
+
+        with mock.patch.object(health, "settle", return_value=after), \
+             mock.patch.object(health, "journal_errors", return_value={}), \
+             mock.patch("themer.commands.apply.switch_back_off", side_effect=fake_switch), \
+             mock.patch("themer.platform.shell.list_extensions", return_value={}), \
+             mock.patch("sys.stdin.isatty", return_value=not yes), \
+             mock.patch("builtins.input", side_effect=list(answers)):
+            apply_cmd.check(self.app, argparse.Namespace(yes=yes), self.full(), before,
+                            ["a@x", "b@x", "c@x"], 0)
+        return calls, self.app.console.stream.getvalue()
+
+    def after(self):
+        err = {"state_name": "error", "error": "boom"}
+        return {"a@x": self.ACTIVE, "b@x": {"state_name": "error", "error": "b fails"}, "c@x": self.ACTIVE,
+                "v1@x": err, "v2@x": err, "v3@x": err}
+
+    def test_a_different_answer_for_each(self):
+        # b failed: switch it back off (y); v1 keep the new (2); v2 both (3); v3 keep the new (2)
+        calls, out = self.run_check(self.after(), ["y", "2", "3", "2"])
+        self.assertEqual(calls, {"off": ["b@x"], "keep_off": ["v1@x", "v3@x"]})
+        self.assertEqual(out.count("Which should stay?"), 3)
+        self.assertIn("v1@x stopped working when themer switched on a@x, c@x", out)   # b isn't blamed
+        self.assertEqual(records.failures(self.paths)["extensions/b@x"]["error"], "b fails")
+
+    def test_keeping_the_old_one_answers_the_rest(self):
+        # b: leave it on (n); v1: keep the new (2); v2: keep the old (1) → a and c go, v1 isn't kept off,
+        # and v3 isn't asked about
+        calls, out = self.run_check(self.after(), ["n", "2", "1"])
+        self.assertEqual(calls, {"off": ["a@x", "c@x"], "keep_off": []})
+        self.assertEqual(out.count("Which should stay?"), 2)
+        self.assertIn("answers the others too (v3@x); nothing more to ask", out)
+
+    def test_yes_keeps_what_was_there(self):
+        calls, out = self.run_check(self.after(), yes=True)
+        self.assertEqual(calls, {"off": ["a@x", "b@x", "c@x"], "keep_off": []})
+        self.assertEqual(out.count("Which should stay?"), 1)          # printed, then answered
+        self.assertIn("→ keep v1@x", out)
+
+    def test_only_failures(self):
+        after = {"a@x": {"state_name": "error", "error": "a"}, "b@x": {"state_name": "error", "error": "b"},
+                 "c@x": self.ACTIVE, **{u: self.ACTIVE for u in ("v1@x", "v2@x", "v3@x")}}
+        calls, out = self.run_check(after, ["y", "n"])
+        self.assertEqual(calls, {"off": ["a@x"], "keep_off": []})
+        self.assertNotIn("Which should stay?", out)
+
+    def test_nothing_wrong(self):
+        after = {"a@x": self.ACTIVE, "b@x": self.ACTIVE, "c@x": self.ACTIVE,
+                 **{u: self.ACTIVE for u in ("v1@x", "v2@x", "v3@x")}}
+        calls, out = self.run_check(after)
+        self.assertEqual(calls, {})
+        self.assertIn("switched on and running: a@x, b@x, c@x", out)
+
+
+class LoadProblemTest(ExtensionsBase):
+    def test_why_gnome_wont_run_it(self):
+        base = self.paths.extensions
+        self.assertIsNone(extensions.load_problem(base / "caffeine@x", "50"))
+        self.assertIn("isn't made for GNOME 50 (it lists 45, 46)", extensions.load_problem(base / "oldie@x", "50"))
+        write(base / "nodesc@x" / "metadata.json", json.dumps({"uuid": "nodesc@x", "name": "N", "shell-version": ["50"]}))
+        self.assertIn("has no description", extensions.load_problem(base / "nodesc@x", "50"))
+        write(base / "wrong@x" / "metadata.json", json.dumps({"uuid": "other@x", "name": "W", "description": "d",
+                                                             "shell-version": ["50"]}))
+        self.assertIn("says uuid 'other@x'", extensions.load_problem(base / "wrong@x", "50"))
+        (base / "empty@x").mkdir()
+        self.assertIn("missing or unreadable", extensions.load_problem(base / "empty@x", "50"))
+        self.assertIsNone(extensions.load_problem(None, "50"))
+
+    def test_the_check_reports_one_the_shell_couldnt_load(self):
+        import argparse
+        import io
+        from themer.commands import apply as apply_cmd
+        from themer.core.console import Console
+        write(self.paths.extensions / "nodesc@x" / "metadata.json",
+              json.dumps({"uuid": "nodesc@x", "name": "No Desc", "shell-version": ["50"]}))
+        self.app.console = Console(stream=io.StringIO(), color=False)
+        with mock.patch.object(health, "settle", return_value={}), \
+             mock.patch.object(health, "journal_errors", return_value={}), \
+             mock.patch("themer.commands.apply.switch_back_off") as back, \
+             mock.patch("themer.platform.shell.list_extensions", return_value={}):
+            apply_cmd.check(self.app, argparse.Namespace(yes=True), self.full(), {}, ["nodesc@x", "caffeine@x"], 0)
+        out = self.app.console.stream.getvalue()
+        self.assertIn("No Desc didn't start: GNOME can't load it: its metadata.json has no description", out)
+        self.assertIn("Caffeine: GNOME loads it at your next login", out)     # fine, just not loaded yet
+        self.assertEqual(back.call_args[0][2], ["nodesc@x"])

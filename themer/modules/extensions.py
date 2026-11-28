@@ -92,6 +92,28 @@ def supports(meta: dict, major: str | None) -> bool:
     return not major or not supported or major in supported
 
 
+REQUIRED = ("uuid", "name", "description", "shell-version")     # GNOME won't load it without these
+
+
+def load_problem(folder: Path | None, major: str | None) -> str | None:
+    """Why GNOME won't run the extension in folder, read from its metadata.json
+    (None: nothing stops it). The shell doesn't even list one it can't load."""
+    if folder is None:
+        return None
+    meta = metadata(folder)
+    if not meta:
+        return "GNOME can't load it: its metadata.json is missing or unreadable"
+    missing = [k for k in REQUIRED if k not in meta]
+    if missing:
+        return f"GNOME can't load it: its metadata.json has no {', '.join(missing)}"
+    if meta.get("uuid") != folder.name:
+        return f"GNOME can't load it: its metadata.json says uuid {meta.get('uuid')!r}, its folder {folder.name!r}"
+    if not supports(meta, major):
+        return (f"it isn't made for GNOME {major} (it lists "
+                f"{', '.join(str(s) for s in meta.get('shell-version', []))})")
+    return None
+
+
 def conflicts(profile) -> list[str]:
     """Extensions kept off while the profile is applied: its [conflicts] (unless the
     user said "keep" in [resolve], or the profile / the user switches it on itself),

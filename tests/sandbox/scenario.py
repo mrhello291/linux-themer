@@ -28,6 +28,11 @@ Phases
                     an extension that breaks a running one: keep the old one (-y),
                     or keep the new one (answered "2" in a pseudo-terminal), which
                     keeps the old one off; remove puts everything back
+  I  many at once : live shell, answers typed into a pseudo-terminal: two decisions
+                    answered against the recommendation (plus the health check's
+                    question that follows); three extensions switched on at once,
+                    one failing and one breaking three running ones, each answered
+                    differently; "keep the old one" ends the questions; remove
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -675,6 +680,180 @@ def phase_h() -> None:
         (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
 
 
+def _breaker(prefix: str, name: str) -> str:
+    return ("import * as Main from 'resource:///org/gnome/shell/ui/main.js';\n"
+            "export default class { enable() { for (const u of Main.extensionManager.getUuids()) "
+            f"if (u.startsWith('{prefix}') && Main.extensionManager.lookup(u).state === 1) "
+            f"Main.extensionManager.logExtensionError(u, new Error('broken by {name}')); }} disable() {{}} }}\n")
+
+
+OK_JS = "export default class { enable() {} disable() {} }\n"
+I_EXTENSIONS = {
+    "victim1@themer-sandbox": ("Victim One", OK_JS), "victim2@themer-sandbox": ("Victim Two", OK_JS),
+    "victim3@themer-sandbox": ("Victim Three", OK_JS),
+    "prey1@themer-sandbox": ("Prey One", OK_JS), "prey2@themer-sandbox": ("Prey Two", OK_JS),
+    "breaker@themer-sandbox": ("Breaker Test", _breaker("victim", "Breaker Test")),
+    "breaker2@themer-sandbox": ("Breaker Two", _breaker("prey", "Breaker Two")),
+    "good2@themer-sandbox": ("Good Two", OK_JS),
+    "broken2@themer-sandbox": ("Broken Two", "export default class { enable() { throw new Error('broken two'); } "
+                                             "disable() {} }\n"),
+}
+RUNNING_AT_START = ["victim1", "victim2", "victim3", "prey1", "prey2"]
+
+
+def answer_session(argv: list[str], answers, name: str, timeout: float = 240) -> str:
+    """Run argv in a pseudo-terminal and answer each question as it comes:
+    answers(question_text) -> keys to type. Returns the session's text."""
+    sys.path.insert(0, str(REPO / "tests" / "sandbox"))
+    from terminal import Tty
+    t = Tty(argv, 150, 50)
+    asked = 0
+    deadline = time.time() + timeout
+    try:
+        while time.time() < deadline and not t.exited():
+            t.read(0.3)
+            prompts = [(m.start(), m.end()) for m in
+                       __import__("re").finditer(r"Choose 1-\d \[Enter[^\]]*\] |\[y/N\] ", t.text)]
+            if len(prompts) > asked:
+                since = prompts[asked - 1][1] if asked else 0        # only what came after the last prompt
+                question = t.text[since:prompts[asked][0]].rstrip().splitlines()
+                keys = answers("\n".join(question[-6:]))
+                t.send(keys + "\r")
+                asked += 1
+        t.close(30)
+    finally:
+        if not t.exited():
+            t.close(1)
+        (OUT / f"{name}.txt").write_text(t.text)
+    return t.text
+
+
+def phase_i() -> None:
+    log("\n== I: several conflicts and extensions at once, answered by hand, on a live headless shell")
+    import ast
+    import re
+    import tomllib
+    ext_dir = HOME / ".local/share/gnome-shell/extensions"
+    for uuid, (name, js) in I_EXTENSIONS.items():
+        (ext_dir / uuid).mkdir(parents=True, exist_ok=True)
+        (ext_dir / uuid / "metadata.json").write_text(json.dumps(
+            {"uuid": uuid, "name": name, "shell-version": ["50"], "description": f"{name} for the sandbox."}))
+        (ext_dir / uuid / "extension.js").write_text(js)
+    (ext_dir / DTD).mkdir(parents=True, exist_ok=True)
+    (ext_dir / DTD / "metadata.json").write_text(json.dumps(     # valid: GNOME lists it, as OUT OF DATE
+        {"uuid": DTD, "name": "Dash to Dock", "description": "Your old one.", "version": 1, "shell-version": ["45"]}))
+    (ext_dir / DTD / "extension.js").write_text("// your old copy\n")
+    mine_dtd = {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()}
+    enabled = dconf_read("/org/gnome/shell/enabled-extensions")
+    start = ast.literal_eval(enabled) + [f"{u}@themer-sandbox" for u in RUNNING_AT_START]
+    dconf_write("/org/gnome/shell/enabled-extensions", str(start))
+    env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
+               GNOME_SHELL_SESSION_MODE="ubuntu")
+    logf = open(OUT / "gnome-shell-i.log", "w")
+    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
+                             "--mode=ubuntu", "--wayland-display=themer-sbx-i"],
+                            env=env, stdout=logf, stderr=subprocess.STDOUT)
+    overlay_file = HOME / ".config/themer/overlay" / PROFILE / "overlay.toml"
+
+    def table(name) -> dict:
+        return tomllib.loads(overlay_file.read_text()).get(name, {}) if overlay_file.exists() else {}
+
+    def now_enabled() -> set:
+        return set(ast.literal_eval(dconf_read("/org/gnome/shell/enabled-extensions")))
+
+    try:
+        time.sleep(9)
+        check(all(shell_state(f"{u}@themer-sandbox") == 1 for u in RUNNING_AT_START) and shell_state(DOCK) == 1,
+              "five of your extensions and Ubuntu Dock running")
+
+        # 1. two decisions, both answered against the recommendation; then the check asks about your
+        #    old Dash to Dock (it can't run on GNOME 50): keep it on
+        def first(q):
+            if "Dash to Dock: yours" in q:
+                return "1"                       # use yours
+            if "Ubuntu Dock is on" in q:
+                return "2"                       # keep both docks
+            if "Switch Dash to Dock back off?" in q:
+                return "n"
+            return ""
+        text = answer_session(["themer", "apply", PROFILE, "--offline"], first, "many-decisions")
+        check(table("resolve") == {DTD: "mine", DOCK: "keep"}, f"both typed answers saved {table('resolve')}")
+        check("Dash to Dock didn't start: it isn't made for this GNOME version" in text
+              and "Switch Dash to Dock back off?" in text,
+              "then: your old Dash to Dock can't start here (GNOME says out of date), asked whether to switch it off")
+        check(not [l for l in text.splitlines() if "after you log out" in l and "Dash to Dock" in l],
+              "and it isn't promised to start after a logout")
+        check(not (ext_dir / DTD).is_symlink() and
+              {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd, "your Dash to Dock kept, exactly")
+        check(DTD in now_enabled() and DTD not in str(table("add")), "answered n: left on, nothing taken out")
+        check(shell_state(DOCK) == 1, "Ubuntu Dock kept on")
+
+        # 2. three switched on at once: Broken Two fails, Breaker Test breaks all three victims
+        wants = {"Victim One": "2", "Victim Two": "3", "Victim Three": "2"}
+        asked_about = []
+
+        def second(q):
+            if "Switch Broken Two back off?" in q:
+                return "y"
+            m = re.findall(r"(Victim \w+) stopped working when themer switched on ([^.]+)\.", q)
+            if m:
+                asked_about.append(m[-1])
+                return wants[m[-1][0]]
+            return ""
+        text = answer_session(["themer", "enable", "extensions/breaker@themer-sandbox",
+                               "extensions/good2@themer-sandbox", "extensions/broken2@themer-sandbox", "--apply"],
+                              second, "many-extensions")
+        check("Choose 1-3 [Enter: keep Victim One: switch Breaker Test, Good Two back off] y" not in text,
+              "each question answered once")
+        check(sorted(v for v, _ in asked_about) == ["Victim One", "Victim Three", "Victim Two"],
+              f"asked about each broken one ({asked_about})")
+        check(all(new == "Breaker Test, Good Two" for _, new in asked_about),
+              "the one that failed itself isn't blamed for the others")
+        res = table("resolve")
+        check(res.get("victim1@themer-sandbox") == "off" and res.get("victim3@themer-sandbox") == "off"
+              and "victim2@themer-sandbox" not in res, f"One and Three kept off, Two left as is ({res})")
+        en = now_enabled()
+        check("victim1@themer-sandbox" not in en and "victim3@themer-sandbox" not in en
+              and "victim2@themer-sandbox" in en, "and so in enabled-extensions")
+        check(table("add").get("extensions", []) == ["breaker@themer-sandbox", "good2@themer-sandbox"],
+              f"Broken Two taken out of [add], the other two stay ({table('add')})")
+        check(shell_state("breaker@themer-sandbox") == 1 and shell_state("good2@themer-sandbox") == 1,
+              "Breaker Test and Good Two running")
+        items = show_json()
+        check(items.get("extensions/broken2@themer-sandbox", {}).get("group") == "incompatible"
+              and "broken two" in items.get("extensions/broken2@themer-sandbox", {}).get("description", ""),
+              "Broken Two under known incompatibilities, with its error")
+        check(all(items.get(f"extensions/off:victim{n}@themer-sandbox", {}).get("state") == "kept off"
+                  for n in (1, 3)), "One and Three listed as kept off")
+
+        # 3. "keep the old one" for the first answers the rest
+        text = answer_session(["themer", "enable", "extensions/breaker2@themer-sandbox", "--apply"],
+                              lambda q: "1" if "stopped working" in q else "", "keep-old")
+        check(text.count("Which should stay?") == 1 and "nothing more to ask" in text,
+              "keeping the old one: asked once, the other answered with it")
+        check("breaker2@" not in str(table("add")) and "prey1@themer-sandbox" in now_enabled()
+              and "prey2@themer-sandbox" in now_enabled(), "Breaker Two back off; both Preys left as they were")
+
+        themer("remove")
+        check(now_enabled() == set(start), f"remove: enabled-extensions exactly as at the start "
+                                           f"({now_enabled() ^ set(start)})")
+        check(shell_state(DOCK) == 1, "remove: Ubuntu Dock on")
+        check({p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd, "remove: your Dash to Dock intact")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        logf.close()
+        for uuid in [*I_EXTENSIONS, DTD]:
+            shutil.rmtree(ext_dir / uuid, ignore_errors=True)
+        dconf_write("/org/gnome/shell/enabled-extensions", enabled)
+        shutil.rmtree(overlay_file.parent, ignore_errors=True)
+        (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -697,6 +876,7 @@ def main() -> int:
     if "--quick" not in sys.argv:
         phase_g()
         phase_h()
+        phase_i()
     phase_d()
     log(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED:'}")
     for f in FAILS:

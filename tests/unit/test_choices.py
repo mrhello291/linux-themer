@@ -269,6 +269,33 @@ class AskTest(ChoicesBase):
             rc = resolve_cmd.run(args)
         return rc, app.console.stream.getvalue()
 
+    def test_three_at_once_answered_differently(self):
+        toml = self.profiles / "alpha" / "theme.toml"
+        toml.write_text(toml.read_text().replace('disable-extensions = ["ubuntu-dock@ubuntu.com"]',
+                                                 'disable-extensions = ["ubuntu-dock@ubuntu.com", "caffeine@x"]'))
+        self.dconf.write(ENABLED, "['mine@user', 'ubuntu-dock@ubuntu.com', 'caffeine@x']")
+        meta(self.mine, 2)
+        pending = [d for d in self.decisions().values() if d.pending]
+        self.assertEqual(sorted(d.uuid for d in pending), ["caffeine@x", HELLO, "ubuntu-dock@ubuntu.com"])
+        app = self.app_with_console()
+        order = [d.uuid for d in pending]
+        typed = {HELLO: "2", "ubuntu-dock@ubuntu.com": "", "caffeine@x": "2"}   # "" = Enter: the recommendation
+        with mock.patch("sys.stdin.isatty", return_value=True), \
+             mock.patch("builtins.input", side_effect=[typed[u] for u in order]):
+            got = resolve_cmd.ask(app, self.full(), pending, assume=False)
+        self.assertEqual(got, {HELLO: "profile", "ubuntu-dock@ubuntu.com": "off", "caffeine@x": "keep"})
+        resolve_cmd.save(app, "alpha", got)
+        self.assertEqual([d for d in self.decisions().values() if d.pending], [])
+        self.assertEqual(extensions.conflicts(self.full()), ["ubuntu-dock@ubuntu.com"])
+        self.apply()
+        enabled = self.dconf.read(ENABLED)
+        self.assertNotIn("ubuntu-dock", enabled)
+        self.assertIn("caffeine@x", enabled)
+        self.assertTrue(self.mine.is_symlink())
+        self.executor().remove_all()
+        self.assertIn("ubuntu-dock", self.dconf.read(ENABLED))
+        self.assertFalse(self.mine.is_symlink())
+
     def test_the_resolve_command(self):
         meta(self.mine, 2)
         rc, out = self.run_cmd()

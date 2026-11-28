@@ -15,7 +15,7 @@ from themer.commands.common import App, summary
 from themer.engine import effects, health, planner
 from themer.manifest import loader, overlay
 from themer.modules.common import ENABLED
-from themer.modules.extensions import installed_folder, metadata
+from themer.modules.extensions import installed_folder, load_problem, metadata
 from themer.platform import gvariant as gv
 from themer.platform import shell
 from themer.state import extensions as records
@@ -100,7 +100,8 @@ def exact_notices(app, profile, ops, notices: list[str]) -> list[str]:
     live = shell.list_extensions() or {}
     wanted = [op.spec["item"] for op in ops if op.kind == "dconf-list" and op.spec["key"] == ENABLED
               and op.spec["action"] == "add"]
-    later = [u for u in wanted if u not in live and installed_folder(u, app.paths)]
+    later = [u for u in wanted if u not in live and installed_folder(u, app.paths)
+             and not load_problem(installed_folder(u, app.paths), shell.major())]
     if later:
         out.append(f"{', '.join(name_of(app, u) for u in later)} start{'s' if len(later) == 1 else ''} after you "
                    "log out and back in (GNOME loads newly installed extensions at login).")
@@ -146,6 +147,11 @@ def check(app, args, profile, before: dict, turned_on: list[str], since: float) 
     after = health.settle(turned_on)
     on_disk = {u: metadata(f).get("version") for u in turned_on if (f := installed_folder(u, app.paths))}
     rep = health.compare(before, after, turned_on, on_disk)
+    for uuid in list(rep.later):        # not loaded by the shell: is it waiting for a login, or can't it run?
+        problem = load_problem(installed_folder(uuid, app.paths), shell.major())
+        if problem:
+            rep.later.remove(uuid)
+            rep.failed[uuid] = problem
     if rep.later:
         c.say(f"• {', '.join(name_of(app, u) for u in rep.later)}: GNOME loads "
               f"{'it' if len(rep.later) == 1 else 'them'} at your next login, so "
@@ -174,7 +180,7 @@ def check(app, args, profile, before: dict, turned_on: list[str], since: float) 
     running = [u for u in started if u not in off]
     if rep.broken and running:
         new = ", ".join(name_of(app, u) for u in running)
-        for uuid in rep.broken:
+        for n, uuid in enumerate(rep.broken):
             old = name_of(app, uuid)
             answer = c.choose(f"{old} stopped working when themer switched on {new}. Which should stay?",
                               [("old", f"keep {old}: switch {new} back off"),
@@ -182,8 +188,15 @@ def check(app, args, profile, before: dict, turned_on: list[str], since: float) 
                                ("both", "keep both as they are (log out and back in: it may have been a "
                                         "hiccup while starting)")], "old", assume)
             if answer == "old":
+                # the new ones go: that answers the others too
                 off += [u for u in running if u not in off]
-            elif answer == "new":
+                rest = [name_of(app, u) for u in list(rep.broken)[n + 1:]]
+                if keep_off or rest:
+                    c.say(c.paint(f"  {new} going back off answers the others too"
+                                  + (f" ({', '.join(rest)})" if rest else "") + "; nothing more to ask.", "dim"))
+                keep_off.clear()
+                break
+            if answer == "new":
                 keep_off.append(uuid)
     if not off and not keep_off:
         c.say("Left as it is.")
