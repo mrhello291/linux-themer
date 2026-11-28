@@ -13,6 +13,7 @@ from themer.core.errors import ThemerError
 from themer.core.fs import atomic_write
 from themer.core.paths import Paths
 from themer.engine.executor import Executor
+from themer.inspect import catalog
 from themer.manifest import loader
 from themer.manifest.profile import Profile
 from themer.modules.base import PlanContext
@@ -60,17 +61,23 @@ class App:
     def executor(self, ctx: Context) -> Executor:
         return Executor(ctx, self.ledger, Journal(self.paths.journal))
 
-    def load_profile(self, ref: str | None) -> Profile:
-        if not ref:
-            active = self.ledger.profile if self.ledger else None
-            if not active:
-                raise ThemerError("no profile is applied; name one (see `themer list`)")
-            ref = active["root"] if Path(active["root"]).is_dir() else active["id"]
-        return loader.load(ref, self.paths, self.config)
+    def active_ref(self) -> str:
+        ledger = self.ledger or Ledger.load(self.paths.ledger)
+        active = ledger.profile
+        if not active:
+            raise ThemerError("no profile is applied; name one (see `themer list`)")
+        return active["root"] if Path(active["root"]).is_dir() else active["id"]
 
-    def plan_context(self, profile: Profile, lock_override: dict | None = None) -> PlanContext:
-        return PlanContext(profile=profile, paths=self.paths, dconf=self.dconf, console=self.console,
-                           config=self.config, ledger=self.ledger or Ledger(self.paths.ledger),
+    def load_profile(self, ref: str | None, switched: bool = True) -> Profile:
+        """The profile to plan with. With switched (the default), items the user switched
+        off in their overlay are left out; switched=False gives the profile as a whole."""
+        profile = loader.load(ref or self.active_ref(), self.paths, self.config)
+        return catalog.restrict(profile, self.paths) if switched else profile
+
+    def plan_context(self, profile: Profile, lock_override: dict | None = None,
+                     console: Console | None = None) -> PlanContext:
+        return PlanContext(profile=profile, paths=self.paths, dconf=self.dconf, console=console or self.console,
+                           config=self.config, ledger=self.ledger or Ledger.load(self.paths.ledger),
                            store=Store(self.paths, offline=self.offline), resolver=Resolver(self.dconf),
                            shell_major=shell.major(), offline=self.offline,
                            facts={"pins": Pins(profile.lock if lock_override is None else lock_override)})

@@ -54,7 +54,7 @@ def run_reclaim(args) -> int:
 
 
 def lock_profile(app, ref: str | None, update: bool, only: set[str] | None = None) -> dict:
-    profile = app.load_profile(ref)
+    profile = app.load_profile(ref, switched=False)   # pin everything, switched off or not
     old = dict(profile.lock)
     base = {k: v for k, v in old.items()}
     if update:  # forget pins of the extensions being updated, so they're re-resolved

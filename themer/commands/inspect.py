@@ -1,0 +1,177 @@
+"""themer show / enable / disable / ui: see what a profile is made of, and switch parts off.
+
+    themer show                        every area and item of the applied profile
+    themer show extensions             one area, with descriptions
+    themer show extensions/blur-my-shell@aunetx    one item and everything it changes
+    themer disable dconf/ptyxis.ini    switch an item (or a whole area) off in your overlay
+    themer enable  dconf/ptyxis.ini    and back on
+    themer ui                          all of the above, browsable
+
+Switching only edits ~/.config/themer/overlay/<profile>/overlay.toml; the next
+`themer apply` (or --apply) puts it into effect.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+
+from themer.commands import apply as apply_cmd
+from themer.commands.common import App
+from themer.core.errors import ThemerError
+from themer.inspect import view
+from themer.manifest import loader, overlay
+from themer.modules import BY_NAME
+
+MARK = {True: "[x]", False: "[ ]"}
+STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
+               "off, still applied": "warn", "partly applied": "warn"}
+STATUS_STYLE = {"ok": "ok", view.TO_APPLY: "info", view.TO_UPDATE: "info", view.TO_UNDO: "warn",
+                view.YOURS: "warn"}
+
+
+def add_parsers(sub):
+    p = sub.add_parser("show", help="list a profile's areas and items, what each does, and their state")
+    p.add_argument("what", nargs="?", help="an area (extensions) or an item key (extensions/<uuid>)")
+    p.add_argument("-p", "--profile", help="profile (default: the applied one)")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(func=run_show)
+    for name, on in (("enable", True), ("disable", False)):
+        p = sub.add_parser(name, help=f"switch profile items {'back on' if on else 'off'} (in your overlay)")
+        p.add_argument("keys", nargs="+", metavar="key", help="item keys or areas, as `themer show` lists them")
+        p.add_argument("-p", "--profile", help="profile (default: the applied one)")
+        p.add_argument("--apply", action="store_true", help="apply the profile right away")
+        p.add_argument("-y", "--yes", action="store_true", help="answer yes to questions")
+        p.set_defaults(func=run_switch, on=on)
+    p = sub.add_parser("ui", help="browse and switch a profile's parts in a full-screen terminal view")
+    p.add_argument("profile", nargs="?", help="profile (default: the applied one)")
+    p.add_argument("--snapshot", metavar="COLSxROWS", help="draw the view once as plain text and exit")
+    p.add_argument("--keys", help="with --snapshot: keys to press first, comma-separated (down,space,s)")
+    p.set_defaults(func=run_ui)
+
+
+def load(app: App, ref: str | None):
+    return app.load_profile(ref, switched=False)
+
+
+# --- show ----------------------------------------------------------------------
+def run_show(args) -> int:
+    app = App(args)
+    if args.what and not args.profile and "/" not in args.what and args.what not in BY_NAME:
+        args.profile, args.what = args.what, None      # `themer show graphite`
+    cat = view.build(app, load(app, args.profile))
+    if args.json:
+        print(json.dumps(cat.to_json(), indent=1, ensure_ascii=False))
+        return 0
+    c = app.console
+    status = "applied" if cat.applied else (f"not applied (applied: {cat.active_id})" if cat.active_id
+                                            else "not applied")
+    off = f" · {len(cat.disabled)} switched off" if cat.disabled else ""
+    c.heading(f"{cat.profile_name} ({cat.profile_id}) · {status}{off}")
+    if args.what and "/" in args.what:
+        return _show_item(app, cat, args.what)
+    if args.what and not cat.area(args.what):
+        raise ThemerError(f"no area {args.what!r} (areas: {', '.join(a.name for a in cat.areas)})")
+    for area in cat.areas:
+        if args.what and area.name != args.what:
+            continue
+        c.say()
+        c.say(c.paint(f"{area.title}", "bold") + c.paint(f"  {area.name}" + ("" if area.on else "  (off)"), "dim")
+              + c.paint(f" · {area.summary}", "dim"))
+        if area.error:
+            c.say(c.paint(f"  ! couldn't work out its changes: {area.error}", "warn"))
+        width = max(len(i.title) for i in area.items)
+        for it in area.items:
+            mark = " - " if it.locked else MARK[it.on]
+            state = c.paint(f"{it.state:<20}", STATE_STYLE.get(it.state, "dim"))
+            c.say(f"  {mark} {it.title:<{width}}  {state}" + c.paint(it.key, "dim"))
+            if args.what:
+                if it.description:
+                    c.say(f"      {it.description}")
+                if it.source:
+                    c.say(c.paint(f"      from {it.source}", "dim"))
+    for key in cat.unknown:
+        c.warn(f"switched off, but not in the profile any more: {key} (`themer enable {key}` forgets it)")
+    for note in cat.notes:
+        c.say(c.paint(f"note: {note}", "dim"))
+    if not args.what:
+        c.say(c.paint("\n`themer show <area>` for descriptions, `themer show <key>` for what an item changes, "
+                      "`themer ui` to browse.", "dim"))
+    return 0
+
+
+def _show_item(app, cat, key: str) -> int:
+    c = app.console
+    it = cat.item(key)
+    if not it:
+        raise ThemerError(f"no item {key!r} (see `themer show`)")
+    c.say()
+    c.say(f"{c.paint(it.title, 'bold')}  {c.paint(it.key, 'dim')}")
+    if it.description:
+        c.say(f"  {it.description}")
+    if it.source:
+        c.say(c.paint(f"  from {it.source}", "dim"))
+    c.say(f"  state: {c.paint(it.state, STATE_STYLE.get(it.state, 'dim'))}"
+          + ("  (always part of its area)" if it.locked else ""))
+    if it.changes:
+        c.say(f"  changes ({len(it.changes)}):")
+        for ch in it.changes:
+            c.say(f"    {c.paint(f'{ch.status:<10}', STATUS_STYLE.get(ch.status, 'error'))} {ch.text}")
+    else:
+        c.say("  changes: none" + (" (switched off)" if not it.on else ""))
+    return 0
+
+
+# --- enable / disable ------------------------------------------------------------
+def switch(app: App, ref: str | None, keys: list[str], on: bool) -> tuple[str, list[str], list[str]]:
+    """Switch keys on/off in the profile's overlay. Returns (profile id, changed keys, now-disabled keys)."""
+    profile = load(app, ref)
+    from themer.inspect import catalog
+    areas = catalog.areas(profile, app.paths)
+    items = catalog.by_key(areas)
+    disabled = list(profile.disabled)
+    for key in keys:
+        if key in items and items[key].locked and not on:
+            raise ThemerError(f"{key} is part of its area and can't be switched off alone; "
+                              f"switch the area off instead: themer disable {key.split('/', 1)[0]}")
+        if key not in items and key not in BY_NAME and not (on and key in disabled):
+            raise ThemerError(f"no item or area {key!r} in {profile.id} (see `themer show`)")
+    if on:
+        changed = [k for k in keys if k in disabled]
+        disabled = [k for k in disabled if k not in keys]
+    else:
+        changed = [k for k in keys if k not in disabled]
+        disabled += changed
+    if changed:
+        folder = app.paths.overlay(profile.id)
+        folder.mkdir(parents=True, exist_ok=True)
+        overlay.write(folder / loader.OVERLAY_MANIFEST, disabled)
+    return profile.id, changed, disabled
+
+
+def run_switch(args) -> int:
+    app = App(args)
+    pid, changed, _ = switch(app, args.profile, args.keys, args.on)
+    word = "on" if args.on else "off"
+    for key in args.keys:
+        app.console.step(f"switched" if key in changed else "already", f"{key} {word}")
+    target = app.paths.show(app.paths.overlay(pid) / loader.OVERLAY_MANIFEST)
+    if not changed:
+        app.console.ok("nothing to change")
+        return 0
+    app.console.ok(f"saved in {target}")
+    if args.apply:
+        return apply_cmd.run(apply_args(args, pid))
+    app.console.say(f"Run `themer apply {pid}` to put it into effect.")
+    return 0
+
+
+def apply_args(args, profile: str) -> argparse.Namespace:
+    return argparse.Namespace(profile=profile, dry_run=False, allow_hooks=False,
+                              yes=getattr(args, "yes", False), offline=False,
+                              verbose=getattr(args, "verbose", 0), quiet=getattr(args, "quiet", False))
+
+
+# --- ui ------------------------------------------------------------------------------
+def run_ui(args) -> int:
+    from themer.ui import app as ui_app
+    return ui_app.run(args)
