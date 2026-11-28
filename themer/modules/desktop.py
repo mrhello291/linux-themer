@@ -1,0 +1,122 @@
+"""desktop: give launchers that hard-code an image (or have no icon) the theme's icon.
+
+Snap and some vendor launchers say Icon=/snap/…/icon.png, which no icon theme
+can override, so those apps keep off-theme artwork. For each such launcher
+whose app the active icon theme knows:
+
+  * a system launcher gets a copy in ~/.local/share/applications with the
+    themed icon name (marked X-Themer-Shadow=true); removing the profile
+    deletes the copy and the system one shows again
+  * the user's own launcher gets its Icon= key changed (and restored later)
+"""
+from __future__ import annotations
+
+import configparser
+import os
+import re
+import shlex
+from pathlib import Path
+
+from themer.modules.base import Module
+from themer.modules.common import fingerprint
+from themer.ops.generated import GeneratedOp
+from themer.ops.keyfile import KeyfileOp
+
+MARK = "X-Themer-Shadow"
+
+
+def app_dirs(pc) -> list[Path]:
+    data_dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")
+    dirs = [pc.paths.applications] + [Path(d) / "applications" for d in data_dirs if d]
+    dirs += [Path("/var/lib/flatpak/exports/share/applications"),
+             pc.paths.data_home / "flatpak/exports/share/applications",
+             Path("/var/lib/snapd/desktop/applications")]
+    seen, out = set(), []
+    for d in dirs:
+        if str(d) not in seen:
+            seen.add(str(d))
+            out.append(d)
+    return out
+
+
+def read_entry(path: Path) -> dict | None:
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    cp.optionxform = str
+    try:
+        cp.read(path, encoding="utf-8")
+        return dict(cp["Desktop Entry"])
+    except (configparser.Error, KeyError, UnicodeDecodeError):
+        return None
+
+
+def guesses(did: str, entry: dict, icon: str) -> list[str]:
+    base = did[:-8]
+    out = [base]
+    if "_" in base:  # snap ids: firefox_firefox
+        out += [base.split("_", 1)[1], base.split("_", 1)[0]]
+    if icon.startswith("/"):
+        out.append(os.path.splitext(os.path.basename(icon))[0])
+    wm = entry.get("StartupWMClass")
+    if wm:
+        out += [wm, wm.lower()]
+    try:
+        exe = shlex.split(entry.get("Exec") or "")
+    except ValueError:
+        exe = (entry.get("Exec") or "").split()
+    if exe:
+        out.append(os.path.basename(exe[0]))
+    return list(dict.fromkeys(n for n in out if n))
+
+
+class Desktop(Module):
+    name = "desktop"
+    triggers = ("desktop-entries",)
+
+    def plan(self, pc):
+        if not pc.profile.section("desktop-entries").get("fix-icons", False):
+            return []
+        names = pc.facts.get("icon_names") or set()
+        if not names:
+            return []
+        user_dir = pc.paths.applications
+        ops, seen = [], set()
+        for d in app_dirs(pc):
+            if not d.is_dir():
+                continue
+            for path in sorted(d.glob("*.desktop")):
+                did = path.name
+                entry = read_entry(path)
+                if not entry:
+                    continue
+                ours = MARK in entry
+                if d == user_dir and ours:
+                    continue  # our own copy: decide from the original
+                if did in seen:
+                    continue
+                seen.add(did)
+                if entry.get("NoDisplay", "").lower() == "true":
+                    continue
+                icon = entry.get("Icon", "").strip()
+                if icon and not icon.startswith("/"):
+                    continue
+                name = next((n for n in guesses(did, entry, icon) if n in names), None)
+                if not name:
+                    continue
+                if d == user_dir:
+                    ops.append(KeyfileOp(path, "Desktop Entry", "Icon", name, effects=("desktop",)))
+                else:
+                    ops.append(self._shadow(path, user_dir / did, name))
+        return ops
+
+    def _shadow(self, src: Path, dest: Path, icon: str) -> GeneratedOp:
+        text = src.read_text(encoding="utf-8", errors="ignore")
+
+        def build(out: Path):
+            t = text
+            if not re.search(r"(?m)^Icon=", t):
+                t = t.replace("[Desktop Entry]\n", "[Desktop Entry]\nIcon=\n", 1)
+            t = re.sub(r"(?m)^Icon=.*$", f"Icon={icon}", t, count=1)
+            t = t.replace("[Desktop Entry]\n", f"[Desktop Entry]\n{MARK}=true\n", 1)
+            out.write_text(t)
+
+        return GeneratedOp(dest, fingerprint(text, icon), build, owned=False, effects=("desktop",))
