@@ -65,7 +65,7 @@ view:
 │ ● Extensions      6 ││ [x] User Themes            applied                     │
 │ ● Shell           1 ││ [ ] Blur My Shell          off                         │
 │ ● Apps            5 ││ [x] Dash to Dock           applied                     │
-│ ● Icons & cursor  5 ││ [x] Crisp zoomed icons     applied                     │
+│ ● Icons           3 ││ [x] Crisp zoomed icons     applied                     │
 │ ● Fonts           3 │└────────────────────────────────────────────────────────┘
 │ ● Font rendering  1 │┌─ Dash to Dock ─────────────────────────────────────────┐
 │ ● Settings        1 ││ extensions/dash-to-dock@micxgx.gmail.com               │
@@ -197,6 +197,55 @@ profile, make its folder in your overlay; it's listed under "Added by you":
 
 See [profile-format.md](profile-format.md#apps) for every part of an app folder.
 
+## Icons
+
+The Icons area is the one icon theme themer builds, and the pointer:
+
+```
+Order · the first that has an icon wins · [ ] moves a pack
+ -  Icon theme Graphite            applied
+[x] The profile's own icons        applied     10 icons, all used
+[x] Numix-Circle      (yours)      applied     supplies 12,593 of 12,593
+[x] Graphite-Colloid · Dark        applied     supplies 11,679 of 16,328
+Graphite-Colloid · Space picks a variant
+(•) Dark
+( ) Light
+Pointer · Space picks one
+(•) Bibata-Modern-Ice              in use
+( ) Leave the pointer as you have it
+```
+
+Packs overlap almost everywhere (Colloid and Numix-Circle share 4,649 app
+icons), so there's no list of conflicts to answer. **For each icon, the first
+that has it wins**, and the counts show what the order costs: Graphite-Colloid's
+details say which packs above it took how many of its icons. themer decides
+each icon itself and builds the theme from the winners, so every app and the
+shell show the same one.
+
+- **Order:** `[` and `]` move a pack in `themer ui`, or `themer icons order
+  Numix-Circle Graphite-Colloid`. A pack you add starts at the top.
+- **One icon from another pack:** `/` in `themer ui` finds an icon and shows
+  which packs have it and which wins; a digit takes it from that pack. Or:
+
+  ```console
+  $ themer icons which firefox
+    ✓ Numix-Circle        scalable          wins
+      Graphite-Colloid    scalable
+  $ themer icons prefer firefox Graphite-Colloid --apply
+  $ themer icons prefer firefox --reset
+  ```
+
+- **Adding a pack:** put a downloaded icon theme folder in your overlay's
+  `icons/packs/<Name>/` (as it is, with its `index.theme`).
+- **A pack's variant:** `themer pick icons/Graphite-Colloid Light`. Only the
+  variant in use is built.
+- **The pointer:** `themer pick cursor Bibata-Modern-Ice`, or `themer pick cursor
+  yours` to have themer leave it alone.
+
+themer warns about a pack that adds nothing (everything it has is taken by the
+ones above), and about app icons a pack wins only as a small bitmap that a pack
+below has scalable.
+
 ## Your own additions (the overlay)
 
 `~/.config/themer/overlay/<profile>/` is a layer on top of the profile, laid
@@ -232,6 +281,14 @@ extensions = [
 
 [choose]
 shell = "Ember"                             # the shell theme in use (see above)
+cursor = "yours"                            # the pointer: leave it as you have it
+"icons/Graphite-Colloid" = "Light"          # a pack's variant
+
+[order]
+icons = ["Numix-Circle", "Graphite-Colloid"]   # first first: the first that has an icon wins
+
+[prefer]
+firefox = "Graphite-Colloid"                # one icon from a pack that wouldn't win it
 
 [resolve]
 "dash-to-dock@micxgx.gmail.com" = "mine"    # or "profile"

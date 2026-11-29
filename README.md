@@ -35,8 +35,10 @@ $ themer remove                       # back to exactly how it was
   the profile, decide conflicts once, and get told when one fails or breaks
   another (see [Extensions](#extensions) below).
 - **Icon packs that combine.** Packs are built from upstream sources with
-  declarative steps (no third-party install scripts are run). The profile's own
-  icons sit on top in a generated theme, and the packs fall back in order.
+  declarative steps (no third-party install scripts are run), or dropped in as
+  folders. For each icon the first that has it wins, and themer decides each one
+  itself, so GTK, the shell and Qt agree. Reorder packs, take single icons from
+  another pack, pick a pack's variant (Dark, Light) and the pointer.
 - **See and choose every part.** `themer ui` lists each area (extensions,
   apps, icons, fonts, settings, scripts …) and each item in it, with a short
   description, everything it changes, and whether that's still in place.
@@ -66,7 +68,8 @@ $ themer remove                       # back to exactly how it was
 | `themer ui [profile]` | browse a profile's areas and items full-screen, switch them off and on, apply |
 | `themer show [area \| item]` | the same as text (`--json`) |
 | `themer disable\|enable <key>…` | switch items or whole areas off / back on, or add an installed extension (`--apply`) |
-| `themer pick shell [name]` | which of the profile's shell themes is in use (yours included); lists them without a name (`--apply`) |
+| `themer pick <what> [name]` | the one in use where there are several: `shell`, `cursor`, `icons/<pack>` (a variant); lists them without a name (`--apply`) |
+| `themer icons which\|prefer\|order` | which pack an icon comes from; take one from another pack; the packs' order (`--apply`) |
 | `themer resolve [uuid choice]` | the extension conflicts to decide: two versions, a clash that's running (`--forget`, `--apply`) |
 | `themer doctor` | a full health report (`--fix`, `--json`, `--online` for extension updates) |
 | `themer list` | profiles themer can find |

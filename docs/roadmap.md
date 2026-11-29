@@ -161,10 +161,41 @@ one area now, Apps, in three groups:
 Not now: `themer add app <name>` to make an app folder; picking between an
 app's variants (`[choose]`); App launchers stays its own area.
 
+### Icons (v0.3)
+
+Packs overlap almost everywhere (Colloid and Numix-Circle share 4,649 app
+icons), so a conflict list would be thousands of questions, and an overlap
+breaks nothing. One rule instead: **for each icon, the first that has it
+wins**. The area shows what that costs ("supplies 11,679 of 16,328", and who
+took the rest).
+
+- **themer decides every icon.** The old combined theme listed the packs in
+  `Inherits=`, and GTK broke the rule twice (reproduced with GTK 3). It searched
+  pack A's own fallback (Adwaita) before pack B, and it took A's 16px bitmap over
+  B's SVG. Now the theme holds links to the winners only, a folder per pack with
+  its folder settings, and the fallbacks last. GTK 3 and the shell's
+  `St.IconTheme` were checked to show the same files (sandbox L).
+- **Order:** the profile's own icons, then the packs. Packs added in the overlay
+  come first; `[order] icons` changes it (`[` `]` in the ui, `themer icons order`).
+- **Exceptions:** `[prefer] <icon> = "<pack>"` (`/` and a digit in the ui,
+  `themer icons prefer`), for the few icons where you'd rather have another pack's.
+- **Reported, not asked:** a pack that adds nothing, and app icons won only as a
+  small bitmap that a later pack has scalable.
+- **Variants** (Colloid's Dark and Light): build steps tagged `variant = …`, or
+  one sub-folder per variant. Pick one; only it is built. Dark's steps are exactly
+  the old ones, so its build was reused.
+- **The pointer** is a pick (`[choose] cursor`), with "leave yours" for
+  switching it off. Pointers are `kind = "cursor"` packs or `icons/cursors/<Name>/`.
+- `icons/packs/<Name>/`: a downloaded theme folder used as it is.
+
+Not now: following light/dark automatically between variants; a pointer size
+per pointer.
+
 ## Next
 
 - v0.3: [x] the shell-theme picker above (unit tests + sandbox phase J on a live shell);
-  [x] the Apps area (unit tests + sandbox phase K); `[choose]` for icons, cursor, fonts
+  [x] the Apps area (unit tests + sandbox phase K); [x] the Icons area: order, exceptions,
+  variants, the pointer as a pick (unit tests + sandbox phase L); `[choose]` for fonts
   where a profile ships several; `themer fork`; `themer add app`
 - Port the live desktop from pc-theme to themer (uninstall pc-theme's links,
   `themer apply graphite`), and decide which personal extensions go in an overlay

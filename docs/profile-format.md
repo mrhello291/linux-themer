@@ -16,6 +16,9 @@ my-theme/
   apps/<name>/          one app: app.toml, dconf.ini, env.conf, config/, scripts (below)
   icons/overrides/      your own icons, laid out like a theme: scalable/apps/foo.svg
   icons/aliases.txt     "app-icon-name  existing-icon-name" per line
+  icons/packs/<Name>/   an icon pack as a folder (a downloaded theme, as it is), or one
+                        folder per variant in it
+  icons/cursors/<Name>/ a pointer as a folder
   extensions/<uuid>/    shell extensions shipped with the profile
   extensions.d/         settings for extensions: <name>.ini (dconf dump format) or
                         <name>-anything.toml (like dconf/*.toml); <name> is the uuid
@@ -164,31 +167,61 @@ from the gtk-common-themes snap, and can't read `~/.local/share/icons` or
 `~/.icons`, so icon and cursor themes that aren't in that snap don't reach the
 inside of their windows (their launchers still get the theme's icons).
 
-### Icons and cursor
+### Icons and the pointer
 
 ```toml
 [icons]
-theme = "Graphite"                # the combined theme's name (icon-theme setting)
-inherits = ["Adwaita", "hicolor"] # fallbacks after the packs
-cursor = "Bibata-Modern-Ice"
+theme = "Graphite"                # the theme themer builds (the icon-theme setting)
+inherits = ["Adwaita", "hicolor"] # fallbacks, after everything below
+cursor = "Bibata-Modern-Ice"      # the pointer used until the person picks another
 cursor-size = 24
+prefer = { firefox = "Numix-Circle" }   # exceptions (rarely needed in a profile)
 
 [[icons.pack]]
 name = "Graphite-Colloid"
 source = "https://api.github.com/repos/vinceliuice/Colloid-icon-theme/tarball/<commit>"
 sha256 = "…"                      # or leave it to themer.lock
 strip = 1                         # drop the archive's top folder
-steps = [ … ]                     # see "Build steps"; none = use the archive as is
+variants = ["Dark", "Light"]      # optional: one is used, the first unless the person picks
+steps = [ …,                      # see "Build steps"; none = use the archive as is
+  { copy = "dark/*.svg", to = "places/scalable", variant = "Dark" },   # only in Dark
+]
+
+[[icons.pack]]
+name = "Bibata-Modern-Ice"
+kind = "cursor"                   # a pointer, not an icon pack
+source = "https://…/Bibata-Modern-Ice.tar.xz"
 ```
 
-Each pack is built once into the store and linked to `~/.local/share/icons/<name>`.
-If there are `icons/overrides/`, `icons/aliases.txt` or an `[icons] theme`,
-a combined theme is generated:
+**The order decides.** For each icon name, the first that has it wins: the
+profile's own icons (`icons/overrides/`, `icons/aliases.txt`), then the packs in
+order: `[[icons.pack]]` as written, then `icons/packs/` folders. Packs the person
+adds in their overlay come first. Their `[order] icons = […]` changes the order,
+and `[prefer]` takes single icons from a pack that wouldn't win them.
 
-- its own folders hold the overrides and aliases
-- `Inherits=` lists the packs in order, then `inherits`
+**themer decides every icon itself.** It builds one theme holding a link to each
+winning icon, in a folder per pack that keeps that pack's folder settings
+(sizes, scalable or not). The packs' own fallbacks go last. So GTK 3, GTK 4,
+GNOME Shell and Qt all show the same icon. Left to their own lookup, they
+don't: GTK searches a pack's own fallbacks (Adwaita) before the next pack, and
+takes an icon a pack has only as a 16px bitmap over a later pack's scalable one.
+themer reports both cases instead: a pack that supplies nothing, and app icons
+won only as a small bitmap (`themer icons prefer` takes the other pack's).
 
-So several packs work together: the first that has an icon wins.
+Each pack is built once into the store and also linked to
+`~/.local/share/icons/<name>`. A theme folder dropped into `icons/packs/<Name>/`
+is used as it is. Only the folders its `index.theme` lists count, as for GTK.
+
+**Variants** are versions of one pack (Colloid's Dark and Light). A build step
+with `variant = "Dark"` (or a list) belongs only to that variant. In a folder
+pack, each variant is a sub-folder with its own `index.theme`. The person picks
+one (`themer pick icons/<pack> <Variant>`); only the picked variant is built.
+
+**The pointer** isn't combined with anything: GNOME uses one. Pointers are
+`[[icons.pack]]` with `kind = "cursor"`, or `icons/cursors/<Name>/` folders.
+`[icons] cursor` names the default, and may name one the system has. The person
+picks (`themer pick cursor <Name>`), or picks `yours`: themer leaves the pointer
+as it is. (A pack named like `[icons] cursor` is a pointer even without `kind`.)
 
 ### Build steps
 
@@ -351,10 +384,11 @@ profile:
 | `gtk-3.0/` (with its GTK theme), `gtk-4.0/`, `[gtk.settings]` | `apps/gtk-3.0`, `apps/gtk-4.0`, `apps/gtk-settings` |
 | `qt/`, an `apps/<name>/` folder | `apps/qt`, `apps/<name>` |
 | `[flatpak]`; the snap check (always on) | `apps/flatpak`; `apps/snap` |
-| an `[[icons.pack]]` | `icons/<name>` |
+| an icon pack (`[[icons.pack]]` or `icons/packs/<name>/`) | `icons/<name>` |
+| a pack's variant (picked, `[choose] "icons/<name>"`) | `icons/<name>/<variant>` |
 | `icons/overrides` + `icons/aliases.txt` | `icons/own` |
-| `[icons] cursor` | `icons/cursor` |
-| the combined icon theme (always on with its area) | `icons/theme` |
+| a pointer (picked, `[choose] cursor`); leaving yours | `icons/cursor/<name>`; `icons/cursor/yours` |
+| the theme themer builds, and the exceptions (always on with their area) | `icons/theme`, `icons/prefer` |
 | `[fonts]`, a `[[font]]`, `fonts/` | `fonts/choices`, `fonts/<family>`, `fonts/files` |
 | a file in `dconf/`, `fontconfig/`, `env/`, `home/` | `dconf/desktop.ini`, `fontconfig/x.conf`, `env/x.conf`, `home/.config/app/x` |
 | an `extensions.d/` file of an extension the profile doesn't list | `dconf/extensions.d/<file>` |
@@ -362,6 +396,7 @@ profile:
 | `[desktop-entries]`, `[wallpaper]`, a `scripts/<name>/` | `desktop/fix-icons`, `wallpaper/picture`, `scripts/<name>` |
 | a whole area | its module name: `extensions`, `apps`, `icons` … |
 
+An overlay's old `icons/cursor` switch is read as `[choose] cursor = "yours"`.
 Keys from before Apps (`gtk/gtk-3.0`, `gtk/gtk-4.0`, `gtk/settings`, `gtk`,
 `flatpak`, `flatpak/access`) in an overlay's `[disable]` are read as the new ones.
 

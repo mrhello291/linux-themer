@@ -160,7 +160,7 @@ In planning order: extensions come before dconf, because settings need the exten
 | module | profile input | output |
 |---|---|---|
 | `shell` | `shell/<Name>/` | a `~/.themes/<Name>` link per theme, user-theme name (the pick), user-theme enabled |
-| `icons` | `[[icons.pack]]`, `icons/overrides/`, `icons/aliases.txt` | packs built into the store, a generated combined theme that `Inherits=` the packs in order, `icon-theme` key, cursor packs and the `cursor-theme` key |
+| `icons` | `[[icons.pack]]`, `icons/packs/`, `icons/cursors/`, `icons/overrides/`, `icons/aliases.txt`; the overlay's `[order]`, `[prefer]` | packs built into the store (the picked variant) and linked; themer decides every icon (the first that has it wins, exceptions on top) and generates one theme of links to the winners, a folder per pack with its folder settings, then the packs' fallbacks; `icon-theme`; the picked pointer linked, `cursor-theme` |
 | `fonts` | `[[font]]`, `fonts/` | font files linked into `~/.local/share/fonts/themer-<profile>`, `fc-cache` |
 | `fontconfig` | `fontconfig/*.conf` | `~/.config/fontconfig/conf.d/60-themer-*.conf` |
 | `extensions` | `[[extension]]`, `extensions/<uuid>/`, `extensions.d/<uuid>.ini` | install (store + link) or reuse the user's own copy, enable via a list item, conflicting extensions disabled, settings |
