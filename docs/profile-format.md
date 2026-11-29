@@ -34,7 +34,7 @@ my-theme/
   home/                 mirrors $HOME: home/.foo → ~/.foo (an app's config is better in apps/)
   wallpapers/           wallpapers: a picture straight in it (named after the file), or a
                         <Name>/ folder for a light/dark pair or a wallpaper.toml
-  sounds/<Name>/        a sound theme, laid out as a freedesktop one (index.theme + sounds)
+  sounds/<Name>/        a sound set, laid out as a freedesktop sound theme (index.theme + sounds)
   scripts/<name>/       a script for anything else: apply, remove, check (run only with consent)
   dev/                  your own authoring tools; themer ignores it
 ```
@@ -352,26 +352,56 @@ how to move the pictures into a folder.
 
 ```toml
 [sounds]
-default = "Chime"                 # used until the person picks another; default: the first
+default = "Ocean"                 # the set for everything else; default: the first set
+alert = "elementary"              # an event's default: a set, or "<set>/<variant>"
+done = "Ocean/outcome"
 ```
 
-A profile can ship several sound themes, one folder each, laid out as a
-freedesktop sound theme (a downloaded one can be dropped in as it is):
+A profile ships sound sets, one folder each, laid out as a freedesktop sound
+theme (a downloaded one can be dropped in as it is):
 
 ```
 sounds/
-  Chime/index.theme                 [Sound Theme] Name=, Comment=, Inherits=, Directories=stereo
-  Chime/stereo/bell.oga …
+  Ocean/index.theme                 [Sound Theme] Name=, Comment=, Directories=stereo
+  Ocean/stereo/bell.oga …           named as GNOME plays them (.oga, .ogg or .wav)
+  Ocean/stereo/complete-outcome.oga <name>-<variant>: one more option for that event
+  Ocean/CREDITS                     anything else in the folder is ignored
 ```
 
-Each is linked into `~/.local/share/sounds/<Name>`, and GNOME's sound theme
-(`org.gnome.desktop.sound theme-name`) is set to the picked one. Sounds a
-theme doesn't have come from the one it `Inherits=`, then freedesktop. The pick
-works like the wallpaper's (`themer pick sounds <Name>` or `yours`, `[choose]
-sounds`), and added ones go in the overlay's `sounds/<Name>/`. "Yours" matters
-for an alert sound chosen in GNOME Settings: Settings makes a theme of its own
-for it (`__custom`), so picking the profile's replaces that alert sound while
-the profile is applied. `__custom` and `yours` can't be used as folder names.
+Each event GNOME 50 plays is a pick of its own (`themer pick sounds/alert
+Deepin`, `[choose] "sounds/alert"`), offered by every set that has a sound for
+it. A set's sound for an event can go under any of the event's names. A second
+one goes under a name plus `-<variant>`, the more specific form of a name in
+the freedesktop spec, which is picked as `<set>/<variant>`:
+
+| event (`sounds/…`) | when GNOME plays it | names |
+|---|---|---|
+| `alert` | the beep: something can't be done, a terminal bell | `bell`, `bell-window-system`, `bell-terminal` |
+| `notification` | chat and mail apps that ask for a sound | `message-new-instant`, `message`; mail: `message-new-email` (optional) |
+| `volume` | the volume keys and slider | `audio-volume-change` |
+| `screenshot` | a screenshot is taken | `screen-capture`, `camera-shutter` |
+| `login` | once, when the session starts | `desktop-login` |
+| `drive` | USB drives and SD cards in / out | `device-added` + `device-removed` (both needed) |
+| `charger` | the charger in / out | `power-plug` + `power-unplug` (both needed) |
+| `battery` | low and critical battery | `battery-low`; critical: `battery-caution` (optional) |
+| `done` | a break ends; Files finishes something | `complete` |
+| `warning` | Files asks before something risky | `dialog-warning` |
+
+An optional second sound falls back to the event's first. An event without a
+default in `[sounds]` takes the everything-else set's own sound for it, or the
+first set that has one.
+
+Applying builds one theme, `~/.local/share/sounds/themer-<id>/`: every name of
+every event linked to its pick, the rest of the everything-else set's sounds,
+and an `index.theme` that inherits freedesktop. GNOME's sound theme
+(`org.gnome.desktop.sound theme-name`) is set to it. `themer pick sounds
+yours` leaves the sound theme as the person has it (events included). That
+matters for an alert sound chosen in GNOME Settings: Settings makes a theme of
+its own for it (`__custom`), so the profile's sounds replace that alert sound
+while the profile is applied. Sets added in the overlay's `sounds/<Name>/` are
+offered like the profile's, and a file there with the name of one in a
+profile's set replaces it. `__custom` and `yours` can't be used as folder names.
+In `themer ui`, `p` plays the selected sound.
 
 ### Extensions
 
@@ -541,7 +571,7 @@ profile:
 | `[launchers]` dock, fix-icons, a hidden one | `launchers/dock`, `launchers/fix-icons`, `launchers/hidden/<name>.desktop` |
 | a wallpaper (picked, `[choose] wallpaper`); leaving yours | `wallpaper/<Name>`; `wallpaper/yours` |
 | the wallpapers listed in GNOME Settings | `wallpaper/in-settings` |
-| a sound theme (picked, `[choose] sounds`); leaving yours | `sounds/<Name>`; `sounds/yours` |
+| a sound set (picked, `[choose] sounds`); leaving yours; an event's sound (`[choose] "sounds/<event>"`) | `sounds/<Name>`; `sounds/yours`; `sounds/<event>/<set>[/<variant>]` |
 | a `scripts/<name>/` | `scripts/<name>` |
 | a whole area | its module name: `extensions`, `apps`, `icons` … |
 | every item of a kind in an area | the start of their keys: `fonts/rules`, `fonts/fallback` |

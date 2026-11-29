@@ -255,10 +255,14 @@ listed under "Added by you" like the other areas'.
   linked shell theme) now also shows "in use, set outside themer" when you pick
   it in Settings.
 
-**Sounds:** `sounds/<Name>/` (a freedesktop sound theme) linked into
-`~/.local/share/sounds`, `theme-name` the pick, "yours" to keep your own. GNOME
-Settings keeps an alert sound you choose as a theme of its own (`__custom`),
-so "yours" is what keeps it.
+**Sounds:** `sounds/<Name>/` are sound sets (freedesktop sound themes), and
+each event GNOME 50 plays is a pick of its own, from any set with a sound for
+it (`<name>-<variant>` files are more options). themer builds one theme,
+`themer-<id>`, from the picks, and sets `theme-name` to it; "yours" keeps your
+own. GNOME Settings keeps an alert sound you choose as a theme of its own
+(`__custom`), so "yours" is what keeps it. Graphite ships six sets (Ocean,
+Deepin, elementary, Yaru, Ubuntu Touch, Freedesktop), loudness-matched by
+`dev/gen-sounds.py`; `p` in `themer ui` plays one.
 
 **Graphite's own extensions** are named for what they do. `graphite-overrides`
 did two unrelated things, so neither could be switched off alone. It's now

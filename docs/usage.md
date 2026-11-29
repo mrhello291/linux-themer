@@ -312,14 +312,21 @@ GNOME Settings
 [x] Listed in Settings → Appearance  applied
 ```
 
+**Sounds** are one pick per event: the alert, notifications, the volume,
+screenshots, login, drives, the charger, the battery, "done" and warnings.
+Each lists every set in the profile that has a sound for it; in `themer ui`,
+`p` plays the selected one. `themer pick sounds/alert Deepin` picks from the
+command line. The set picked under "Everything else" gives the sounds no
+event lists, and each event's sound when the profile names none.
+
 - **Keep your own:** `themer pick wallpaper yours` (or `sounds yours`). themer
   then doesn't set it at all, and puts back what you had if it set it before.
   For sounds this keeps an alert sound you chose in GNOME Settings.
 - **Add your own:** drop pictures into your overlay's `wallpapers/`; each is
   a wallpaper named after its file. A folder `wallpapers/<Name>/` is for a pair
-  (`light.jpg` and `dark.jpg`) or a `wallpaper.toml`. A sound theme is a folder
-  `sounds/<Name>/` with its `index.theme` and sounds. They're listed under
-  "Added by you".
+  (`light.jpg` and `dark.jpg`) or a `wallpaper.toml`. A sound set is a folder
+  `sounds/<Name>/` with its `index.theme` and sounds (a downloaded sound theme
+  as it is). It's listed under "Added by you", and its sounds under each event.
 - **The lock screen** shows the wallpaper, blurred; there's no separate
   lock-screen picture in GNOME 50.
 - **GNOME Settings** offers the profile's wallpapers too (switch that row off

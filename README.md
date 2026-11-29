@@ -55,8 +55,9 @@ $ themer remove                       # back to exactly how it was
   `shell/<Name>/` folder; add yours beside them and `themer pick shell` switches
   between them, live, no logout.
 - **Wallpapers and sounds, or yours.** Drop pictures into `wallpapers/` (a
-  folder for a light and dark pair) and sound themes into `sounds/`. Pick one,
-  add your own, or keep what you have with `themer pick wallpaper yours`. The profile's
+  folder for a light and dark pair) and sound themes into `sounds/`. Pick a
+  wallpaper, and a sound for each event from any of the sets (`p` plays it in
+  `themer ui`); add your own, or keep what you have with `themer pick wallpaper yours`. The profile's
   wallpapers show up in GNOME Settings too.
 - **Clean when the clone disappears.** The engine is installed outside the
   clone. `themer watch enable` even removes the theme automatically if its
@@ -72,7 +73,7 @@ $ themer remove                       # back to exactly how it was
 | `themer ui [profile]` | browse a profile's areas and items full-screen, switch them off and on, apply |
 | `themer show [area \| item]` | the same as text (`--json`) |
 | `themer disable\|enable <key>…` | switch items or whole areas off / back on, or add an installed extension (`--apply`) |
-| `themer pick <what> [name]` | the one in use where there are several: `shell`, `cursor`, `icons/<pack>` (a variant), `wallpaper`, `sounds`, `fonts/<role>`; `yours` leaves yours; lists them without a name (`--apply`) |
+| `themer pick <what> [name]` | the one in use where there are several: `shell`, `cursor`, `icons/<pack>` (a variant), `wallpaper`, `sounds`, `sounds/<event>`, `fonts/<role>`; `yours` leaves yours; lists them without a name (`--apply`) |
 | `themer icons which\|prefer\|order` | which pack an icon comes from; take one from another pack; the packs' order (`--apply`) |
 | `themer resolve [uuid choice]` | the extension conflicts to decide: two versions, a clash that's running (`--forget`, `--apply`) |
 | `themer doctor` | a full health report (`--fix`, `--json`, `--online` for extension updates) |
