@@ -271,8 +271,32 @@ and `graphite-bms-accent` (slate over Blur My Shell's accent colours).
 `crisp-icons` stays: it isn't Graphite's alone, and the name says what it does.
 
 Not now: GNOME's slideshow (`.xml`) wallpapers, which name pictures by absolute
-path; a wallpaper per light/dark that follows a shell-theme pick; an Appearance
-area (light/dark style, the accent, window buttons), still to be designed.
+path; a wallpaper per light/dark that follows a shell-theme pick.
+
+## Appearance stays in Settings (decided)
+
+An Appearance area (light/dark style, the accent, window buttons) was proposed
+and dropped. Every area is a kind of thing with a folder of its own; these are
+three dconf keys sorted out by topic, and would give one key two homes
+(`dconf/` and `[appearance]`) with no line between them (animations? the
+clock?). Fonts are dconf keys too, but earned an area with choices to make and
+files to install; Graphite has one style and one accent, and a pick with one
+option is noise. **An area earns its place with a choice to make or files to
+manage.**
+
+The real problem was smaller: switching to light style half-breaks Graphite,
+and themer only said "changed by you". Now:
+
+- `[requires.settings]` names the settings a look depends on, and why (Graphite:
+  `color-scheme`; the accent isn't one, its CSS draws slate itself). A changed
+  one is still yours, but apply, status and doctor say what it breaks and how
+  to hand it back, and the Settings area marks it (unit tests + sandbox phase A).
+- The Settings area lists each file's keys with what they do: the comment above
+  a key, else GNOME's schema summary.
+
+If a profile ships real light and dark versions one day, the style becomes a
+choice, but one that switches several areas together: a profile-wide variant
+pick, not an area of dconf keys.
 
 ## Next
 
@@ -280,7 +304,8 @@ area (light/dark style, the accent, window buttons), still to be designed.
   [x] the Apps area (unit tests + sandbox phase K); [x] the Icons area: order, exceptions,
   variants, the pointer as a pick (unit tests + sandbox phase L); [x] Fonts and Launchers
   below (unit tests + sandbox phase M); [x] Wallpaper and Sounds as picks (unit tests + sandbox
-  phase N); `themer fork`; `themer add app`; an Appearance area (to design)
+  phase N); [x] settings a look depends on, each key described (unit tests + sandbox
+  phase A); `themer fork`; `themer add app`
 - Port the live desktop from pc-theme to themer (uninstall pc-theme's links,
   `themer apply graphite`), and decide which personal extensions go in an overlay
 - A doctor check for extension stylesheets that override the theme's accent

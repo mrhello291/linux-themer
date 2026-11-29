@@ -156,6 +156,20 @@ themer command notices. That item is **released**: themer stops managing it,
 leaves it as you set it on `remove`, and skips it on later `apply` runs.
 `themer status` counts released items and `themer doctor` lists them.
 
+A few settings are ones a profile's look depends on (its `[requires]` names
+them): Graphite is made for dark style, so switching GNOME to light leaves its
+shell and GTK 3 themes dark. Change one of those and it's still yours, but
+`apply`, `status` and `doctor` say what it breaks, and the Settings area marks
+it:
+
+```console
+$ themer status
+  ! you changed color-scheme, which Graphite depends on: its shell and GTK 3 themes are
+    dark only, so in light style they stay dark while … (`themer reclaim '…color-scheme'`)
+```
+
+`themer show dconf` lists every setting the profile makes, with what each does.
+
 ```console
 $ themer reclaim              # give everything back to the profile
 $ themer reclaim '<id>'       # or one item (ids as doctor prints them)

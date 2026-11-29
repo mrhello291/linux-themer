@@ -73,7 +73,18 @@ cursor-themes = []
 fonts = []
 commands = []
 packages = ["yaru-theme-gtk"]     # shown as: sudo apt install …
+
+# settings the profile sets (in dconf/ or [settings]) that its look depends on, and why
+[requires.settings]
+"/org/gnome/desktop/interface/color-scheme" = "the shell and GTK 3 themes are dark only"
 ```
+
+Changing a setting named in `[requires.settings]` works like changing any
+other: it's yours now, and themer leaves it. But `apply`, `status` and
+`doctor` then say what it breaks and how to hand it back (`themer reclaim`),
+and the Settings area marks it. Name only the settings the look really breaks
+without, not every setting the profile has an opinion on. `doctor` warns about
+one the profile doesn't set (a typo, or its file switched off).
 
 ### Shell
 
@@ -448,11 +459,17 @@ compiled when an extension ships without `gschemas.compiled`.
 The simplest way is a `dconf dump`-style file:
 
 ```ini
-# dconf/desktop.ini
+# dconf/desktop.ini: desktop-wide settings
 [org/gnome/desktop/interface]
+# Dark style
 color-scheme='prefer-dark'
 accent-color='slate'
 ```
+
+`themer show dconf` and `themer ui` list each file's keys and what they do: a
+`#` comment right above a key, in your words, or else GNOME's own summary of
+the key ("Accent color"). The comment at the top of the file describes the
+file.
 
 Or inline:
 
