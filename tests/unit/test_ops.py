@@ -1,6 +1,8 @@
 import json
 import unittest
+from unittest import mock
 
+from themer.core.paths import Paths, show_home
 from themer.ops import base
 from themer.ops.block import BlockOp
 from themer.ops.copy import CopyOp
@@ -180,6 +182,30 @@ class KeyJsonTest(unittest.TestCase):
         f.write_text('{\n // comment\n "a": 1\n}')
         with self.assertRaises(Exception):
             run_op(self.ctx, JsonOp(f, ["b"], 2))
+
+
+class ShowHomeTest(unittest.TestCase):
+    """Lines themer prints write every path in $HOME as ~, not only the one at the start."""
+    H = "/home/me/Fun Projects/x"
+
+    def test_paths_anywhere_in_a_line(self):
+        line = f"{self.H}/.themes/G \u2192 {self.H}/store/G/1 and {self.H}"
+        self.assertEqual(show_home(line, self.H), "~/.themes/G \u2192 ~/store/G/1 and ~")
+        self.assertEqual(Paths.from_env({"HOME": self.H}).show_text(f"x = '{self.H}/a'"), "x = '~/a'")
+
+    def test_file_uris_are_percent_encoded(self):
+        self.assertEqual(show_home(f"'file:///home/me/Fun%20Projects/x/w.jpg'", self.H), "'file://~/w.jpg'")
+
+    def test_only_whole_paths(self):
+        for text in (f"{self.H}2/a", f"/srv{self.H}/a", f"{self.H}.bak"):
+            self.assertEqual(show_home(text, self.H), text)
+        self.assertEqual(show_home("/home/me/a", "/"), "/home/me/a")
+
+    def test_a_dconf_value_is_cut_after_home_becomes_tilde(self):
+        op = DconfKeyOp("/bg/uri", "'file:///home/me/Fun%20Projects/x/themes/graphite/wallpapers/Graphite/graphite.jpg'")
+        with mock.patch.dict("os.environ", {"HOME": self.H}):
+            self.assertEqual(op.describe(),
+                             "/bg/uri = 'file://~/themes/graphite/wallpapers/Graphite/graphite.jpg'")
 
 
 class DconfTest(unittest.TestCase):

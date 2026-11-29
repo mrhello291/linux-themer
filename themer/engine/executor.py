@@ -194,7 +194,7 @@ class Executor:
     # one op ----------------------------------------------------------------
     def _apply(self, op: Op, prev: dict | None, result: Result) -> None:
         verb = VERBS.get(op.kind, ("applied", ""))[0]
-        show = self.ctx.paths.show(op.describe())
+        show = self.ctx.paths.show_text(op.describe())
         if self.ctx.dry_run:
             self.ctx.console.step(f"({verb})", show)
             result.applied += 1
@@ -236,7 +236,7 @@ class Executor:
     def _undo(self, entry: dict, result: Result) -> None:
         cls = op_class(entry["kind"])
         verb = VERBS.get(entry["kind"], ("", "undid"))[1]
-        show = self.ctx.paths.show(cls.label(entry))
+        show = self.ctx.paths.show_text(cls.label(entry))
         if self.ctx.dry_run:
             self.ctx.console.step(f"({verb})", show)
             result.undone += 1

@@ -113,6 +113,16 @@ class HiddenTest(LaunchersBase):
         self.assertNotIn("NoDisplay=true", text)
         self.assertIn("Icon=red", text)
 
+    def test_the_icon_fix_skips_a_launcher_you_deleted(self):
+        # Hidden=true in your folder deletes the system's launcher (the spec): nothing to fix
+        entry(self.system / "red.desktop", "Red", "Icon=/opt/red.png\n")
+        mine = self.paths.applications / "red.desktop"
+        write(mine, "[Desktop Entry]\nHidden=true\n")
+        self.section("fix-icons = true")
+        res, ops = self.apply()
+        self.assertFalse([op for op in ops if op.item_key == "launchers/fix-icons"])
+        self.assertEqual(mine.read_text(), "[Desktop Entry]\nHidden=true\n")
+
     def test_reapplying_changes_nothing(self):
         entry(self.system / "fortune.desktop", "Fortune")
         self.section('hide = ["fortune"]')

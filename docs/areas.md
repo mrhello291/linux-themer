@@ -413,7 +413,8 @@ Hidden from the app grid · Space shows one again
 - **The dock:** the profile's pinned apps, in order. Your own pins come back on
   removal.
 - **Themed launcher icons:** launchers that hard-code an image (snaps, some vendor
-  apps) get the icon theme's icon.
+  apps) get the icon theme's icon. One you deleted with `Hidden=true` in
+  `~/.local/share/applications` stays deleted: it isn't fixed, or brought back.
 
 **System launchers are never edited.** A hidden or fixed one gets a marked copy in
 `~/.local/share/applications` that wins over it, and that copy goes with the

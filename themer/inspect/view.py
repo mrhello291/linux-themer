@@ -132,7 +132,7 @@ class Catalog:
 
 
 def _text(paths, kind: str, description: str) -> str:
-    return f"{KIND_VERBS.get(kind, kind)} {paths.show(description)}"
+    return f"{KIND_VERBS.get(kind, kind)} {paths.show_text(description)}"
 
 
 def _state(on: bool, changes: list[Change], error: str) -> str:

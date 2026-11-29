@@ -256,6 +256,8 @@ class Launchers(Module):
                 seen.add(did)
                 if entry.get("NoDisplay", "").lower() == "true":
                     continue
+                if entry.get("Hidden", "").lower() == "true":
+                    continue  # deleted, by the spec: yours (in your folder) hides the system's too
                 icon = entry.get("Icon", "").strip()
                 if d == user_dir:
                     icon = original(pc, path, "Icon", icon)

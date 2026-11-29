@@ -7,6 +7,7 @@ user changes.
 """
 from __future__ import annotations
 
+from themer.core.paths import show_home
 from themer.platform import gvariant as gv
 from themer.ops.base import OK, RELEASED, Check, Op, register
 
@@ -23,7 +24,8 @@ class DconfKeyOp(Op):
         return self.spec["key"]
 
     def describe(self):
-        return f"{self.spec['key']} = {self.spec['value'][:60]}"
+        # cut to 60 characters, after $HOME becomes ~ (a file:// wallpaper would lose its tail first)
+        return f"{self.spec['key']} = {show_home(self.spec['value'])[:60]}"
 
     def prepare(self, ctx, prev):
         if prev:

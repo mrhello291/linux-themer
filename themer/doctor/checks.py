@@ -60,9 +60,9 @@ def drift_findings(app, pc) -> list[Finding]:
             continue
         have = app.ledger.get(oid)
         if have is None:
-            out.append(Finding(op.module, "warn", app.paths.show(op.describe()), "not applied yet", "themer apply"))
+            out.append(Finding(op.module, "warn", app.paths.show_text(op.describe()), "not applied yet", "themer apply"))
         elif have["spec"] != op.spec:
-            out.append(Finding(op.module, "warn", app.paths.show(op.describe()), "profile changed since applied",
+            out.append(Finding(op.module, "warn", app.paths.show_text(op.describe()), "profile changed since applied",
                                "themer apply"))
     for e in app.ledger.ordered():
         if e["id"] not in wanted:

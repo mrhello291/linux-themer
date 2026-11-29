@@ -6,8 +6,22 @@ to point HOME/XDG_* somewhere else to keep themer away from the real desktop.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
+
+
+def show_home(text: str, home: os.PathLike | str | None = None) -> str:
+    """text for display, with every path in $HOME written ~: link targets and values too,
+    and file:// URIs (whose home is %-encoded). home defaults to $HOME, as Paths' does."""
+    h = str(home if home is not None else os.environ.get("HOME", "")).rstrip("/")
+    if not h:
+        return text
+    for form in dict.fromkeys((h, quote(h))):
+        # a whole path: not the tail of a longer one, and not the head of /home/me2
+        text = re.sub(r"(?:(?<=file://)|(?<![\w./~%-]))" + re.escape(form) + r"(?![\w.%-])", "~", text)
+    return text
 
 
 def _xdg(env: dict, var: str, home: Path, default: str) -> Path:
@@ -144,3 +158,7 @@ class Paths:
         s = str(path)
         h = str(self.home)
         return "~" + s[len(h):] if s == h or s.startswith(h + "/") else s
+
+    def show_text(self, text: str) -> str:
+        """A line for display (a change, a finding): every path in $HOME in it becomes ~."""
+        return show_home(text, self.home)
