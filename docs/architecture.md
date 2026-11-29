@@ -59,7 +59,9 @@ themer/
                       recommendations, and the settings a version doesn't have
   engine/             planner (wanted vs owned → steps), executor (journal, ledger,
                       effects such as fc-cache and shell reload), health.py (what the
-                      running shell says about extensions before and after an apply)
+                      running shell says about extensions before and after an apply),
+                      stale.py (extensions whose files went away under a running shell),
+                      leaving.py (font files kept until logout: the shell never reloads fonts)
   inspect/            catalog (areas → items, the user's switches applied) and the
                       view behind `themer show` / `themer ui` (per item: its changes
                       and their live state)
@@ -189,6 +191,8 @@ patching app bundles under `/usr`) are out of scope for v1.
 ~/.local/state/themer/ledger.json       what we own (atomic writes)
 ~/.local/state/themer/journal.json      in-flight operation (crash recovery)
 ~/.local/state/themer/backups/          anything we moved out of the way
+~/.local/state/themer/leaving-fonts.json  font links kept until logout (+ remove-leaving-fonts.sh,
+                                        run once at the next login by ~/.config/autostart/)
 ~/.cache/themer/downloads/<sha256>      verified download cache
 ```
 

@@ -65,6 +65,15 @@ something showed the plan was wrong.
   Only another extension stylesheet can win, so the profile ships one
   (`graphite-overrides`, now `graphite-bms-accent`). It's tested by resolving
   the widgets under several accents, which needs no reference colours.
+- **GNOME Shell never reloads fonts.** mutter and St load fontconfig once per
+  login; gsd-xsettings tells GTK and X11 apps when fonts change, but not the
+  shell. `themer remove` deleted the profile's font files and the shell kept
+  picking them by name and drawing boxes or nothing, until the next login. A
+  probe in the sandbox's live shell showed it (the text vanished right after
+  remove). Now font files are kept while that shell runs, hidden from new
+  programs by a fontconfig `rejectfont` rule, and deleted at the next login
+  (`engine/leaving.py`). The rule's globs start with `*`: an absolute one is
+  canonicalized by fontconfig and then matches nothing.
 
 ## Direction: profiles first, your choices within them
 

@@ -52,6 +52,15 @@ folder, so it also works after you deleted or moved the profile.
 `~/.local/state/themer/uninstall.sh` does the same thing without the `themer`
 command.
 
+**Fonts stay until you log out.** GNOME Shell loads its fonts once per login
+and can't reload them, so deleting the profile's font files at once made it
+draw boxes (or nothing) where it still used them. Removing a profile while you're
+logged in keeps its font files where they are, for the programs already
+running, and hides them from every program started afterwards (a fontconfig
+rule, `conf.d/99-themer-leaving.conf`). They're deleted at your next login
+(a one-time login entry), or by the next themer command after it. Applying a
+profile with the same fonts takes them back at once.
+
 ## Seeing what a profile does, and switching parts off
 
 A profile is made of **areas** (extensions, shell theme, apps, icons,
