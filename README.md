@@ -14,7 +14,8 @@ $ git clone https://github.com/mrhello291/linux-themer && cd linux-themer
 $ ./install.sh
 $ themer apply graphite --dry-run     # see what would change
 $ themer apply graphite
-$ themer ui                           # browse every part, switch parts off
+$ themer apply ~/Downloads/look.zip   # or a folder, a git URL … from any folder
+$ themer ui                           # switch profiles, browse every part, switch parts off
 $ themer doctor                       # is everything healthy?
 $ themer remove                       # back to exactly how it was
 ```
@@ -39,6 +40,10 @@ $ themer remove                       # back to exactly how it was
   folders. For each icon the first that has it wins, and themer decides each one
   itself, so GTK, the shell and Qt agree. Reorder packs, take single icons from
   another pack, pick a pack's variant (Dark, Light) and the pointer.
+- **Point it at any profile.** `themer apply` (and every command that names a
+  profile) takes an id, a folder, a folder of profiles, an archive, or a git or
+  download URL, from any folder. Folders are used where they are; archives
+  and repositories are copied into themer's own profiles folder.
 - **See and choose every part.** `themer ui` lists each area (extensions,
   apps, icons, fonts, settings, scripts …) and each item in it, with a short
   description, everything it changes, and whether that's still in place.
@@ -67,10 +72,10 @@ $ themer remove                       # back to exactly how it was
 
 | command | what it does |
 |---|---|
-| `themer apply [profile]` | apply a profile, switch to it, or refresh the current one (`--dry-run`, `--allow-scripts`, `--offline`) |
+| `themer apply [profile]` | apply a profile, switch to it, or refresh the current one; an id, a folder, an archive or a git or download URL (`--dry-run`, `--allow-scripts`, `--offline`) |
 | `themer remove` | undo everything the applied profile changed |
 | `themer status` | what's applied, and a quick health count |
-| `themer ui [profile]` | browse a profile's areas and items full-screen, switch them off and on, apply |
+| `themer ui [profile]` | switch between profiles, browse a profile's areas and items full-screen, switch them off and on, apply |
 | `themer show [area \| item]` | the same as text (`--json`) |
 | `themer disable\|enable <key>…` | switch items or whole areas off / back on, or add an installed extension (`--apply`) |
 | `themer pick <what> [name]` | the one in use where there are several: `shell`, `cursor`, `icons/<pack>` (a variant), `wallpaper`, `sounds`, `sounds/<event>`, `fonts/<role>`; `yours` leaves yours; lists them without a name (`--apply`) |
@@ -79,7 +84,7 @@ $ themer remove                       # back to exactly how it was
 | `themer doctor` | a full health report (`--fix`, `--json`, `--online` for extension updates) |
 | `themer list` | profiles themer can find |
 | `themer new <id>` | start a new profile from a template |
-| `themer add <git-url \| folder>` | get a profile from git, or add a folder of profiles |
+| `themer add <source>` | get a profile (git URL, archive or its URL) without applying it, or add a folder of profiles |
 | `themer path list\|add\|remove` | the folders themer searches for profiles |
 | `themer reclaim [ids]` | hand settings you changed back to the profile |
 | `themer lock [profile]` | pin download hashes and extension versions in `themer.lock` |

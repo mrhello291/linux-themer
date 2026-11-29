@@ -307,6 +307,37 @@ If a profile ships real light and dark versions one day, the style becomes a
 choice, but one that switches several areas together: a profile-wide variant
 pick, not an area of dconf keys.
 
+## Profiles from anywhere, and switching them in the ui (done)
+
+themer already ran from any folder, but a profile had to be an id on the
+search path or a profile folder. Pointing at a folder of profiles failed with
+"no profile …", and a download had to be unpacked by hand.
+
+- **One resolver for every command** (`commands/locate.py`, run by `cli.py`
+  before the command): an id, a profile folder (used where it is, linked), a
+  folder of profiles (the only one, or asked), an archive, a download URL, or
+  a git URL. Archives and repositories are copied into
+  `~/.local/share/themer/profiles/<id>`, because linking into `~/Downloads`
+  would make tidying up take the look away. `imported.json` remembers where
+  each came from, so fetching it again updates it, and a folder themer didn't
+  fetch is never replaced. `themer add` uses the same code.
+- **A loose folder is said once.** Applying a folder outside the search path
+  says it's used where it is, and how to list it (`themer path add`).
+- **Profiles is an area of `themer ui`**, the first one, but it isn't an area of
+  the profile: the ui session adds it, and `themer show` doesn't list it.
+  Space shows a profile in the other areas without applying it; `a` switches,
+  through the same preview and question as any apply. Its rows are picks, so
+  the applied one gets `(•)`, but Space never writes a `[choose]`. Only
+  profiles are listed, never stray themes (see "Direction" above).
+- **The ui starts on the profile's own areas**, even with nothing applied when
+  a profile is named (sandbox phase H opens `themer ui graphite` before
+  applying, to show its conflicts). Only with nothing applied and nothing named
+  does it start on Profiles.
+
+Not now: installing themer for every user (a `.deb`, then a PPA), which needs
+a per-user rescue copy of the engine so `remove` still works after `apt
+remove`, and a refresh at login after `apt upgrade` changes a profile's files.
+
 ## Next
 
 - v0.3: [x] the shell-theme picker above (unit tests + sandbox phase J on a live shell);

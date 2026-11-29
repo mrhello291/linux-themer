@@ -25,7 +25,7 @@ never start or signal any process (`Context.effects = False`). They cover:
 
 ```console
 $ tests/sandbox/run.sh            # graphite, with a live headless GNOME Shell
-$ tests/sandbox/run.sh graphite --quick   # skip the live-shell phases (B, G, H, I, J)
+$ tests/sandbox/run.sh graphite --quick   # skip the live-shell phases (B, G, H, I, J, O)
 $ tests/sandbox/run.sh graphite --only=F,J  # A (installs themer), then just these phases, then D
 ```
 
@@ -55,6 +55,7 @@ picked in GNOME Settings (its `__custom` sound theme). Then it runs:
 | M | fonts and launchers: each role's font in GNOME's settings (window titles with `titlebar-uses-system-font`, `font-rendering` manual with the smoothing); `fc-match` giving Mona Sans for sans-serif and system-ui and JetBrains Mono for monospace, 😀 from the Noto Color Emoji fallback but digits from Mona Sans; picks for monospace ("leave mine" takes it out of fontconfig's monospace too), the text size, and window titles in `themer ui`; "every app" switched off; a launcher of your own with `{profile}` filled in, one that starts at login, a system launcher hidden (GIO agrees it isn't shown, and shows it again after remove), the dock's pinned apps; re-apply changes nothing; remove leaves dconf and files identical, the folders a rule file made included |
 | N | wallpaper and sounds: Graphite's wallpaper for both styles, with its options and colour, as `gsettings` reads them; the list GNOME Settings is offered (parsed); Graphite's sounds in use, each event linked from the set its default names; a light/dark pair and a sound set added in the overlay, its bell picked as the alert (linked under every name GNOME plays it by); a wallpaper picked in Settings shows as yours; "yours" puts back the user's own wallpaper and `__custom` alert sound while the Settings list stays, until it's switched off; remove leaves dconf and files identical |
 | O | an extension renamed under a live shell: a hand-made profile's extension with a stylesheet, started before User Themes, is renamed in the profile (as a `git pull` would) while the shell runs it; the next apply lets the shell go of it first (placeholder stylesheets, then the link), so User Themes stays active and the shell logs no error about the missing files. Without the fix this phase fails exactly as on a real desktop |
+| P | profiles from anywhere, run from `/`: a folder of profiles applied where it is (linked, and said so), and listed though it's on no search path; two profiles in one folder with nobody to ask is an error naming them; an archive unpacked into themer's profiles (still there after the download is deleted); `themer add git+file://…` cloned without `.git`, and the same commit left alone; `themer ui` shows Look C from Profiles and switches to it in a pseudo-terminal, adds a typed folder, and starts on Profiles with nothing applied; remove leaves dconf and files identical and the search path as it was |
 | D | `self-uninstall --purge` leaves no themer files |
 
 Afterwards `run.sh` checks the **real** desktop:

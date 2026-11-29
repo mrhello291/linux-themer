@@ -17,6 +17,34 @@ $ themer apply graphite --dry-run
 $ themer apply graphite
 ```
 
+You can run it from any folder, and the profile can be named however you have it:
+
+```console
+$ themer apply graphite                        # an id, from the folders themer searches
+$ themer apply ~/themes/my-look                # a profile folder: used where it is
+$ themer apply ~/themes                        # a folder of profiles: its only one, or asks which
+$ themer apply ~/Downloads/look.tar.gz         # an archive (.zip, .tar.*)
+$ themer apply https://example.org/look.zip    # … or its download
+$ themer apply https://github.com/you/look     # a git repository (git+…@v1.2 for one release)
+```
+
+- **A folder is used where it is.** themer links into it, so edits show up
+  live. If the folder isn't one themer searches, apply says so once: moving or
+  deleting it takes the look away (`themer watch enable` then removes it
+  cleanly), and `themer path add <its parent>` lists it in `themer list` and
+  `themer ui`.
+- **An archive or a git repository is copied in**, to
+  `~/.local/share/themer/profiles/<id>`, so tidying up Downloads doesn't take
+  the look away. After that it's applied by its id. Getting the same source
+  again updates the copy when it changed (`… is already this commit` when it
+  didn't). themer never replaces a folder there that it didn't fetch.
+- **Several profiles in one place** (a folder, an archive, a repository): on a
+  terminal themer asks which; otherwise it's an error naming them. An archive
+  or repository with several keeps its own tree, and its profile folders join
+  the search path.
+- Nothing in a profile runs while it's fetched. `themer add <source>` fetches
+  without applying.
+
 Each line of output is one change: `linked`, `set`, `built`, `listed` (an item
 in a list setting such as enabled extensions). Run it again and everything is
 `unchanged`. Edit the profile and run it again, and only what changed is
@@ -60,6 +88,23 @@ running, and hides them from every program started afterwards (a fontconfig
 rule, `conf.d/99-themer-leaving.conf`). They're deleted at your next login
 (a one-time login entry), or by the next themer command after it. Applying a
 profile with the same fonts takes them back at once.
+
+## Switching between profiles in themer ui
+
+The first area in `themer ui` is **Profiles**: every profile themer can find,
+plus the applied one wherever it lives. `(•)` marks the applied one, and
+"shown here" the one the other areas are showing.
+
+- **Space** on a profile shows it in the other areas. Nothing changes yet, and
+  the title bar says it isn't applied.
+- **a** switches to the profile shown, after showing what changes (what the
+  old one undoes, what the new one does) and asking.
+- **Add a folder, archive or URL…** takes the same things as `themer apply`.
+  A folder of profiles is added to the folders themer searches.
+
+With unsaved switches, Space asks you to save or drop them first: the switches
+belong to the profile shown. With nothing applied and no profile named,
+`themer ui` starts on Profiles.
 
 ## Seeing what a profile does, and switching parts off
 
@@ -515,9 +560,10 @@ $ themer self-uninstall --purge  # also config, overlays and the download cache
 | `~/.config/themer/config.toml` | profile search path, modules turned off |
 | `~/.config/themer/overlay/<profile>/` | your layer |
 | `~/.local/share/themer/engine/` | the installed engine |
+| `~/.local/share/themer/profiles/` | profiles themer fetched (archives, git), and `themer new`'s |
 | `~/.local/share/themer/store/` | unpacked downloads and builds (a cache) |
 | `~/.local/share/themer/generated/` | combined icon themes, theme folders |
-| `~/.local/state/themer/` | ledger, journal, backups of what themer moved aside |
+| `~/.local/state/themer/` | ledger, journal, backups of what themer moved aside; `imported.json` (where fetched profiles came from) |
 | `~/.cache/themer/downloads/` | verified downloads, by sha256 |
 
 Turning a module off for every profile (in `config.toml`):

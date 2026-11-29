@@ -42,7 +42,9 @@ built.
 ```
 themer/
   cli.py              argument parsing → commands/
-  commands/           one file per sub-command (apply, remove, status, doctor …)
+  commands/           one file per sub-command (apply, remove, status, doctor …);
+                      locate.py: a profile named by a folder, a folder of profiles,
+                      an archive or a URL becomes a folder before any command runs
   core/               paths (XDG), errors, console output, filesystem and process helpers
   state/              ledger (what we own), journal (crash safety), backups, lock,
                       extensions.py (extensions that failed; the note left while
