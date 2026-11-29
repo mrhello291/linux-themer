@@ -146,7 +146,7 @@ class Launchers(Module):
     title = "Launchers"
     summary = "Your own launchers, ones that start at login or are hidden, the dock, and themed icons"
     triggers = ("launchers",)
-    groups = {"": "", AUTOSTART: "Start at login", "hidden": "Hidden from the app grid · Space shows one again"}
+    groups = {"": "", "added": "Added by you · in your overlay", AUTOSTART: "Start at login", "hidden": "Hidden from the app grid · Space shows one again"}
 
     def group_titles(self, profile, paths):
         return {"": f"In {profile.name}", **{k: v for k, v in self.groups.items() if k}}
@@ -159,7 +159,8 @@ class Launchers(Module):
             out.append(Item(f"{AREA}/{did}", entry.get("Name") or did[:-8],
                             entry.get("Comment") or file_summary(p) or "A launcher of the profile's own",
                             self._source(paths, profile, p, f"{FOLDER}/{did}"),
-                            (Switch("file", f"{FOLDER}/{did}"),)))
+                            (Switch("file", f"{FOLDER}/{did}"),),
+                            group="added" if self._yours(paths, profile, p, f"{FOLDER}/{did}") else ""))
         if sec.get("dock"):
             ids = dock_ids(profile)
             out.append(Item(DOCK_KEY, "Pinned in the dock",
@@ -186,8 +187,10 @@ class Launchers(Module):
         return out
 
     def _source(self, paths, profile, p: Path, rel: str) -> str:
-        layer = _layer_of(p, rel)
-        return paths.show(p) if layer == paths.overlay(profile.id) else rel
+        return paths.show(p) if self._yours(paths, profile, p, rel) else rel
+
+    def _yours(self, paths, profile, p: Path, rel: str) -> bool:
+        return _layer_of(p, rel) == paths.overlay(profile.id)
 
     # --- planning ---------------------------------------------------------------------------
     def plan(self, pc):

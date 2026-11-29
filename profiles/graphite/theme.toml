@@ -122,6 +122,11 @@ description = "Slate where Blur My Shell would paint the system accent: quick to
 [conflicts]
 disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it
 
+# Pictures in wallpapers/ (a folder for a light/dark pair); drop yours into the overlay's
+# wallpapers/, or keep your own with `themer pick wallpaper yours`. The lock screen shows it blurred.
+[wallpaper]
+default = "Graphite"
+
 # Launchers with hard-coded image paths (snaps …) get the theme's icon.
 [launchers]
 fix-icons = true

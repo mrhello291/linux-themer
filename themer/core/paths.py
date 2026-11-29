@@ -118,6 +118,15 @@ class Paths:
         return self.data_home / "applications"
 
     @property
+    def wallpaper_lists(self) -> Path:
+        """Where GNOME Settings finds wallpapers to offer (Appearance)."""
+        return self.data_home / "gnome-background-properties"
+
+    @property
+    def sounds(self) -> Path:
+        return self.data_home / "sounds"
+
+    @property
     def systemd_user(self) -> Path:
         return self.config_home / "systemd" / "user"
 

@@ -26,6 +26,7 @@ RENAMED_KEYS = {
     "flatpak": "apps/flatpak", "flatpak/access": "apps/flatpak",
     "desktop": "launchers",          # App launchers became Launchers
     "fontconfig": "fonts/rules",     # Font rendering became part of Fonts
+    "wallpaper/picture": "wallpaper",   # the one wallpaper item became the area (one wallpaper per folder)
 }
 RENAMED_PREFIXES = {"desktop/": "launchers/", "fontconfig/": "fonts/rules/"}
 RENAMED_MODULES = {"desktop": "launchers"}      # [modules] names
@@ -152,12 +153,30 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
             raise ManifestError(f"{root}: [modules] fontconfig: the rules are part of Fonts now "
                                 "(switch off fonts/rules in `themer ui`, or [modules] fonts)")
         manifest = {**manifest, "modules": {RENAMED_MODULES.get(k, k): v for k, v in mods.items()}}
+    manifest = add_folder_extensions(manifest, layers)
     added = list(dict.fromkeys(added))
     if added:
         manifest = add_extensions(manifest, added)
     return Profile(id=pid, root=root, manifest=manifest, layers=layers, lock=lock,
                    disabled=tuple(dict.fromkeys(disabled)), added=tuple(added), resolve=resolve,
                    chosen=chosen, order=order, prefer=prefer, added_packs=tuple(added_packs))
+
+
+def add_folder_extensions(manifest: dict, layers: list[Path]) -> dict:
+    """An extensions/<uuid>/ folder (with a metadata.json) in any layer is part of the profile, as if
+    theme.toml listed it: dropping one in is enough. An [[extension]] for it still sets it up
+    (enable = false, settings, a description)."""
+    exts = list(manifest.get("extension", []))
+    have = {e.get("uuid") for e in exts}
+    for layer in layers:
+        base = layer / "extensions"
+        if not base.is_dir():
+            continue
+        for p in sorted(base.iterdir()):
+            if p.is_dir() and (p / "metadata.json").is_file() and p.name not in have:
+                have.add(p.name)
+                exts.append({"uuid": p.name})
+    return {**manifest, "extension": exts} if exts else manifest
 
 
 def add_extensions(manifest: dict, uuids: list[str]) -> dict:

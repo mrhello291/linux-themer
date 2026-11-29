@@ -298,7 +298,8 @@ def _details(scr, st, y, x, h, w):
         for ch in item.changes:
             lines.append((f"{ch.status:<10} {ch.text}", STATUS_STYLE.get(ch.status, "error")))
     elif not item.check:
-        lines.append(("Changes nothing right now" + ("" if st.item_on(item) else " (switched off)"), "dim"))
+        lines.append(("Changes nothing right now" + ("" if st.item_on(item) else
+                      " (not the one picked)" if item.pick is not None else " (switched off)"), "dim"))
     rows = h - 2
     st.scroll = max(0, min(st.scroll, len(lines) - rows))
     for n, (ln, style) in enumerate(lines[st.scroll:st.scroll + rows]):

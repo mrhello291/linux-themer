@@ -19,6 +19,7 @@ the dconf module applies them after the extensions are installed.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -135,6 +136,7 @@ class Extensions(Module):
     title = "Extensions"
     summary = "GNOME Shell extensions: installed, switched on and set up"
     triggers = ("extension", "conflicts")
+    groups = {"added": "Added by you · in your overlay"}
 
     def plan(self, pc):
         ops = []
@@ -198,9 +200,14 @@ class Extensions(Module):
                 out.append(Item(item_key(uuid), meta.get("name") or _title(uuid),
                                 first_sentence(meta.get("description", "")), where, addable=True))
                 continue
+            overlay = str(paths.overlay(profile.id)) + os.sep
+            yours = source == "local" and all(str(p).startswith(overlay)
+                                              for p in profile.providers(f"extensions/{uuid}"))
+            if yours:
+                where = paths.show(local_dirs[uuid]) + "/" + where.split(")", 1)[1]
             out.append(Item(item_key(uuid), meta.get("name") or _title(uuid),
                             ext.get("description") or first_sentence(meta.get("description", "")),
-                            where, tuple(switches)))
+                            where, tuple(switches), group="added" if yours else ""))
         listed = {e.get("uuid") for e in profile.section("extension", [])}
         clashing = profile.section("conflicts").get("disable-extensions", [])
         for uuid in clashing:

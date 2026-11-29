@@ -319,6 +319,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
 
 
 GROUP_ORDER = {"conflicts": -1, "other": 3, "": 0, "sandboxed": 0.4, "single": 0.6, "added": 1, "installed": 1,
+               "yours": 1.5, "settings": 2.5,
                "incompatible": 2}
 PICK_STATES = {"applied": "ready", "not applied": "ready at the next apply"}   # linked, but not the one in use
 
@@ -327,8 +328,9 @@ def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str
                picked: str | None) -> ItemView:
     """One of several, of which one is used (a shell theme)."""
     state = _state(area_on, ch, error)
-    if state == "nothing to do":            # a pick that changes nothing itself (a pack's variant)
-        state = "picked" if area_on and on else ""
+    outside = area_on and not on and running is not None and running == item.pick and running != picked
+    if state == "nothing to do":            # a pick that changes nothing until it's picked (a wallpaper)
+        state = "picked" if area_on and on else ("in use, set outside themer" if outside else "")
     elif area_on and on:
         if any(c.status == RELEASED for c in ch):      # switched in Tweaks, say: not themer's to repair
             state = "changed by you"
@@ -337,7 +339,7 @@ def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str
         state = PICK_STATES.get(state, state)
         if any(c.status == TO_UNDO for c in ch):
             state = "in use until the next apply"           # themer set it; another is picked now
-        elif running is not None and running == item.pick and running != picked:
+        elif outside:
             state = "in use, set outside themer"
     v = _view(item, on, state, ch)
     v.pick, v.pick_group = item.pick, item.choose_key

@@ -32,7 +32,10 @@ SECTIONS: dict[str, dict | type] = {
     "env": dict,
     "launchers": {"fix-icons": bool, "hide": list, "dock": list},
     "flatpak": {"enable": ANY, "expose": list, "env": dict},
-    "wallpaper": {"file": str, "dark": str, "options": str},
+    # wallpapers/<Name>/ are the wallpapers; default = the one used until you pick; in-settings: list them
+    # in GNOME Settings. file/dark: the older single-wallpaper form (an error says how to move it)
+    "wallpaper": {"default": str, "options": str, "in-settings": bool, "file": str, "dark": str},
+    "sounds": {"default": str},  # sounds/<Name>/ are the sound themes; default = the one used until you pick
     "scripts": {"enable": bool},     # false: never run this profile's scripts (scripts/<name>/, apps' own)
     "modules": dict,
     "descriptions": dict,     # item key → one line shown by `themer show` / `themer ui`

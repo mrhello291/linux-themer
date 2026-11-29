@@ -6,6 +6,7 @@
     themer disable dconf/ptyxis.ini    switch an item (or a whole area) off in your overlay
     themer enable  dconf/ptyxis.ini    and back on
     themer pick shell Graphite-Solid   where the profile has several and one is used, pick it
+    themer pick wallpaper yours        or leave yours (the wallpaper, the sounds, the pointer, fonts)
     themer ui                          all of the above, browsable
 
 Switching only edits ~/.config/themer/overlay/<profile>/overlay.toml; the next
@@ -70,8 +71,9 @@ def add_parsers(sub):
         p.add_argument("-y", "--yes", action="store_true", help="answer yes to questions")
         p.set_defaults(func=run_switch, on=on)
     p = sub.add_parser("pick", help="pick the one in use where the profile has several (a shell theme, "
-                                    "the pointer, a pack's variant)")
-    p.add_argument("area", help="what to pick: shell, cursor, icons/<pack>, or an area to list its picks")
+                                    "the pointer, a pack's variant, the wallpaper, the sounds)")
+    p.add_argument("area", help="what to pick: shell, cursor, icons/<pack>, wallpaper, sounds, or an area "
+                                     "to list its picks")
     p.add_argument("name", nargs="?", help="what to pick; leave out to list the choices")
     p.add_argument("-p", "--profile", help="profile (default: the applied one)")
     p.add_argument("--apply", action="store_true", help="apply the profile right away")
@@ -168,7 +170,8 @@ def _show_item(app, cat, key: str) -> int:
         for ch in it.changes:
             c.say(f"    {c.paint(f'{ch.status:<10}', STATUS_STYLE.get(ch.status, 'error'))} {ch.text}")
     elif not it.check:
-        c.say("  changes: none" + (" (switched off)" if not it.on else ""))
+        c.say("  changes: none" + ("" if it.on else " (not the one picked)" if it.pick is not None
+                                   else " (switched off)"))
     return 0
 
 
