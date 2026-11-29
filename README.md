@@ -7,6 +7,10 @@ Qt styling, icons, the pointer, fonts, wallpapers, sounds, shell extensions and
 their settings, and per-app tweaks. `themer apply` puts it in place. `themer remove`
 puts back exactly what you had, even after the profile folder is gone.
 
+![The Graphite profile on GNOME 50: Files, Text Editor and a terminal on frosted glass, with the clear-glass dock and top bar](docs/images/graphite-desktop.webp)
+
+<sub>**Graphite**, the profile that ships with themer: neutral greys on frosted glass, one slate accent everywhere, and a top bar and dock of clear glass that let the wallpaper through. More in [its gallery](profiles/graphite/README.md#the-look).</sub>
+
 ```mermaid
 flowchart LR
     P["a profile folder<br/>theme.toml + files"]:::src --> A(["themer apply"]):::eng
@@ -53,6 +57,13 @@ themer turns that into one folder and three promises:
 
 And because the record is all removal needs, it works after you `rm -rf` the
 clone, after a crash mid-apply, and after a `git pull` renamed half the profile.
+
+| `themer apply graphite` | `themer remove` |
+|---|---|
+| ![The same desktop with Graphite applied](docs/images/graphite-desktop.webp) | ![The same desktop after themer remove: stock Ubuntu again](docs/images/stock-ubuntu.webp) |
+| shell, apps, icons, fonts, terminal, dock: 137 changes, each recorded | every one undone: Yaru, Ubuntu's dock and wallpaper, as before |
+
+<sub>The same session and the same windows, a minute apart. Apps were reopened after each step, since a running app keeps the CSS it started with.</sub>
 
 ## What a profile is
 
@@ -135,22 +146,7 @@ list every theme installed on your computer: that's GNOME Tweaks' job.
 
 ## themer ui
 
-```
- themer · Graphite (graphite) · applied                                         ? help
-┌─ Areas ─────────┐┌─ Icons · The icon theme themer builds from the profile's icons and packs ┐
-│ ● Profiles    1 ││ Order · the first that has an icon wins · [ ] moves a pack               │
-│ ● Extensions  6 ││  -  Icon theme Graphite                applied                           │
-│ ● Shell       1 ││ [x] The profile's own icons            applied     10 icons, all used    │
-│ ● Apps        5 ││ [x] Graphite-Colloid · Dark            applied     supplies 16,328 of …  │
-│ ● Icons       3 ││ Graphite-Colloid · Space picks a variant                                 │
-│ ● Fonts      10 ││ (•) Dark                               picked                            │
-│ ● Wallpaper   3 ││ ( ) Light                                                                │
-│ ● Sounds     16 ││ Pointer · Space picks one                                                │
-│ ● Settings    1 ││ (•) Bibata-Modern-Ice                  in use                            │
-│ ● Launchers   1 ││ ( ) Leave the pointer as you have it                                     │
-└─────────────────┘└──────────────────────────────────────────────────────────────────────────┘
- Space switch · Enter details · a apply · ? keys and marks · q quit
-```
+![themer ui running in a terminal on the Graphite desktop, on the Fonts area: one pick per role, each showing the setting it writes](docs/images/themer-ui.webp)
 
 `[x]` a part that's on · `(•)` the one in use where GNOME uses one · Enter shows
 every link and setting a part makes, each checked live · `a` previews and applies.
@@ -311,7 +307,7 @@ A few that shape everything:
 
 | profile | |
 |---|---|
-| [graphite](profiles/graphite) | neutral graphite shell and apps on light frosted glass, slate accent (GNOME 50) |
+| [graphite](profiles/graphite) | neutral graphite shell and apps on light frosted glass, slate accent (GNOME 50) · [gallery](profiles/graphite/README.md#the-look) |
 
 ## Requirements
 

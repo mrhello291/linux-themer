@@ -10,12 +10,38 @@ $ themer apply graphite
 
 Needs Ubuntu's `yaru-theme-gtk` and `gnome-shell-extensions` (both preinstalled).
 
+![Graphite on GNOME 50: Files, Text Editor and the terminal over the Graphite wallpaper, with the clear-glass dock and top bar](../../docs/images/graphite-desktop.webp)
+
+## The look
+
+Graphite is meant to feel quiet: greys that step back so your windows don't
+compete with the desktop, glass that shows the wallpaper's colour instead of
+going black, and one accent, slate, used sparingly for what's on or selected.
+
+| Quick settings | Calendar and notifications |
+|---|---|
+| ![Quick settings: frosted panel, slate toggles for Wi-Fi and Dark Style](../../docs/images/graphite-quick-settings.webp) | ![The calendar and notifications: frosted cards, today in slate](../../docs/images/graphite-calendar.webp) |
+| Borderless frosted cards; the toggles that are on turn slate, the rest stay glass. | The same cards and the same slate for today, set in Mona Sans. |
+
+| Overview | App grid |
+|---|---|
+| ![The overview: window previews over the blurred wallpaper](../../docs/images/graphite-overview.webp) | ![The app grid: Colloid's icons in grey, frosted folders](../../docs/images/graphite-app-grid.webp) |
+| The wallpaper blurred light rather than dimmed, so the windows float on it. | Colloid's icons with grey folders; apps it lacks get Graphite's own icons. |
+
+![The lock screen: a large thin clock over the blurred wallpaper](../../docs/images/graphite-lock-screen.webp)
+
+**Lock screen.** A large, thin clock over the wallpaper, blurred (GNOME 50 has no
+separate lock picture), and a small frosted pill to unlock.
+
+<sub>Screenshots: a real GNOME Shell 50 running headless in themer's sandbox, with
+Graphite applied by `themer apply graphite` and the apps as Ubuntu ships them.</sub>
+
 ## What's in it
 
 | area | what |
 |---|---|
 | **Shell** | `shell/Graphite/gnome-shell/gnome-shell.css` on top of Yaru-dark: borderless frosted cards, slate accent |
-| **Apps** | `gtk-4.0/gtk.css` (libadwaita: translucent chrome, the same titlebar controls everywhere); `gtk-3.0/` on Yaru-sage-dark, its sage accent recoloured to slate; `qt/` runs Qt apps through XWayland so their titlebars match; `apps/ptyxis/` makes the terminal a little translucent |
+| **Apps** | `gtk-4.0/gtk.css` (libadwaita: translucent chrome, the same titlebar controls everywhere); `gtk-3.0/` on Yaru-sage-dark, its sage accent recoloured to slate; `qt/` runs Qt apps through XWayland so their titlebars match; `apps/ptyxis/` gives the terminal Atom's neutral greys, a little translucent |
 | **Icons** | Graphite-Colloid (Colloid in grey, Dark or Light, built from source with build steps; its install script is never run), plus `icons/overrides/` for apps Colloid lacks |
 | **Pointer** | Bibata Modern Ice |
 | **Fonts** | Mona Sans (interface, documents, window titles), JetBrains Mono (monospace), for every app; Noto Color Emoji as the emoji fallback |
