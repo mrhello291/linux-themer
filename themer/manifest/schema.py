@@ -35,7 +35,10 @@ SECTIONS: dict[str, dict | type] = {
     # wallpapers/<Name>/ are the wallpapers; default = the one used until you pick; in-settings: list them
     # in GNOME Settings. file/dark: the older single-wallpaper form (an error says how to move it)
     "wallpaper": {"default": str, "options": str, "in-settings": bool, "file": str, "dark": str},
-    "sounds": {"default": str},  # sounds/<Name>/ are the sound themes; default = the one used until you pick
+    # sounds/<Name>/ are the sound sets; default = the set for everything else; an event's key = its
+    # default ("<set>" or "<set>/<variant>"), the events in themer/modules/sounds.py
+    "sounds": {"default": str, "alert": str, "notification": str, "volume": str, "screenshot": str,
+               "login": str, "drive": str, "charger": str, "battery": str, "done": str, "warning": str},
     "scripts": {"enable": bool},     # false: never run this profile's scripts (scripts/<name>/, apps' own)
     "modules": dict,
     "descriptions": dict,     # item key → one line shown by `themer show` / `themer ui`

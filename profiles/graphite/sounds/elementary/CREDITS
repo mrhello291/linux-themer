@@ -1,0 +1,10 @@
+elementary: elementary sound theme. bell, audio-volume-change, dialog-information: CC0 (freesound.org Adam_N, ianslattery; archive.org slack_sfx). dialog-warning: CC BY 4.0, notificationsounds.com
+
+From https://github.com/elementary/sound-theme.git at 1.1.0, loudness-matched and converted to Ogg Vorbis
+by dev/gen-sounds.py.
+
+stereo/bell.oga  ←  elementary/stereo/bell.wav
+stereo/audio-volume-change.oga  ←  elementary/stereo/audio-volume-change.wav
+stereo/message-new-instant.oga  ←  elementary/stereo/dialog-information.oga
+stereo/complete.oga  ←  elementary/stereo/dialog-information.oga
+stereo/dialog-warning.oga  ←  elementary/stereo/dialog-warning.ogg

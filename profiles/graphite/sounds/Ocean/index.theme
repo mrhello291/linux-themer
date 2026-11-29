@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Ocean
+Comment=KDE Plasma's sound theme: soft, designed as one set
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

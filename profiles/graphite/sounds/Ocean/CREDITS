@@ -1,0 +1,30 @@
+Ocean: Ocean Sound Theme by Guilherme Marçal Silva (2023-2026), KDE Plasma. CC BY-SA 4.0
+
+From https://invent.kde.org/plasma/ocean-sound-theme.git at v6.8.3, loudness-matched and converted to Ogg Vorbis
+by dev/gen-sounds.py.
+
+stereo/bell.oga  ←  ocean/stereo/bell-window-system.oga
+stereo/message-new-instant.oga  ←  ocean/stereo/message-new-instant.oga
+stereo/message-new-email.oga  ←  ocean/stereo/message-new-email.oga
+stereo/message-new-instant-email.oga  ←  ocean/stereo/message-new-email.oga
+stereo/audio-volume-change.oga  ←  ocean/stereo/audio-volume-change.oga
+stereo/desktop-login.oga  ←  ocean/stereo/desktop-login.oga
+stereo/desktop-login-service-login.oga  ←  ocean/stereo/service-login.oga
+stereo/device-added.oga  ←  ocean/stereo/device-added.oga
+stereo/device-removed.oga  ←  ocean/stereo/device-removed.oga
+stereo/power-plug.oga  ←  ocean/stereo/power-plug.oga
+stereo/power-unplug.oga  ←  ocean/stereo/power-unplug.oga
+stereo/battery-low.oga  ←  ocean/stereo/battery-low.oga
+stereo/battery-caution.oga  ←  ocean/stereo/battery-caution.oga
+stereo/complete.oga  ←  ocean/stereo/completion-success.oga
+stereo/complete-outcome.oga  ←  ocean/stereo/outcome-success.oga
+stereo/dialog-warning.oga  ←  ocean/stereo/dialog-warning.oga
+stereo/dialog-error.oga  ←  ocean/stereo/dialog-error.oga
+stereo/dialog-information.oga  ←  ocean/stereo/dialog-information.oga
+stereo/dialog-question.oga  ←  ocean/stereo/dialog-question.oga
+stereo/trash-empty.oga  ←  ocean/stereo/trash-empty.oga
+stereo/desktop-logout.oga  ←  ocean/stereo/desktop-logout.oga
+stereo/service-login.oga  ←  ocean/stereo/service-login.oga
+stereo/service-logout.oga  ←  ocean/stereo/service-logout.oga
+stereo/alarm-clock-elapsed.oga  ←  ocean/stereo/alarm-clock-elapsed.oga
+stereo/phone-incoming-call.oga  ←  ocean/stereo/phone-incoming-call.oga

@@ -109,12 +109,43 @@ def _loop(win, st: State, session: Session) -> str:
             st.message = f"Looking up {st.query}…"
             scr.redraw(st)
             _find(st, session)
+        elif action == "play":
+            st.message = play(st.item.preview) or f"Playing {st.item.title}"
         elif action == "refresh":
             st.message = "Reading…"
             scr.redraw(st)
             st.reload(session.catalog())
         elif action in ("quit", "apply"):
             return action
+
+
+PLAYERS = (("pw-play",), ("paplay",), ("canberra-gtk-play", "-f"))
+_playing: list = []
+
+
+def play(files) -> str:
+    """Play sound files one after the other in the background, stopping one still playing.
+    Returns what went wrong ("" when it plays)."""
+    import shutil
+    import subprocess
+    import threading
+    player = next((p for p in PLAYERS if shutil.which(p[0])), None)
+    if player is None:
+        return "Nothing to play sounds with: pw-play, paplay or canberra-gtk-play"
+    for proc in _playing:
+        proc.kill()
+    _playing.clear()
+
+    def run():
+        for f in files:
+            proc = subprocess.Popen([*player, str(f)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL)
+            _playing.append(proc)
+            if proc.wait() != 0:
+                return
+
+    threading.Thread(target=run, daemon=True).start()
+    return ""
 
 
 def _find(st: State, session: Session) -> None:

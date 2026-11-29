@@ -1,0 +1,16 @@
+Freedesktop: freedesktop.org sound theme (xdg-sound-theme). CC BY 3.0 / CC BY-SA 3.0 / GPL-2; see its CREDITS file for each sound
+
+From https://gitlab.freedesktop.org/xdg/xdg-sound-theme.git at 0.8, loudness-matched and converted to Ogg Vorbis
+by dev/gen-sounds.py.
+
+stereo/bell.oga  ←  stereo/bell.oga
+stereo/message-new-instant.oga  ←  stereo/message-new-instant.oga
+stereo/audio-volume-change.oga  ←  stereo/audio-volume-change.oga
+stereo/screen-capture.oga  ←  stereo/screen-capture.oga
+stereo/desktop-login.oga  ←  stereo/service-login.oga
+stereo/device-added.oga  ←  stereo/device-added.oga
+stereo/device-removed.oga  ←  stereo/device-removed.oga
+stereo/power-plug.oga  ←  stereo/power-plug.oga
+stereo/power-unplug.oga  ←  stereo/power-unplug.oga
+stereo/complete.oga  ←  stereo/complete.oga
+stereo/dialog-warning.oga  ←  stereo/dialog-warning.oga

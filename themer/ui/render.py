@@ -36,6 +36,7 @@ HELP = [
     ("Space  x", "switch the area or item off / on, or pick it"),
     ("[  ]", "move an icon pack or a fallback font up / down: the first that has it wins"),
     ("/", "find an icon: which packs have it, which wins; 1-9 takes it from one"),
+    ("p", "play a sound (Sounds), without picking it"),
     ("s", "save the switches to your overlay"),
     ("a", "save, then apply the profile (asks first)"),
     ("u", "drop unsaved switches"),
@@ -292,6 +293,10 @@ def _details(scr, st, y, x, h, w):
         lines.append(("", ""))
     if item.pick is not None and st.area and not st.item_on(item):
         lines.append(("Space picks it: GNOME switches to it as soon as it's applied, no logout.", "info"))
+        lines.append(("", ""))
+    if item.preview:
+        lines.append(("p plays it" + (f" ({len(item.preview)} sounds, one after the other)"
+                                      if len(item.preview) > 1 else "") + ".", "info"))
         lines.append(("", ""))
     if item.changes:
         lines.append((f"What it changes ({len(item.changes)}):", "title"))

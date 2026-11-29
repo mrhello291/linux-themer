@@ -51,6 +51,7 @@ class Item:
                name. An area can have several groups (Icons: the pointer, each pack's variant)
     check      a row that reports how far the theme reaches something (snap apps) and
                changes nothing itself; its state comes from Module.status()
+    preview    sound files `p` plays in themer ui, one after the other (a sound's options)
     """
     key: str
     title: str
@@ -63,6 +64,7 @@ class Item:
     pick: str | None = None
     check: bool = False
     pick_group: str = ""
+    preview: tuple[str, ...] = ()
 
     @property
     def module(self) -> str:

@@ -71,8 +71,8 @@ def add_parsers(sub):
         p.add_argument("-y", "--yes", action="store_true", help="answer yes to questions")
         p.set_defaults(func=run_switch, on=on)
     p = sub.add_parser("pick", help="pick the one in use where the profile has several (a shell theme, "
-                                    "the pointer, a pack's variant, the wallpaper, the sounds)")
-    p.add_argument("area", help="what to pick: shell, cursor, icons/<pack>, wallpaper, sounds, or an area "
+                                    "the pointer, a pack's variant, the wallpaper, the sound for each event)")
+    p.add_argument("area", help="what to pick: shell, cursor, icons/<pack>, wallpaper, sounds, sounds/<event>, or an area "
                                      "to list its picks")
     p.add_argument("name", nargs="?", help="what to pick; leave out to list the choices")
     p.add_argument("-p", "--profile", help="profile (default: the applied one)")

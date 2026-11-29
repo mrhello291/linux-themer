@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Ubuntu Touch
+Comment=UBports' notification tones
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

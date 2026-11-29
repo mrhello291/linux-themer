@@ -1,0 +1,20 @@
+Deepin: deepin-sound-theme, UnionTech Software Technology Co., Ltd. GPL-3.0-or-later
+
+From https://github.com/linuxdeepin/deepin-sound-theme.git at 15.10.6, loudness-matched and converted to Ogg Vorbis
+by dev/gen-sounds.py.
+
+stereo/bell.oga  ←  stereo/dialog-error.wav
+stereo/message-new-instant.oga  ←  stereo/message.wav
+stereo/audio-volume-change.oga  ←  stereo/audio-volume-change.wav
+stereo/screen-capture.oga  ←  stereo/screen-capture.wav
+stereo/screen-capture-shutter.oga  ←  stereo/camera-shutter.wav
+stereo/screen-capture-complete.oga  ←  stereo/screen-capture-complete.wav
+stereo/desktop-login.oga  ←  stereo/desktop-login.wav
+stereo/device-added.oga  ←  stereo/device-added.wav
+stereo/device-removed.oga  ←  stereo/device-removed.wav
+stereo/power-plug.oga  ←  stereo/power-plug.wav
+stereo/power-unplug.oga  ←  stereo/power-unplug.wav
+stereo/battery-low.oga  ←  stereo/power-unplug-battery-low.wav
+stereo/complete.oga  ←  stereo/complete-copy.wav
+stereo/dialog-error.oga  ←  stereo/dialog-error.wav
+stereo/trash-empty.oga  ←  stereo/trash-empty.wav

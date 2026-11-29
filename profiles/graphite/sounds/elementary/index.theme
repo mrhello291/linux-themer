@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=elementary
+Comment=elementary OS: light, natural sounds
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

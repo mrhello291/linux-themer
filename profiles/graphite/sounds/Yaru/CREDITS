@@ -1,0 +1,20 @@
+Yaru: Yaru sounds by Mads Rosendahl (2018), Ubuntu. CC BY-SA 4.0
+
+From https://github.com/ubuntu/yaru.git at 27.04.0ubuntu, loudness-matched and converted to Ogg Vorbis
+by dev/gen-sounds.py.
+
+stereo/bell.oga  ←  sounds/src/stereo/bell.oga
+stereo/message-new-instant.oga  ←  sounds/src/stereo/message-new-instant.oga
+stereo/message-new-email.oga  ←  sounds/src/stereo/message-new-email.oga
+stereo/audio-volume-change.oga  ←  sounds/src/stereo/audio-volume-change.oga
+stereo/desktop-login.oga  ←  sounds/src/stereo/desktop-login.oga
+stereo/device-added.oga  ←  sounds/src/stereo/device-added.oga
+stereo/device-removed.oga  ←  sounds/src/stereo/device-removed.oga
+stereo/power-plug.oga  ←  sounds/src/stereo/power-plug.oga
+stereo/power-unplug.oga  ←  sounds/src/stereo/power-unplug.oga
+stereo/battery-low.oga  ←  sounds/src/stereo/battery-low.oga
+stereo/complete.oga  ←  sounds/src/stereo/complete.oga
+stereo/dialog-warning.oga  ←  sounds/src/stereo/dialog-warning.oga
+stereo/dialog-error.oga  ←  sounds/src/stereo/dialog-error.oga
+stereo/dialog-question.oga  ←  sounds/src/stereo/dialog-question.oga
+stereo/trash-empty.oga  ←  sounds/src/stereo/trash-empty.oga

@@ -71,6 +71,7 @@ class ItemView:
     check: bool = False        # a row that reports how far the theme reaches something; changes nothing
     notes: list = field(default_factory=list)       # facts from its module ("found as a Flatpak"); "! …" warns
     summary: str = ""          # a short fact shown after its state ("supplies 11,679 of 16,328")
+    preview: tuple = ()        # sound files `p` plays (modules/base.py Item)
 
     @property
     def area(self) -> str:
@@ -398,5 +399,7 @@ def _enabled(ctx) -> list[str]:
 
 
 def _view(item: Item, on: bool, state: str, changes: list[Change]) -> ItemView:
-    return ItemView(item.key, item.title, item.description, item.source, item.locked, on, state, changes,
-                    item.group, item.addable)
+    v = ItemView(item.key, item.title, item.description, item.source, item.locked, on, state, changes,
+                 item.group, item.addable)
+    v.preview = item.preview
+    return v

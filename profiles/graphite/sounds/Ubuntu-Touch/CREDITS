@@ -1,0 +1,9 @@
+Ubuntu Touch: ubuntu-touch-sounds (UBports): Slick, Rhodes, Amsterdam, Xylo by Canonical Ltd. (2013). CC BY-SA 3.0
+
+From https://github.com/ubports/ubuntu-touch-sounds.git at master, loudness-matched and converted to Ogg Vorbis
+by dev/gen-sounds.py.
+
+stereo/bell-slick.oga  ←  share/sounds/ubports/notifications/Slick.ogg
+stereo/message-new-instant-rhodes.oga  ←  share/sounds/ubports/notifications/Rhodes.ogg
+stereo/message-new-instant-amsterdam.oga  ←  share/sounds/ubports/notifications/Amsterdam.ogg
+stereo/message-new-instant-xylo.oga  ←  share/sounds/ubports/notifications/Xylo.ogg

@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Freedesktop
+Comment=The freedesktop.org default sounds
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

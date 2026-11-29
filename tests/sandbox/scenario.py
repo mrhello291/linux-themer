@@ -54,9 +54,10 @@ Phases
                     starts at login, a system one hidden (GIO agrees), the dock's pinned
                     apps; remove → identical
   N  wallpaper, sounds: Graphite's wallpaper (both styles, its colour) as GNOME reads it; the
-                    list GNOME Settings offers; a light/dark pair and a sound theme added in
-                    the overlay, picked; a pick made in Settings shows as yours; "yours"
-                    puts back the user's own wallpaper and alert sound; remove → identical
+                    list GNOME Settings offers; Graphite's sounds, each event from its set;
+                    a light/dark pair and a sound set added in the overlay, picked; a pick
+                    made in Settings shows as yours; "yours" puts back the user's own
+                    wallpaper and alert sound; remove → identical
   O  an extension renamed under a live shell: a profile update renames an extension
                     that has a stylesheet while the shell runs it; the next apply lets
                     the shell go of it first, so User Themes (started after it) keeps
@@ -1413,7 +1414,12 @@ def phase_n() -> None:
           "Graphite's wallpaper for light and dark style, as GNOME reads it")
     check(gsettings(BG, "picture-options") == "'zoom'" and gsettings(BG, "primary-color") == "'#0d1015'",
           "its options and colour")
-    check(gsettings(SND, "theme-name") == "'__custom'", "Graphite has no sounds: your alert sound stays")
+    snd = HOME / ".local/share/sounds/themer-graphite/stereo"
+    check(gsettings(SND, "theme-name") == "'themer-graphite'", "Graphite's sounds are in use, as GNOME reads it")
+    check(os.readlink(snd / "bell-window-system.oga").endswith("/sounds/elementary/stereo/bell.oga")
+          and os.readlink(snd / "screen-capture.oga").endswith("/sounds/Deepin/stereo/screen-capture-shutter.oga")
+          and os.readlink(snd / "trash-empty.oga").endswith("/sounds/Ocean/stereo/trash-empty.oga"),
+          "each event from the set its default names; the rest from Ocean")
     lst = HOME / ".local/share/gnome-background-properties/themer-graphite.xml"
     names = [w.findtext("name") for w in ET.parse(lst).getroot()] if lst.is_file() else []
     check(names == ["Graphite"], f"GNOME Settings is offered Graphite's wallpaper ({names})")
@@ -1436,10 +1442,10 @@ def phase_n() -> None:
           "Pair sets no colour: the one Graphite's wallpaper set is unset again")
     names = [w.findtext("name") for w in ET.parse(lst).getroot()]
     check(names == ["Graphite", "Pair"], f"GNOME Settings is offered both ({names})")
-    themer("pick", "sounds", "Chime", "--apply", "-y", quiet=True)
-    check(gsettings(SND, "theme-name") == "'Chime'", "the added sound theme is in use")
-    check((HOME / ".local/share/sounds/Chime").is_symlink() and (HOME / ".local/share/sounds/Chime/stereo/bell.oga").exists(),
-          "and linked where sound themes are looked up")
+    themer("pick", "sounds/alert", "Chime", "--apply", "-y", quiet=True)
+    check(os.readlink(snd / "bell.oga") == str(ov / "sounds/Chime/stereo/bell.oga")
+          and os.readlink(snd / "bell-terminal.oga") == str(ov / "sounds/Chime/stereo/bell.oga"),
+          "the added set's bell is the alert, under every name GNOME plays it by")
     pair = gsettings(BG, "picture-uri")
     dconf_write("/org/gnome/desktop/background/picture-uri", f"'{graphite}'")       # Settings → Appearance
     items = show_json()

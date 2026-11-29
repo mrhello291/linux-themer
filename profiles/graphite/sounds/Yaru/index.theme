@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Yaru
+Comment=Ubuntu's own sounds
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

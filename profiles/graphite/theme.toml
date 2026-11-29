@@ -127,6 +127,15 @@ disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it
 [wallpaper]
 default = "Graphite"
 
+# Six sound sets in sounds/ (made by dev/gen-sounds.py, loudness-matched); every event GNOME
+# plays is a pick of its own in `themer ui`, from any set that has a sound for it.
+[sounds]
+default = "Ocean"                     # everything else, and the events not named here
+alert = "elementary"
+notification = "Ocean/email"          # Ocean's new-mail sound, for chat and mail
+screenshot = "Deepin/shutter"
+login = "Ocean/service-login"
+
 # Launchers with hard-coded image paths (snaps …) get the theme's icon.
 [launchers]
 fix-icons = true

@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Deepin
+Comment=deepin desktop's sounds: short and bright
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

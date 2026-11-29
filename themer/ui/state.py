@@ -384,6 +384,10 @@ class State:
             self.wanted_order = _copy(self.saved_order)
             self.wanted_prefer = dict(self.saved_prefer)
             self.message = "Unsaved switches dropped"
+        elif k == "p":
+            if self.item and self.item.preview:
+                return "play"
+            self.message = "p plays a sound, and this row has none"
         elif k == "s":
             return "save" if self.dirty else self._nothing()
         elif k == "a":
