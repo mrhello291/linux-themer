@@ -26,7 +26,9 @@ my-theme/
   dconf/*.ini           any other settings (dconf dump format)
   dconf/*.toml          dictionary entries and list items (see below)
   fonts/                font files shipped with the profile
-  fontconfig/*.conf     → ~/.config/fontconfig/conf.d/60-themer-*.conf
+  fontconfig/*.conf     your own fontconfig rules → ~/.config/fontconfig/conf.d/60-themer-*.conf
+  launchers/*.desktop   launchers of the profile's own → ~/.local/share/applications
+  launchers/autostart/*.desktop   started when you log in → ~/.config/autostart
   env/*.conf            → ~/.config/environment.d/ (read at login), not about one app
   home/                 mirrors $HOME: home/.foo → ~/.foo (an app's config is better in apps/)
   wallpapers/           referenced from [wallpaper]
@@ -249,17 +251,47 @@ everything else is relative to the output. No step can reach outside those.
 family = "JetBrains Mono"
 source = "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip"
 files = ["fonts/variable/*.ttf"]  # default: every .ttf/.otf
+roles = ["monospace"]             # optional: offered for these roles, at the role's size
 # source and sha256 can be lists, for families that ship as separate files
 
-[fonts]                           # the font settings
-interface = "Mona Sans 10.5"
-document = "Mona Sans 10.5"
-monospace = "JetBrains Mono 10.5"
+[fonts]
+interface = "Mona Sans 10.5"      # a role: one font, or a list of options (the first is the default)
+document = "interface"            # the interface's font, whichever is picked
+monospace = ["JetBrains Mono 10.5", "JetBrainsMono Nerd Font 10.5"]
 titlebar = "Mona Sans Semi-Bold 10.5"
-hinting = "slight"
-antialiasing = "grayscale"
-scaling = 1.0
+scaling = 1.1                     # text size (left as the user has it when not given)
+smoothing = "grayscale"           # grayscale / subpixel / automatic
+fallbacks = ["Noto Color Emoji"]  # for characters the fonts don't have, first first
+every-app = true                  # default: apps asking for sans-serif / monospace get these too
 ```
+
+Each role (interface, documents, monospace, window titles) uses one font, so
+each is a pick: the profile's options for it, "Same as interface" for documents
+and window titles, and "Leave mine". The user's pick is kept in the overlay as
+`[choose] "fonts/monospace" = "Fira Code 10"` (`"yours"` leaves the setting as
+they have it). The text size (`"fonts/size"`) and smoothing
+(`"fonts/smoothing"`) are picks the same way.
+
+- **Smoothing** also sets `font-rendering` to `manual`: since GNOME 47, hinting and
+  antialiasing are ignored unless it is. The older `hinting = "slight"` /
+  `antialiasing = "grayscale"` keys still work and are read as the matching choice
+  (another combination is offered as "The profile's: …").
+- **Window titles** set `titlebar-uses-system-font` too: false with a font of
+  their own (GNOME ignores `titlebar-font` otherwise), true for "Same as interface".
+- **Every app.** Browsers, Electron apps and terminals left on their defaults
+  don't read GNOME's settings; they ask fontconfig for `sans-serif` or
+  `monospace`. A rule written from the picks
+  (`~/.config/fontconfig/conf.d/61-themer-fonts.conf`) makes those names (and
+  `system-ui`) mean the interface and monospace fonts. It comes after the
+  profile's own rules (`60-themer-*`), so those can still change it.
+- **Fallbacks** are for characters the fonts don't have: the first in the list
+  that has one wins (`[order] fonts` in the overlay changes the order). Where
+  "every app" put the profile's font first they come right after it, before
+  the system's own fonts (some of which draw emoji in black and white);
+  elsewhere after everything, since an emoji font first would draw the digits too.
+- **Checks.** When a role's font isn't installed, fontconfig quietly gives
+  another; `themer show`, `themer ui` and `themer doctor` say which. A `[[font]]`
+  no role or fallback uses is marked "used by nothing".
 
 ### Extensions
 
@@ -349,8 +381,10 @@ is skipped and themer says why.
 [env]                             # → a block in ~/.config/environment.d/60-themer-<id>.conf
 QT_QPA_PLATFORM = "xcb;wayland"
 
-[desktop-entries]
+[launchers]
 fix-icons = true                  # launchers with hard-coded image paths get the theme's icon
+hide = ["fortune", "snap-store_snap-store"]     # kept out of the app grid and search (by launcher name)
+dock = ["org.gnome.Nautilus", "firefox_firefox", "org.gnome.Ptyxis"]   # pinned in the dock, in order
 
 [flatpak]                         # Apps → Flatpak apps
 enable = "auto"                   # let flatpak apps see the theme (when flatpak is installed)
@@ -366,8 +400,35 @@ options = "zoom"
 enable = true                     # false: never run this profile's scripts (yours or its apps')
 
 [modules]                         # turn modules off for this profile
-desktop = false
+launchers = false
 ```
+
+### Launchers
+
+`launchers/<name>.desktop` files are the profile's own launchers: a web app,
+an AppImage, a script with a name and an icon. They're linked into
+`~/.local/share/applications`; one with the same name as an installed launcher
+replaces it. `{profile}` in a launcher is the folder it's in, so it can start
+a script shipped next to it:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Notes
+Exec={profile}/notes.sh
+Icon=accessories-text-editor
+```
+
+`launchers/autostart/` holds launchers that start when you log in (linked into
+`~/.config/autostart`).
+
+Hiding (`hide`) and the icon fix (`fix-icons`) never change a system launcher:
+it gets a copy in `~/.local/share/applications` (marked `X-Themer-Shadow=true`)
+that wins over it, deleted again with the profile. A launcher of the user's own
+there gets the one key changed instead (`NoDisplay=`, `Icon=`), and restored.
+A launcher both hidden and fixed is only hidden. `dock` sets
+`/org/gnome/shell/favorite-apps`, the dash's and Dash to Dock's pinned apps;
+ones not installed are kept, and show up once they are.
 
 ## Items, keys and descriptions
 
@@ -389,14 +450,23 @@ profile:
 | `icons/overrides` + `icons/aliases.txt` | `icons/own` |
 | a pointer (picked, `[choose] cursor`); leaving yours | `icons/cursor/<name>`; `icons/cursor/yours` |
 | the theme themer builds, and the exceptions (always on with their area) | `icons/theme`, `icons/prefer` |
-| `[fonts]`, a `[[font]]`, `fonts/` | `fonts/choices`, `fonts/<family>`, `fonts/files` |
-| a file in `dconf/`, `fontconfig/`, `env/`, `home/` | `dconf/desktop.ini`, `fontconfig/x.conf`, `env/x.conf`, `home/.config/app/x` |
+| a role's font (picked, `[choose] "fonts/<role>"`); text size; smoothing | `fonts/<role>/<font>`, `fonts/size/<n>`, `fonts/smoothing/<name>` |
+| "every app", a fallback | `fonts/every-app`, `fonts/fallback/<name>` |
+| a `[[font]]`, `fonts/`, a file in `fontconfig/` | `fonts/<family>`, `fonts/files`, `fonts/rules/<file>` |
+| a file in `dconf/`, `env/`, `home/` | `dconf/desktop.ini`, `env/x.conf`, `home/.config/app/x` |
 | an `extensions.d/` file of an extension the profile doesn't list | `dconf/extensions.d/<file>` |
 | `[settings]`, `[dconf]`, `[env]` | `dconf/settings`, `dconf/table`, `env/variables` |
-| `[desktop-entries]`, `[wallpaper]`, a `scripts/<name>/` | `desktop/fix-icons`, `wallpaper/picture`, `scripts/<name>` |
+| a `launchers/` file; one in `launchers/autostart/` | `launchers/<name>.desktop`; `launchers/autostart/<name>.desktop` |
+| `[launchers]` dock, fix-icons, a hidden one | `launchers/dock`, `launchers/fix-icons`, `launchers/hidden/<name>.desktop` |
+| `[wallpaper]`, a `scripts/<name>/` | `wallpaper/picture`, `scripts/<name>` |
 | a whole area | its module name: `extensions`, `apps`, `icons` … |
+| every item of a kind in an area | the start of their keys: `fonts/rules`, `fonts/fallback` |
 
-An overlay's old `icons/cursor` switch is read as `[choose] cursor = "yours"`.
+An overlay's old `icons/cursor` switch is read as `[choose] cursor = "yours"`,
+and `fonts/choices` as "Leave mine" for every font pick. `desktop/…` keys
+(App launchers) are read as `launchers/…`, and `fontconfig/…` (Font rendering)
+as `fonts/rules/…`; `[desktop-entries]` is now `[launchers]`, and
+`[modules] desktop` means `launchers`.
 Keys from before Apps (`gtk/gtk-3.0`, `gtk/gtk-4.0`, `gtk/settings`, `gtk`,
 `flatpak`, `flatpak/access`) in an overlay's `[disable]` are read as the new ones.
 

@@ -66,10 +66,10 @@ view:
 │ ● Shell           1 ││ [ ] Blur My Shell          off                         │
 │ ● Apps            5 ││ [x] Dash to Dock           applied                     │
 │ ● Icons           3 ││ [x] Crisp zoomed icons     applied                     │
-│ ● Fonts           3 │└────────────────────────────────────────────────────────┘
-│ ● Font rendering  1 │┌─ Dash to Dock ─────────────────────────────────────────┐
-│ ● Settings        1 ││ extensions/dash-to-dock@micxgx.gmail.com               │
-│ ● App launchers   1 ││ The dock: clear glass over the wallpaper, a light lift │
+│ ● Fonts          10 │└────────────────────────────────────────────────────────┘
+│ ● Settings        1 │┌─ Dash to Dock ─────────────────────────────────────────┐
+│ ● Launchers       1 ││ extensions/dash-to-dock@micxgx.gmail.com               │
+│                     ││ The dock: clear glass over the wallpaper, a light lift │
 │                     ││ from extensions.gnome.org v110 · settings in           │
 │                     ││ state: applied                                         │
 │                     ││ What it changes (21):                                  │
@@ -246,6 +246,85 @@ themer warns about a pack that adds nothing (everything it has is taken by the
 ones above), and about app icons a pack wins only as a small bitmap that a pack
 below has scalable.
 
+## Fonts
+
+Each role uses one font, so each is a pick among the fonts the profile offers
+for it:
+
+```
+Interface · Space picks one
+(•) Mona Sans 10.5                   in use
+( ) Leave mine
+Documents · Space picks one
+(•) Same as interface                in use       Mona Sans 10.5
+Monospace · Space picks one
+(•) JetBrains Mono 10.5              in use
+( ) Leave mine
+Window titles · Space picks one
+(•) Mona Sans Semi-Bold 10.5         in use
+( ) Same as interface
+( ) Leave mine
+Text size · Space picks one
+( ) 100%   ( ) 110%   ( ) 125%   ( ) 150%   (•) Leave mine
+Smoothing · Space picks one
+(•) Grayscale, slight hinting        in use
+( ) Subpixel (RGB), slight hinting   ( ) Let GNOME decide   ( ) Leave mine
+Beyond GNOME's own apps
+[x] Every app uses these             applied      sans-serif → Mona Sans · monospace → JetBrains Mono
+Fallbacks · for characters the fonts don't have, the first that has one wins · [ ] moves one
+[x] Noto Color Emoji                 applied
+Font files · installed for this profile only
+[x] Mona Sans                        applied      used by interface, documents, window titles
+[x] JetBrains Mono                   applied      used by monospace
+```
+
+(`themer ui` lists one option per line.)
+
+- **A role's font:** `themer pick fonts/monospace "JetBrains Mono 10.5"`, or
+  `yours` to leave that setting as you have it. The same for `fonts/size`
+  (`1.25`) and `fonts/smoothing` (`subpixel`).
+- **Every app uses these:** browsers, Electron apps and terminals left on their
+  defaults ask for "sans-serif" or "monospace" instead of reading GNOME's
+  settings; this makes those names mean the interface and monospace fonts.
+  Switch it off (`themer disable fonts/every-app`) to leave them to fontconfig.
+- **Fallbacks** give the characters the fonts don't have: emoji, symbols, other
+  scripts. `themer fonts order` lists them; `[` `]` or `themer fonts order
+  "Symbols Nerd Font"` changes the order.
+- **What you get:** `themer fonts which` shows each role's font and what
+  fontconfig actually gives for it, and for apps that ask for sans-serif or
+  monospace. A font that isn't installed is reported there, in `themer show`
+  and in `themer doctor`, instead of quietly becoming another one.
+- **Your own rules:** fontconfig `.conf` files in the overlay's `fontconfig/`
+  are listed under Fonts too, and switch off one by one.
+
+## Launchers
+
+```
+In Graphite
+[x] Notes                            applied
+[x] Pinned in the dock               applied      3 apps
+[x] Themed launcher icons            applied
+Start at login
+[x] Sync                             applied
+Hidden from the app grid · Space shows one again
+[x] fortune                          applied
+```
+
+- **Your own launchers:** `.desktop` files in the profile's (or your overlay's)
+  `launchers/` folder. `{profile}` in one is the folder it's in, so
+  `Exec={profile}/notes.sh` starts a script next to it.
+- **Start at login:** the same, in `launchers/autostart/`.
+- **Hidden:** `[launchers] hide = ["fortune"]` keeps an installed app out of
+  the grid and search without uninstalling it; switching the row off shows it
+  again.
+- **The dock:** `[launchers] dock = ["org.gnome.Nautilus", "firefox_firefox"]`
+  pins those, in that order, and puts your own pins back when removed.
+- **Themed launcher icons:** launchers that hard-code an image (snaps, some
+  vendor apps) get the icon theme's icon.
+
+System launchers are never edited: they get a marked copy in
+`~/.local/share/applications` that wins over them, deleted with the profile.
+
 ## Your own additions (the overlay)
 
 `~/.config/themer/overlay/<profile>/` is a layer on top of the profile, laid
@@ -283,9 +362,12 @@ extensions = [
 shell = "Ember"                             # the shell theme in use (see above)
 cursor = "yours"                            # the pointer: leave it as you have it
 "icons/Graphite-Colloid" = "Light"          # a pack's variant
+"fonts/monospace" = "Fira Code 10"          # a role's font ("yours": leave it as you have it)
+"fonts/size" = "1.25"                       # the text size
 
 [order]
 icons = ["Numix-Circle", "Graphite-Colloid"]   # first first: the first that has an icon wins
+fonts = ["Symbols Nerd Font", "Noto Color Emoji"]   # fallbacks, first first
 
 [prefer]
 firefox = "Graphite-Colloid"                # one icon from a pack that wouldn't win it

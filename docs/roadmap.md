@@ -12,7 +12,7 @@ something showed the plan was wrong.
 - [x] Manifest: theme.toml schema, profile discovery, extends + overlay layers
 - [x] Engine: planner, executor (recover → release → undo → apply), effects
 - [x] CLI: apply, remove, status, doctor, list, new, add, path, reclaim, lock, update, watch, self-uninstall
-- [x] Modules: requires, extensions, shell, gtk, icons (+ cursor), fonts, fontconfig, dconf, env, home, desktop entries, flatpak, wallpaper, hooks
+- [x] Modules: requires, extensions, shell, apps (gtk, qt, flatpak, single apps), icons (+ the pointer), fonts (+ fontconfig rules), dconf, env, home, launchers, wallpaper, scripts
 - [x] Sources: hash-checked downloads, safe unpacking, store, extensions.gnome.org, git, declarative build steps
 - [x] Doctor: ledger checks, drift, live extension state over D-Bus, requirements, GNOME upgrades, snaps, `--online` updates
 - [x] install.sh, self-uninstall, deleted-folder watcher
@@ -159,7 +159,7 @@ one area now, Apps, in three groups:
   marked "can't be undone". `hooks/` was replaced, with an error that says how.
 
 Not now: `themer add app <name>` to make an app folder; picking between an
-app's variants (`[choose]`); App launchers stays its own area.
+app's variants (`[choose]`); Launchers stays its own area.
 
 ### Icons (v0.3)
 
@@ -191,12 +191,37 @@ took the rest).
 Not now: following light/dark automatically between variants; a pointer size
 per pointer.
 
+## Fonts and Launchers (done)
+
+**Fonts.** Each role (interface, documents, monospace, window titles) uses one
+font, so each is a pick among the profile's fonts for it, with "Same as
+interface" and "Leave mine"; text size and smoothing are picks too. Font
+rendering (`fontconfig/`) became part of the area. Found and fixed on the way:
+
+- GNOME 47+ ignores hinting and antialiasing unless `font-rendering` is
+  `manual`, so Graphite's smoothing did nothing. Smoothing sets it now.
+- Apps that ask for "sans-serif" or "monospace" (browsers, Electron, terminals
+  on their defaults) got Noto Sans and DejaVu Sans Mono. "Every app uses these"
+  writes a fontconfig rule from the picks.
+- A fallback added after everything never won for emoji: DejaVu Sans draws
+  some in black and white. Fallbacks now come right after the profile's font
+  where one is put first.
+- `titlebar-font` is ignored while `titlebar-uses-system-font` is on; window
+  titles set both.
+
+**Launchers** (was App launchers): the profile's own launchers (`{profile}` in
+them is their folder), ones that start at login, hidden ones, the dock's
+pinned apps, and the icon fix. System launchers are never edited.
+
+Not now: default apps for file types (an Apps thing), keyboard shortcuts that
+start commands.
+
 ## Next
 
 - v0.3: [x] the shell-theme picker above (unit tests + sandbox phase J on a live shell);
   [x] the Apps area (unit tests + sandbox phase K); [x] the Icons area: order, exceptions,
-  variants, the pointer as a pick (unit tests + sandbox phase L); `[choose]` for fonts
-  where a profile ships several; `themer fork`; `themer add app`
+  variants, the pointer as a pick (unit tests + sandbox phase L); [x] Fonts and Launchers
+  below (unit tests + sandbox phase M); `themer fork`; `themer add app`
 - Port the live desktop from pc-theme to themer (uninstall pc-theme's links,
   `themer apply graphite`), and decide which personal extensions go in an overlay
 - A doctor check for extension stylesheets that override the theme's accent

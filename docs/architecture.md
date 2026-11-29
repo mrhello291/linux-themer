@@ -155,19 +155,18 @@ changed a value) · `stale` (generated output is older than its inputs) ·
 
 ## Desktop areas (modules)
 
-In planning order: extensions come before dconf, because settings need the extension's schema installed. Icons come before desktop entries, which need the icon names. Scripts run last. `themer show` lists them in another order (`AREAS` in `themer/modules/__init__.py`), with Apps after Shell.
+In planning order: extensions come before dconf, because settings need the extension's schema installed. Icons come before launchers, which need the icon names. Scripts run last. `themer show` lists them in another order (`AREAS` in `themer/modules/__init__.py`), with Apps after Shell.
 
 | module | profile input | output |
 |---|---|---|
 | `shell` | `shell/<Name>/` | a `~/.themes/<Name>` link per theme, user-theme name (the pick), user-theme enabled |
 | `icons` | `[[icons.pack]]`, `icons/packs/`, `icons/cursors/`, `icons/overrides/`, `icons/aliases.txt`; the overlay's `[order]`, `[prefer]` | packs built into the store (the picked variant) and linked; themer decides every icon (the first that has it wins, exceptions on top) and generates one theme of links to the winners, a folder per pack with its folder settings, then the packs' fallbacks; `icon-theme`; the picked pointer linked, `cursor-theme` |
-| `fonts` | `[[font]]`, `fonts/` | font files linked into `~/.local/share/fonts/themer-<profile>`, `fc-cache` |
-| `fontconfig` | `fontconfig/*.conf` | `~/.config/fontconfig/conf.d/60-themer-*.conf` |
+| `fonts` | `[[font]]`, `fonts/`, `[fonts]`, `fontconfig/*.conf`; the overlay's `[choose] "fonts/…"`, `[order] fonts` | font files linked into `~/.local/share/fonts/themer-<profile>`, `fc-cache`; each role's pick (interface, documents, monospace, window titles), the text size and smoothing as dconf keys (`font-rendering` manual with hinting); `61-themer-fonts.conf` (sans-serif, system-ui, monospace mean the picked fonts), one `62-themer-fallback-NN-*.conf` per fallback in order, the profile's own rules as `60-themer-*.conf` |
 | `extensions` | `[[extension]]`, `extensions/<uuid>/`, `extensions.d/<uuid>.ini` | install (store + link) or reuse the user's own copy, enable via a list item, conflicting extensions disabled, settings |
 | `dconf` | `dconf/*.ini`, `dconf/*.toml`, `[settings]` | per-key / list-item / dict-item ops; `{placeholders}` filled in at plan time |
 | `env` | `env/*.conf` | `~/.config/environment.d/60-themer-*.conf` (takes effect after logging out) |
 | `home` | `home/**` | mirrors `$HOME`: each file linked to the same path (an app's config is better in `apps/<name>/config/`) |
-| `desktop` | `[desktop-entries]` | launchers with hard-coded image paths or no icon get the theme's icon: copies of system launchers, key edits for the user's own |
+| `launchers` | `launchers/*.desktop`, `launchers/autostart/`, `[launchers]` | the profile's launchers linked into `~/.local/share/applications` (a copy when `{profile}` is filled in), autostart ones into `~/.config/autostart`; hidden ones and ones with a hard-coded image get a marked copy of the system launcher (`NoDisplay=true`, the theme's `Icon=`) or a key edit of the user's own; `favorite-apps` for the dock |
 | `wallpaper` | `[wallpaper]` | `picture-uri(-dark)` keys |
 | `apps` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]` (`gtk.py`); `qt/`; `[flatpak]` (`flatpak.py`); `apps/<name>/` | GTK: `gtk.css` link (or an inlined block if the user has their own), other assets linked, `settings.ini` keys, and `gtk-theme` from `gtk-3.0/settings.ini`'s `gtk-theme-name`. Flatpak: `~/.local/share/flatpak/overrides/global`, read-only access to the theme folders so symlinks resolve inside the sandbox. App folders (`qt/`, `apps/<name>/`): settings, an environment.d file, `config/` files linked (installed with the system) or copied (into a Flatpak's `~/.var/app/<id>/` or a snap's `~/snap/<name>/current/`), then the app's script; an app that isn't installed is skipped. The snap row is a check (`Module.status`), with no ops |
 | `scripts` | `scripts/<name>/apply`, `remove`, `check` | `run` op, needs `--allow-scripts` or a confirmation |
