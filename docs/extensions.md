@@ -1,24 +1,56 @@
 # Extensions
 
-How themer handles GNOME Shell extensions: the profile's own, the ones already
-on your machine, the ones you add, conflicts between them, and what it checks
-when it switches one on.
+How themer handles GNOME Shell extensions: the profile's own, the ones already on
+your machine, the ones you add, conflicts between them, and what it checks when it
+switches one on.
 
+- [The short version](#the-short-version)
 - [The Extensions area](#the-extensions-area)
 - [Adding your own extensions](#adding-your-own-extensions)
 - [Known incompatibilities](#known-incompatibilities)
 - [Conflicts you decide](#conflicts-you-decide)
 - [After switching extensions on: the check](#after-switching-extensions-on-the-check)
 - [When a logout is needed](#when-a-logout-is-needed)
+- [An extension whose files went away](#an-extension-whose-files-went-away)
 - [Settings a version doesn't have](#settings-a-version-doesnt-have)
 - [Disclaimer](#disclaimer)
 - [Where it's all kept](#where-its-all-kept)
 - [Edge cases covered by the tests](#edge-cases-covered-by-the-tests)
 
+## The short version
+
+```mermaid
+flowchart TB
+    subgraph yours["on your machine"]
+        IN["installed extensions"]
+    end
+    subgraph prof["the profile"]
+        PE["its extensions<br/>(extensions.gnome.org, git, bundled, the system's)"]
+        CL["[conflicts]: ones it keeps off"]
+    end
+    PE --> Q1{"you have another<br/>version of it?"}
+    Q1 -->|no| ON["installed, switched on, set up"]
+    Q1 -->|yes| A1["you decide once:<br/>yours or the profile's"]
+    CL --> Q2{"is it running?"}
+    Q2 -->|no| OFF["kept off"]
+    Q2 -->|yes| A2["you decide once:<br/>switch it off or keep both"]
+    IN --> Q3{"you added it?"}
+    Q3 -->|yes| ON
+    Q3 -->|no| LEAVE["never touched"]
+    ON --> CK["themer asks the shell:<br/>did it start? did it break anything?"]
+```
+
+- themer only switches on and off what's part of the profile, what you added, and
+  what a decision says to keep off. Everything else is left exactly as you have it.
+- Two kinds of conflict are yours to decide, once, before anything changes.
+- After switching extensions on, themer asks the running shell how they're doing,
+  and how the ones you were already running are doing.
+- It tells you exactly which changes wait for a logout.
+
 ## The Extensions area
 
-`themer ui` (and `themer show extensions` as text) lists every extension on
-the machine, in four groups:
+`themer ui` (and `themer show extensions` as text) lists every extension on the
+machine, in four groups:
 
 ```
 ┌─ Extensions · GNOME Shell extensions: installed, switched on and set up ──────
@@ -38,27 +70,21 @@ the machine, in four groups:
 
 | group | what's in it | what Space does |
 |---|---|---|
-| **Conflicts** | decisions waiting for you (see [below](#conflicts-you-decide)); only shown while something is undecided | flips between the two answers (or press 1 / 2) |
+| **Conflicts** | decisions waiting for you ([below](#conflicts-you-decide)); only shown while something is undecided | flips between the two answers (or press 1 / 2) |
 | **In &lt;profile&gt;** | the profile's extensions, and the ones you added | switches it off (`[disable]`), or takes an added one out (`[add]`) |
 | **Installed here** | everything else installed, in your home folder or the system's, with whether it's on | adds it to the profile |
 | **Known incompatibilities** | extensions kept off, or that can't run here | flips a kept-off one between "keep off" and "leave as you have it" |
 
-Marks: `[x]` on, `[ ]` switched off, ` · ` installed but not part of the
-profile, `[+]` added (not saved yet), ` ✗ ` kept off or can't run, ` ? ` a
-decision to make. `?` in the UI lists them all.
-
-Extensions in **Installed here** are never touched. themer only switches on
-and off the ones that are part of the profile, the ones you added, and the
-ones a decision says to keep off.
+Marks: `[x]` on, `[ ]` switched off, ` · ` installed but not part of the profile,
+`[+]` added (not saved yet), ` ✗ ` kept off or can't run, ` ? ` a decision to make.
 
 ## Adding your own extensions
 
-An extension you have as a folder (one you wrote, or unpacked from a zip):
-put it in your overlay's `extensions/<uuid>/` and run `themer apply`. It's
-linked and switched on like the profile's own, and listed under "Added by you".
+**From a folder** (one you wrote, or unpacked from a zip): put it in your
+overlay's `extensions/<uuid>/` and run `themer apply`. It's linked and switched on
+like the profile's own, and listed under "Added by you".
 
-Any installed extension can become part of your version of the profile,
-whether it's on already or not:
+**One that's already installed**, on or off:
 
 ```console
 $ themer enable extensions/caffeine@patapon.info --apply
@@ -71,48 +97,45 @@ Adding Caffeine. Extensions you add are other people's code. …
 ✓ switched on and running: Caffeine
 ```
 
-In `themer ui`, select it under **Installed here** and press Space (it moves
-up to the profile's group once saved).
+In `themer ui`, select it under **Installed here** and press Space. It moves up to
+the profile's group once saved.
 
-What adding means:
-
-- It's written to your overlay's `[add]` table. Nothing is installed or
-  copied: themer switches on the copy that's already on the machine.
-- `themer apply` switches it on, and checks it ([below](#after-switching-extensions-on-the-check)).
-- `themer disable extensions/<uuid>` (or Space again) takes it out again.
-- `themer remove` puts it back the way it was before you added it: one that
-  was off goes back off; one that was already on stays on.
-- Your overlay goes wherever you apply the profile. On a machine where the
-  extension isn't installed, it's skipped with a warning, not an error.
+| | |
+|---|---|
+| what's written | the uuid, in your overlay's `[add]` table. Nothing is installed or copied: themer switches on the copy that's already there |
+| `themer apply` | switches it on, and [checks it](#after-switching-extensions-on-the-check) |
+| taking it out | `themer disable extensions/<uuid>`, or Space again |
+| `themer remove` | puts it back as it was before you added it: one that was off goes back off; one that was already on stays on |
+| on another machine | your overlay goes where you apply the profile; where the extension isn't installed it's skipped with a warning |
 
 Refused, with the reason:
 
 - an extension not made for your GNOME version (GNOME wouldn't run it)
-- one the profile keeps off because of a clash (`themer resolve <uuid> keep`
-  first, if you want both)
+- one the profile keeps off because of a clash (`themer resolve <uuid> keep` first,
+  if you want both)
 - `themer disable` on an installed extension that isn't part of the profile
   (themer leaves it as you have it)
 
 ## Known incompatibilities
 
-Three kinds, each with why:
+Three kinds, each listed with why:
 
-1. **A clash the profile declares**: Graphite keeps Ubuntu Dock off, because
-   two docks would show. It's switched off while the profile is applied and
-   put back as it was when the profile is removed. Space (or `themer resolve
-   ubuntu-dock@ubuntu.com keep`) leaves it as you have it instead.
-2. **Not made for this GNOME**: its `metadata.json` doesn't list your GNOME
-   version, so GNOME won't run it, e.g. *"Not made for GNOME 50 (it lists 46,
-   47, 48, 49)"*. It can't be added; it's listed so you know why it isn't
-   working.
-3. **Failed when themer switched it on**, or **kept off by your choice** after
-   it broke (or was broken by) another one. GNOME's error is shown. Adding it
-   again is allowed: the check runs again.
+1. **A clash the profile declares.** Graphite keeps Ubuntu Dock off, because two
+   docks would show. It's switched off while the profile is applied and put back
+   as it was on removal. Space (or `themer resolve ubuntu-dock@ubuntu.com keep`)
+   leaves it as you have it instead.
+2. **Not made for this GNOME.** Its `metadata.json` doesn't list your GNOME version,
+   so GNOME won't run it: *"Not made for GNOME 50 (it lists 46, 47, 48, 49)"*. It
+   can't be added; it's listed so you know why it isn't working.
+3. **Failed when themer switched it on**, or **kept off by your choice** after it
+   broke (or was broken by) another one. GNOME's error is shown. Adding it again is
+   allowed: the check runs again.
 
 ## Conflicts you decide
 
-Two situations are yours to decide. themer asks once, recommends an answer and
+Two situations have no single right answer. themer asks once, recommends one and
 says why, and remembers your answer in the overlay's `[resolve]` table.
+([why ask at all](design-decisions.md#conflicts-are-asked-once-before-anything-changes))
 
 ### Two versions of the same extension
 
@@ -127,25 +150,30 @@ Dash to Dock  dash-to-dock@micxgx.gmail.com  needs your choice
     2  profile  use Graphite's (v110)  (recommended)
 ```
 
-| situation | recommended | why |
-|---|---|---|
-| the same version on both sides | nothing is asked: yours is used | |
-| yours runs on this GNOME and is newer | yours | yours is the same or newer |
-| yours runs on this GNOME but is older | yours | with a warning: some of the profile's settings for it may not apply |
-| yours isn't made for this GNOME, the profile's is | the profile's | yours isn't made for GNOME N |
-| the profile says `prefer = "pinned"` | the profile's | the profile asks for its own version |
-| the profile's isn't made for this GNOME, yours is | yours | |
+How the recommendation is made:
 
-- **Use the profile's**: yours is moved into themer's backups and the
-  profile's copy is linked in its place. GNOME prefers a copy in your home
-  folder over the system's, so this also works over a system copy.
-- **Use yours** (now or later): themer's copy is removed and yours is put
-  back from the backups, exactly as it was.
+```mermaid
+flowchart LR
+    S{"same<br/>version?"} -->|yes| U["nothing asked:<br/>yours is used"]
+    S -->|no| A{"yours runs<br/>here?"}
+    A -->|"no, but the profile's does"| RP["recommend the profile's"]
+    A -->|"yes (or neither does)"| B{"prefer =<br/>pinned?"}
+    B -->|"yes, and the profile's runs here"| RP
+    B -->|otherwise| C{"yours<br/>older?"}
+    C -->|"yes, and the profile's runs here"| RYW["recommend yours, warning that<br/>some of the profile's settings<br/>may not apply"]
+    C -->|otherwise| RY["recommend yours"]
+```
+
+- **Use the profile's:** yours is moved into themer's backups and the profile's
+  copy is linked in its place. GNOME prefers a copy in your home folder over the
+  system's, so this also works over a system copy.
+- **Use yours** (now or later): themer's copy is removed and yours is put back from
+  the backups, exactly as it was.
 - `themer remove` always leaves yours in place.
 
-The decision stays visible after you answer: the extension's row says which
-copy runs ("yours (v57) runs (your choice)"), and themer still knows your
-copy's version while it's in the backups.
+The decision stays visible after you answer: the row says which copy runs
+("yours (v57) runs (your choice)"), and themer still knows your copy's version
+while it's in the backups.
 
 ### An extension the profile clashes with, that's running
 
@@ -157,49 +185,73 @@ Ubuntu Dock  ubuntu-dock@ubuntu.com  needs your choice
 ```
 
 Asked only if it's actually running: if it's off already there's nothing to
-decide, and it's simply kept off. "Running" comes from the shell itself when
-one can be asked, because Ubuntu's session mode runs Ubuntu Dock without
-listing it in `enabled-extensions`.
+decide, and it's simply kept off. "Running" comes from the shell itself when it can
+be asked, because Ubuntu's session mode runs Ubuntu Dock without listing it in
+`enabled-extensions`.
 
 ### How you're asked
 
-- **`themer apply`** asks the undecided ones in the terminal before changing
-  anything, and saves the answers.
-  - `-y` takes the recommendations (and saves them).
-  - With no terminal to ask on, it follows the recommendations without saving
-    them, so you're asked next time.
-  - `--dry-run` says what it would ask (`would ask: …`) and saves nothing.
+```mermaid
+flowchart LR
+    A["themer apply"] --> P{"undecided<br/>conflicts?"}
+    P -->|no| GO["apply"]
+    P -->|yes| D{"how was it run?"}
+    D -->|"--dry-run"| W["says: would ask …<br/>saves nothing"]
+    D -->|"-y"| R["takes the recommendations,<br/>saves them"] --> GO
+    D -->|"no terminal"| N["follows the recommendations,<br/>doesn't save: asked next time"] --> GO
+    D -->|"a terminal"| Q["asks you"] --> S["saves your answers<br/>in [resolve]"] --> GO
+```
+
+Or decide ahead of time:
+
 - **`themer resolve`** lists every decision, and what you chose.
-  - `themer resolve <uuid> <choice>`: the choice by name (`mine`, `profile`,
-    `off`, `keep`) or number. Choosing against the recommendation says so.
-  - `--forget` makes it ask again; `--apply` applies right away.
-- **`themer ui`**: the **Conflicts** group at the top; 1 / 2 (or Space)
-  choose, `s` saves, the details pane shows the question, why, and the
-  choices.
+  `themer resolve <uuid> <choice>` takes the choice by name (`mine`, `profile`,
+  `off`, `keep`) or number; choosing against the recommendation says so.
+  `--forget` makes it ask again; `--apply` applies right away.
+- **`themer ui`**: the **Conflicts** group at the top. 1 / 2 (or Space) choose,
+  `s` saves; the details pane shows the question, why, and the choices.
 
-### Changing your mind
-
-`themer resolve <uuid> <other choice> --apply`. Everything a choice did is
-undone by the next apply: a link removed and your copy restored, an extension
-switched back on.
+**Changing your mind:** `themer resolve <uuid> <other choice> --apply`. Everything
+a choice did is undone by the next apply: a link removed and your copy restored,
+an extension switched back on.
 
 ## After switching extensions on: the check
 
-When GNOME Shell is running, `themer apply` asks the shell about every
-extension it just switched on, before and after (over D-Bus,
-`org.gnome.Shell.Extensions`):
+When GNOME Shell is running, `themer apply` asks it about every extension, before
+and after switching some on (over D-Bus, `org.gnome.Shell.Extensions`):
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant T as themer apply
+    participant S as GNOME Shell
+    T->>S: state of every extension (before)
+    T->>T: note: switching on A, B (in case the shell crashes)
+    T->>S: switch on A, B (enabled-extensions)
+    S->>S: starts A, B and restarts the ones loaded after them
+    T->>S: wait until nothing is activating, ask again (after)
+    T->>T: compare: what failed? what was active and isn't now?
+    alt everything started
+        T->>You: switched on and running: A, B
+    else A failed
+        T->>You: A didn't start (GNOME's error). Switch it back off?
+    else C was working and isn't now
+        T->>You: C stopped when themer switched on B. Which should stay?
+    end
+    T->>T: clear the note
+```
 
 | what goes wrong | how GNOME shows it | what themer does |
 |---|---|---|
 | it isn't made for this GNOME | its metadata | refuses to add it; one switched on anyway is reported as not starting |
-| GNOME can't load it (a `metadata.json` without `uuid`, `name`, `description` or `shell-version`, or a uuid that isn't its folder's) | the shell doesn't list it | reported as not starting, with which field is missing |
-| it throws while starting | the shell marks it ERROR, with the message | names it with the error, asks to switch it back off |
-| it breaks one you were running | that one goes from active to ERROR | asks which should stay (below) |
+| GNOME can't load it (`metadata.json` missing `uuid`, `name`, `description` or `shell-version`, or a uuid that isn't its folder's) | the shell doesn't list it | reported as not starting, with which field is missing |
+| it throws while starting | ERROR, with the message | names it with the error, asks to switch it back off |
+| it breaks one you were running | that one goes from active to ERROR | asks which should stay ([below](#when-one-breaks-another)) |
 | it errors later, while running | JS errors in the journal from its folder | a warning; it stays on |
 | it crashes the shell | the session ends | the next themer run says which extensions it was switching on |
 | two docks, overlapping panels | nothing reports it | nothing; switch it off yourself |
 
-When an extension you were running breaks:
+### When one breaks another
 
 ```console
 ✗ Broken Two didn't start: Error: broken two
@@ -219,28 +271,27 @@ Choose 1-3 [Enter: …] 3
 ! Victim Two still isn't working: log out and back in
 ```
 
-- An extension that failed to start itself isn't blamed for breaking others.
-- **Keep the old one** switches the new ones back off. That settles the other
-  broken ones too, so themer stops asking: *"Breaker Test going back off
-  answers the others too (Victim Two); nothing more to ask."*
-- **Keep the new ones** keeps the old one off while the profile is applied
-  (`[resolve]` uuid = `"off"`); it's listed under known incompatibilities and
-  comes back on when the profile is removed.
-- **Keep both** changes nothing.
-- `-y`, or no terminal to ask on: keep the old one, and switch back off what
-  failed.
-- What's switched back off is recorded with its error and listed under known
-  incompatibilities: an added one leaves `[add]`, a profile extension goes
-  into `[disable]`.
+| answer | what happens |
+|---|---|
+| **keep the old one** (the default) | the new ones go back off. That settles the other broken ones too, so themer stops asking: *"Breaker Test going back off answers the others too (Victim Two); nothing more to ask."* |
+| **keep the new ones** | the old one is kept off while the profile is applied (`[resolve]` uuid = `"off"`), listed under known incompatibilities, and back on when the profile is removed |
+| **keep both** | nothing changes |
+| `-y`, or no terminal | keep the old one, and switch back off what failed |
 
-One GNOME limit: an extension in the ERROR state can't be switched on again
-until you log out and back in. themer says so ("still isn't working: log out
-and back in").
+- An extension that failed to start itself isn't blamed for breaking others.
+- What's switched back off is recorded with its error and listed under known
+  incompatibilities: an added one leaves `[add]`, a profile extension goes into
+  `[disable]`.
+- One GNOME limit: an extension in ERROR can't be switched on again until you log
+  out and back in. themer says so.
+
+Why "keep the old one" by default: you knew it worked.
+([decision](design-decisions.md#extensions-are-checked-after-switching-on))
 
 ## When a logout is needed
 
-GNOME loads extensions at login. themer tells you exactly which changes wait
-for one, instead of a blanket "log out":
+GNOME loads extensions at login. themer tells you exactly which changes wait for
+one, instead of a blanket "log out":
 
 | change | takes effect |
 |---|---|
@@ -250,46 +301,59 @@ for one, instead of a blanket "log out":
 | the profile's copy replacing yours while the shell runs yours | at the next login, and it's checked then |
 | `themer remove` | its extensions are switched off at once |
 
-Some extensions only fully set themselves up at login. If one doesn't look
-right after switching it on, log out and back in once.
+Some extensions only fully set themselves up at login. If one doesn't look right
+after switching it on, log out and back in once.
 
-### An extension whose files went away
+## An extension whose files went away
 
 A profile update can rename or delete an extension the shell is running (a
 `git pull` that moves `extensions/old@x` to `extensions/new@x`). The shell keeps
-the old one, and its stylesheet, loaded. Switching it off makes GNOME switch
-off and back on every extension started after it. User Themes reloads the
-theme when that happens, re-reads every loaded stylesheet, and fails on the
-missing one. GNOME then marks User Themes as failed until the next login.
+the old one, and its stylesheet, loaded. Switching it off the plain way breaks
+User Themes until the next login:
 
-So before `apply` or `remove` undoes anything, themer points such an
-extension's link at a placeholder with empty stylesheets, switches it off, and
-waits until the shell has let go of it. Only then does the link go. If the
-mark appears anyway (a shell slower than the wait), the check after applying
+```mermaid
+sequenceDiagram
+    participant T as themer
+    participant S as GNOME Shell
+    participant U as User Themes
+    Note over T,U: without the fix
+    T->>S: remove old@x's link, switch it off
+    S->>U: restart the extensions started after old@x
+    U->>U: reload the theme: re-read every loaded stylesheet
+    U--xU: old@x's stylesheet is gone: ERROR until the next login
+    Note over T,U: what themer does instead
+    T->>T: point old@x's link at a placeholder with empty stylesheets
+    T->>S: switch old@x off
+    S->>U: restart, reload: placeholders read fine
+    T->>S: wait until the shell has let go of old@x
+    T->>T: remove the link, then the placeholders
+```
+
+If the mark appears anyway (a shell slower than the wait), the check after applying
 names the real cause instead of offering to switch extensions off. Logging out
-clears it.
+clears it. ([decision](design-decisions.md#an-extension-whose-files-vanished-is-let-go-of-first))
 
 ## Settings a version doesn't have
 
 A profile's settings for an extension (`extensions.d/`) are written for a
 particular version. themer reads the installed version's schema
-(`schemas/*.gschema.xml`, including child schemas) and reports any setting it
+(`schemas/*.gschema.xml`, child schemas included) and reports any setting it
 doesn't have, instead of saving it for nothing:
 
 ```
 • Blur my Shell v57 has no setting corner-radius from extensions.d/blur-my-shell.ini: saved, but this version ignores it
 ```
 
-The extension's row in `themer show` / `ui` says the same. Settings outside the
-extension's own settings path, and ones using `{placeholders}`, aren't checked.
+The extension's row in `themer show` and `themer ui` says the same. Settings
+outside the extension's own path, and ones using `{placeholders}`, aren't checked.
 
 ## Disclaimer
 
-Extensions you add are other people's code. themer switches them on and off
-for you but can't vouch for them: check they support your GNOME version and
-don't overlap with what you already run. If one fails to start or breaks
-another, themer says so and offers to switch it back off. It can't spot
-visual clashes, or undo changes an extension makes on its own while it runs.
+Extensions you add are other people's code. themer switches them on and off for
+you but can't vouch for them: check they support your GNOME version and don't
+overlap with what you already run. If one fails to start or breaks another,
+themer says so and offers to switch it back off. It can't spot visual clashes, or
+undo changes an extension makes on its own while it runs.
 
 ## Where it's all kept
 
@@ -310,32 +374,30 @@ extensions = ["caffeine@patapon.info"]
 
 themer's own notes, in `~/.local/state/themer/`:
 
-- `extension-failures.json`: extensions switched back off after failing, with
-  the error and the date (shown under known incompatibilities; adding one
-  again clears it)
-- `switching-on.json`: written just before extensions are switched on and
-  removed after the check. Still there with a different shell running means
-  the session ended in between, a crash most likely.
+| file | what |
+|---|---|
+| `extension-failures.json` | extensions switched back off after failing, with the error and the date (shown under known incompatibilities; adding one again clears it) |
+| `switching-on.json` | written just before extensions are switched on, removed after the check. Still there with a different shell running means the session ended in between: a crash, most likely |
 
-In a profile's `theme.toml`, see [profile-format.md](profile-format.md):
+In a profile's `theme.toml` ([profile-format.md](profile-format.md#extensions)):
 `[[extension]]` (with `prefer`), `[conflicts]`, and `[descriptions]`, whose
 `"extensions/off:<uuid>"` entry gives the reason shown for a clash.
 
 ## Edge cases covered by the tests
 
-The unit tests (`tests/unit/test_extensions.py`, `test_choices.py`) and the
-sandbox phases G, H and I (a real headless GNOME Shell, see
-[testing.md](testing.md)) cover, among others:
+The unit tests (`tests/unit/test_extensions.py`, `test_choices.py`) and sandbox
+phases G, H, I and O (a real headless GNOME Shell, see [testing.md](testing.md))
+cover, among others:
 
-- the same version on both sides; yours newer, older, or not made for this
-  GNOME; the profile's not made for it; `prefer = "pinned"`
+- the same version on both sides; yours newer, older, or not made for this GNOME;
+  the profile's not made for it; `prefer = "pinned"`
 - the system's copy instead of yours; the same version there
 - use the profile's → use yours → use the profile's → remove: yours byte-identical
 - your copy's version still known while it's in themer's backups
 - a clash running only by Ubuntu's session mode; a clash that's off (not asked);
   one themer switched off before (not asked again)
-- `-y`, no terminal, dry run, typed answers (including an invalid one, asked again),
-  three decisions answered differently in one go
+- `-y`, no terminal, dry run, typed answers (an invalid one asked again), three
+  decisions answered differently in one go
 - an extension added while already on stays on after remove
 - an added extension that isn't installed here
 - three extensions switched on at once: one fails, one breaks three running ones,
@@ -345,6 +407,5 @@ sandbox phases G, H and I (a real headless GNOME Shell, see
 - an extension GNOME can't load (bad `metadata.json`), or that's out of date
 - a crash note from an earlier shell
 - an extension with a stylesheet renamed in the profile while the shell runs it,
-  started before User Themes (sandbox phase O, which reproduces the failure
-  without the fix)
+  started before User Themes (phase O, which reproduces the failure without the fix)
 - versions reported as `78.0` by the shell and `78` in metadata

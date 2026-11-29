@@ -1,0 +1,433 @@
+# The areas
+
+A profile is split into **areas**, one per part of the desktop. This page goes
+through them one by one: what each area does, what you can choose in it, the
+commands for it, and why it works that way.
+
+How to *write* each part of a profile is in [profile-format.md](profile-format.md).
+How `themer ui` works in general is in [usage.md](usage.md#see-and-choose-every-part-themer-ui).
+
+## At a glance
+
+| area | what it covers | you choose by | "leave mine"? |
+|---|---|---|---|
+| [Extensions](#extensions) | GNOME Shell extensions, theirs and yours | switches, conflicts you answer | n/a: yours are never touched |
+| [Shell](#shell) | the top bar, menus, quick settings, overview | a pick: one shell theme | switch the area off |
+| [Apps](#apps) | GTK 3, GTK 4, Qt, Flatpak, snaps, single apps | switches | switch a row off |
+| [Icons](#icons) | one icon theme built from packs, and the pointer | order, exceptions, a pick per variant and pointer | pointer: yes |
+| [Fonts](#fonts) | a font per role, size, smoothing, fallbacks | a pick per role, order of fallbacks | yes, per role |
+| [Wallpaper](#wallpaper) | the desktop picture (and so the lock screen) | a pick | yes |
+| [Sounds](#sounds) | a sound per event | a pick per event | yes |
+| [Settings](#settings) | any other dconf settings | switches per file | switch a file off |
+| [Launchers](#launchers) | your launchers, hidden apps, the dock, icon fixes | switches | switch a row off |
+| [Environment and Home files](#environment-and-home-files) | session variables, dotfiles | switches per file | switch a file off |
+| [Scripts](#scripts) | anything the folders can't express | switches, with consent | switch it off |
+| [Requirements](#requirements) | what the profile needs but doesn't ship | nothing: checks only | n/a |
+
+**Switches or picks?** Where you can have any number of something (extensions,
+apps, settings files), each one is a switch, `[x]`. Where GNOME uses exactly one
+(a shell theme, a pointer, a wallpaper, a font per role), the area shows picks,
+`(•)`. ([why](design-decisions.md#picks-where-gnome-uses-one))
+
+**Only the profile's options, and yours.** No area lists themes installed
+elsewhere on your computer. To use one, drop it into the profile's overlay and
+it's listed under "Added by you". ([why](design-decisions.md#profiles-first-not-a-bigger-tweaks))
+
+---
+
+## Extensions
+
+GNOME Shell extensions: the profile's own, the ones already on your machine, the
+ones you add, and conflicts between them.
+
+```
+In Graphite
+[x] User Themes                  applied
+[x] Blur My Shell                applied
+Installed here · Space adds one to the profile
+ ·  Clipboard Indicator          on
+Known incompatibilities
+ ✗  Ubuntu Dock                  kept off
+```
+
+- **Switch one of the profile's off:** Space, or `themer disable extensions/<uuid>`.
+  Its settings go with it.
+- **Add one you have installed:** Space under "Installed here", or
+  `themer enable extensions/<uuid> --apply`.
+- **Answer a conflict** (two versions of one extension, or a clash that's running):
+  asked once by `themer apply`, or `themer resolve`.
+- **Installed here** extensions are never touched unless you add them.
+
+This area has its own page with the whole story: **[extensions.md](extensions.md)**.
+
+---
+
+## Shell
+
+GNOME Shell's own look: the top bar, menus, quick settings, the overview.
+
+```console
+$ themer pick shell
+Shell · Graphite: one is used
+  (•) Graphite        in use     (the profile's default)
+  ( ) Graphite-Solid  ready
+  ( ) Ember           ready      in your overlay
+$ themer pick shell Ember --apply
+```
+
+- **Pick one:** Space in `themer ui`, or `themer pick shell <Name> --apply`. It
+  switches at once, no logout.
+- **Add your own:** put a theme folder (`<Name>/gnome-shell/gnome-shell.css` and
+  its assets) in your overlay's `shell/`. It's listed under "Added by you".
+- **Leave the shell theme alone:** switch the whole area off.
+
+**How it works.** Every theme is linked into `~/.themes/<Name>`, all of them, so
+switching back and forth is instant. The pick is User Themes' `name` setting.
+Picking the profile's default again takes the `[choose]` line out of your overlay.
+
+**Changed outside themer?** Picking another theme in Tweaks shows as "changed by
+you", like any setting; `themer reclaim` hands it back.
+
+---
+
+## Apps
+
+Everything about how apps look, in three groups:
+
+```
+Every app
+[x] GTK 3 apps                applied
+[x] GTK 4 / libadwaita apps   applied
+[x] Qt apps                   applied
+Sandboxed apps
+[x] Flatpak apps              applied
+ i  Snap apps                 partly reaches them
+Single apps
+[x] Ptyxis                    applied
+Added by you · in your overlay
+[x] Notes                     applied
+[x] Ghost                     not installed here
+```
+
+| row | what it does |
+|---|---|
+| **GTK 3 apps** | the profile's `gtk-3.0/gtk.css` and its GTK 3 theme (Graphite: Yaru-sage-dark), switched together because the CSS was made for that theme |
+| **GTK 4 / libadwaita apps** | `gtk-4.0/gtk.css`; also the titlebars of X11 apps |
+| **Qt apps** | `qt/`: Graphite runs Qt apps through XWayland so their titlebars match |
+| **Flatpak apps** | lets every Flatpak read the theme's files (read-only) |
+| **Snap apps** | a check, ` i `: what reaches snaps. Snaps can't read `~/.local/share/icons`, so Graphite's icons and pointer don't reach inside their windows |
+| **a single app** | one app's settings, config files and script, in `apps/<name>/` |
+
+**A single app is found however it was installed**, and its config files go where
+that copy reads them:
+
+```mermaid
+flowchart LR
+    A["apps/notes/config/notes/x.json"] --> Q{"how is Notes installed?"}
+    Q -->|"with the system"| S["~/.config/notes/x.json<br/>linked: edits are live"]
+    Q -->|"as a Flatpak"| F["~/.var/app/id/config/notes/x.json<br/>copied: the sandbox can't follow a link"]
+    Q -->|"as a snap"| N["~/snap/name/current/.config/notes/x.json<br/>copied"]
+    Q -->|"not installed"| X["nothing: shown as<br/>not installed here"]
+```
+
+**Add an app of your own** by making its folder in your overlay:
+
+```
+~/.config/themer/overlay/graphite/apps/notes/
+  app.toml      name = "Notes", id = "org.example.Notes"   (its launcher's name)
+  dconf.ini     its settings
+  config/       files for ~/.config
+  apply, remove, check     a script, if it needs one (asked before it runs)
+```
+
+**Why the GTK CSS isn't `@import`-ed.** If you already have your own `gtk.css`,
+the profile's goes into a marked block at the top of it. Snap apps can't follow an
+import out of their confinement. ([decision](design-decisions.md#gtk-css-is-inlined-not-imported))
+
+---
+
+## Icons
+
+themer builds **one** icon theme from the profile's own icons and its packs, and
+handles the pointer.
+
+```
+Order · the first that has an icon wins · [ ] moves a pack
+ -  Icon theme Graphite                applied
+ -  Exceptions                         1 icon
+[x] The profile's own icons            applied     10 icons, all used
+[x] Graphite-Colloid · Dark            applied     supplies 16,327 of 16,328
+[x] Sandbox-Pack                       applied     supplies 1 of 2
+Graphite-Colloid · Space picks a variant
+(•) Dark                               picked
+( ) Light
+Pointer · Space picks one
+(•) Bibata-Modern-Ice                  in use
+( ) Leave the pointer as you have it
+```
+
+**For each icon, the first that has it wins.** themer decides every icon itself
+and builds a theme of links to the winners:
+
+```mermaid
+flowchart LR
+    subgraph order["the order, first first"]
+        OWN["the profile's own icons"]
+        P1["pack 1"]
+        P2["pack 2"]
+        FB["fallbacks:<br/>Adwaita, hicolor"]
+    end
+    EX["your exceptions<br/>(prefer)"] --> W
+    OWN --> W{"for each icon name:<br/>first that has it"}
+    P1 --> W
+    P2 --> W
+    FB --> W
+    W --> T["one generated theme:<br/>a link per icon to its winner"]
+    T --> G3[GTK 3] & G4[GTK 4] & SH[GNOME Shell] & QT[Qt]
+```
+
+So every app and the shell show the same file. Left to themselves, GTK and the
+shell disagree: GTK searches a pack's own fallbacks before the next pack, and takes
+a 16px bitmap over a later pack's SVG. ([decision](design-decisions.md#themer-decides-every-icon))
+
+- **Change the order:** `[` and `]` in `themer ui`, or
+  `themer icons order Numix-Circle Graphite-Colloid`. A pack you add starts at the top.
+- **One icon from another pack:** `/` in `themer ui` finds an icon and shows which
+  packs have it; a digit takes it from that pack. Or:
+
+  ```console
+  $ themer icons which firefox
+    ✓ Numix-Circle        scalable          wins
+      Graphite-Colloid    scalable
+  $ themer icons prefer firefox Graphite-Colloid --apply
+  $ themer icons prefer firefox --reset
+  ```
+
+- **Add a pack:** put a downloaded icon theme folder in your overlay's
+  `icons/packs/<Name>/`, as it is.
+- **A pack's variant:** `themer pick icons/Graphite-Colloid Light`. Only the variant
+  in use is built.
+- **The pointer:** `themer pick cursor Bibata-Modern-Ice`, or `themer pick cursor
+  yours` to leave yours alone.
+
+The counts show what the order costs: a pack's details say which packs above it
+took how many of its icons. themer warns about a pack that adds nothing, and about
+app icons a pack wins only as a small bitmap when a pack below has them scalable.
+
+---
+
+## Fonts
+
+Each role uses one font, so each role is a pick among the fonts the profile offers
+for it.
+
+```
+Interface · Space picks one
+(•) Mona Sans 10.5                   in use
+( ) Leave mine
+Documents · Space picks one
+(•) Same as interface                in use       Mona Sans 10.5
+Monospace · Space picks one
+(•) JetBrains Mono 10.5              in use
+Window titles · Space picks one
+(•) Mona Sans Semi-Bold 10.5         in use
+( ) Same as interface
+Text size · Space picks one
+( ) 100%   ( ) 110%   ( ) 125%   ( ) 150%   (•) Leave mine
+Smoothing · Space picks one
+(•) Grayscale, slight hinting        in use
+Beyond GNOME's own apps
+[x] Every app uses these             applied      sans-serif → Mona Sans · monospace → JetBrains Mono
+Fallbacks · for characters the fonts don't have, the first that has one wins
+[x] Noto Color Emoji                 applied
+Font files · installed for this profile only
+[x] Mona Sans                        applied      used by interface, documents, window titles
+[x] JetBrains Mono                   applied      used by monospace
+```
+
+(`themer ui` lists one option per line.)
+
+Fonts reach apps two ways, and themer sets both:
+
+```mermaid
+flowchart LR
+    PK["your picks:<br/>interface, monospace …"] --> DC["GNOME's settings<br/>font-name, monospace-font-name …"]
+    PK --> FC["a fontconfig rule:<br/>sans-serif, system-ui, monospace<br/>mean the picked fonts"]
+    DC --> GA["GNOME and GTK apps"]
+    FC --> OA["browsers, Electron,<br/>terminals on defaults"]
+    FB["fallbacks, in order"] --> FC
+```
+
+- **A role's font:** `themer pick fonts/monospace "JetBrains Mono 10.5"`, or `yours`
+  to leave that setting as you have it. The same for `fonts/size` (`1.25`) and
+  `fonts/smoothing` (`subpixel`).
+- **Every app uses these:** apps that ask fontconfig for "sans-serif" or
+  "monospace" instead of reading GNOME's settings get the picked fonts too. Switch
+  it off with `themer disable fonts/every-app`.
+- **Fallbacks** cover what the fonts don't have: emoji, symbols, other scripts.
+  `themer fonts order` lists them; `[` `]` or `themer fonts order "Symbols Nerd Font"`
+  reorders them.
+- **What you actually get:** `themer fonts which` shows each role's font and what
+  fontconfig really gives for it. A font that isn't installed is reported there, in
+  `themer show` and in `themer doctor`, instead of quietly becoming another one.
+- **Your own rules:** fontconfig `.conf` files in the overlay's `fontconfig/` are
+  listed here too, and switch off one by one.
+
+**Why smoothing sets more than one key**, and why the fallbacks go where they do:
+[Font settings that GNOME ignores on their own](design-decisions.md#font-settings-that-gnome-ignores-on-their-own),
+["Every app" and where fallbacks go](design-decisions.md#every-app-and-where-fallbacks-go).
+After a `remove`, fonts stay until you log out:
+[why](design-decisions.md#fonts-stay-until-you-log-out).
+
+---
+
+## Wallpaper
+
+The desktop picture. GNOME 50's lock screen shows the same picture, blurred, so
+this is the lock screen's too. ([why there's no separate one](design-decisions.md#theres-no-lock-screen-wallpaper))
+
+```
+In Graphite · Space picks one
+(•) Graphite                             in use
+Added by you · in your overlay
+( ) Dusk
+Or keep your own
+( ) Leave the wallpaper as you have it
+GNOME Settings
+[x] Listed in Settings → Appearance      applied
+```
+
+- **Pick one:** Space, or `themer pick wallpaper <Name> --apply`.
+- **Keep your own:** `themer pick wallpaper yours`. themer then doesn't set it,
+  and puts back what you had if it set it before.
+- **Add your own:** drop a picture into the overlay's `wallpapers/` (named after
+  its file), or a folder `wallpapers/<Name>/` for a light/dark pair (`light.jpg`,
+  `dark.jpg`).
+- **GNOME Settings** offers the profile's wallpapers too (switch that row off to
+  stop it). Picking one there counts as changing the setting yourself: the area
+  shows "in use, set outside themer", and `themer reclaim` hands it back.
+
+Pictures are used where they are, so editing one shows at once.
+
+---
+
+## Sounds
+
+One pick **per event**, from any of the profile's sound sets.
+
+| event | when GNOME plays it |
+|---|---|
+| alert | something can't be done; a terminal bell |
+| notification | chat and mail apps that ask for a sound |
+| volume | the volume keys and slider |
+| screenshot | a screenshot is taken |
+| login | once, when the session starts |
+| drive | USB drives and SD cards in and out |
+| charger | the charger in and out |
+| battery | low and critical battery |
+| done | a break ends; Files finishes something |
+| warning | Files asks before something risky |
+
+```mermaid
+flowchart LR
+    subgraph sets["the profile's sound sets"]
+        OC[Ocean]
+        DE[Deepin]
+        EL[elementary]
+    end
+    EL -->|alert| T
+    DE -->|screenshot| T
+    OC -->|"everything else"| T
+    T["one built sound theme<br/>themer-id"] --> G["GNOME's sound theme setting"]
+```
+
+- **Pick an event's sound:** Space (and `p` plays it), or
+  `themer pick sounds/alert Deepin`.
+- **Everything else:** the set picked under "Everything else" gives the sounds no
+  event lists, and each event's sound when the profile names none.
+- **Keep your own:** `themer pick sounds yours`. This is what keeps an alert sound
+  you chose in GNOME Settings. ([why](design-decisions.md#sounds-are-built-into-one-theme))
+- **Add a set:** a folder `sounds/<Name>/` in the overlay with its `index.theme`
+  and sounds (a downloaded sound theme as it is). Its sounds appear under each event.
+
+---
+
+## Settings
+
+Any other dconf settings, from the profile's `dconf/` files and `[settings]`. Each
+file is an item, and each of its keys is listed with what it does: the comment
+above it in the file, or GNOME's own description of the key.
+
+```console
+$ themer show dconf
+$ themer disable dconf/desktop.ini --apply
+```
+
+A setting the profile's look depends on is marked here when you've changed it
+([why](design-decisions.md#settings-a-look-depends-on-warn-they-dont-enforce)).
+
+---
+
+## Launchers
+
+```
+In Graphite
+[x] Notes                            applied
+[x] Pinned in the dock               applied      3 apps
+[x] Themed launcher icons            applied
+Start at login
+[x] Sync                             applied
+Hidden from the app grid · Space shows one again
+[x] fortune                          applied
+```
+
+- **Your own launchers:** `.desktop` files in the profile's or the overlay's
+  `launchers/`. `{profile}` in one is the folder it's in, so
+  `Exec={profile}/notes.sh` starts a script shipped next to it.
+- **Start at login:** the same, in `launchers/autostart/`.
+- **Hidden apps:** kept out of the grid and search without uninstalling them;
+  switching the row off shows one again.
+- **The dock:** the profile's pinned apps, in order. Your own pins come back on
+  removal.
+- **Themed launcher icons:** launchers that hard-code an image (snaps, some vendor
+  apps) get the icon theme's icon.
+
+**System launchers are never edited.** A hidden or fixed one gets a marked copy in
+`~/.local/share/applications` that wins over it, and that copy goes with the
+profile.
+
+---
+
+## Environment and Home files
+
+- **Environment:** `env/*.conf` and `[env]`, session variables written to
+  `~/.config/environment.d/`. They take effect after you log out and back in.
+- **Home files:** `home/` mirrors your home folder, and each file is linked to the
+  same path. An app's config is better in `apps/<name>/config/`, where it's found
+  however the app is installed.
+
+Each file is an item you can switch off.
+
+---
+
+## Scripts
+
+For what the folders can't express: `scripts/<name>/apply`, with an optional
+`remove` (its undo) and `check` (is it still in place?).
+
+- A script runs only with `--allow-scripts` or after you confirm, and again
+  whenever it changes. ([why](design-decisions.md#code-runs-only-with-consent))
+- Without a `remove` script it can't be undone, and `themer show` says so.
+- With a `check` script, a change that's gone shows as "needs repair" and the next
+  apply runs the script again.
+
+An app's script lives in its app folder and is listed with the app.
+
+---
+
+## Requirements
+
+What the profile needs but doesn't ship: GTK, icon and cursor themes, commands,
+fonts, packages, a GNOME version, and settings its look depends on. Nothing is
+installed. `themer doctor` reports what's missing with an install hint
+(`sudo apt install …`).

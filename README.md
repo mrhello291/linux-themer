@@ -1,105 +1,203 @@
 # linux-themer
 
-Theme a GNOME desktop from one folder, and take it all back off again.
+**Theme a whole GNOME desktop from one folder, and take it all back off again.**
 
-A **profile** is a folder that holds everything a look needs: GNOME Shell CSS,
-GTK 3/4 CSS, icon packs, cursors, fonts, wallpapers, sounds, shell extensions
-and their settings, and per-app tweaks. `themer apply <profile>` puts it in place, mostly as
-symlinks into the folder, so edits show up live. `themer remove` undoes every
-change and restores whatever was there before, even after the profile folder
-has been deleted.
+A *profile* is a folder holding everything a look needs: the shell theme, GTK and
+Qt styling, icons, the pointer, fonts, wallpapers, sounds, shell extensions and
+their settings, and per-app tweaks. `themer apply` puts it in place. `themer remove`
+puts back exactly what you had, even after the profile folder is gone.
+
+```mermaid
+flowchart LR
+    P["a profile folder<br/>theme.toml + files"] --> A(["themer apply"])
+    O["your overlay<br/>your choices, kept apart"] --> A
+    A -->|"links and settings"| D["your desktop"]
+    A -->|"every change, with what<br/>was there before"| L[("ledger")]
+    L --> R(["themer remove"])
+    R -->|"exactly as it was"| D
+```
 
 ```console
 $ git clone https://github.com/mrhello291/linux-themer && cd linux-themer
 $ ./install.sh
-$ themer apply graphite --dry-run     # see what would change
+$ themer apply graphite --dry-run     # see every change first
 $ themer apply graphite
-$ themer apply ~/Downloads/look.zip   # or a folder, a git URL … from any folder
-$ themer ui                           # switch profiles, browse every part, switch parts off
+$ themer ui                           # browse every part, switch parts off, pick options
 $ themer doctor                       # is everything healthy?
 $ themer remove                       # back to exactly how it was
 ```
 
-## What it does for you
+**Contents:** [Why themer](#why-themer) · [What a profile is](#what-a-profile-is) ·
+[How it works](#how-it-works) · [The areas](#the-areas) · [themer ui](#themer-ui) ·
+[Your choices](#your-choices-kept-apart) · [Extensions](#extensions) ·
+[Commands](#commands) · [Words themer uses](#words-themer-uses) ·
+[Design](#why-its-built-this-way) · [Profiles](#profiles) ·
+[Requirements](#requirements) · [Docs](#docs)
 
-- **Keeps a ledger.** Every link, copy, setting and list item it changes is
-  recorded with what was there before. Removing a profile replays the ledger
-  backwards, so your own files and settings come back exactly as they were.
-- **You win.** If you change a setting the profile set (in GNOME Settings, say),
-  themer notices, stops managing it, and leaves your value alone from then on.
-  `themer reclaim` hands it back to the profile.
-- **Extensions included.** Profiles list extensions from extensions.gnome.org
-  (pinned versions, hash-checked), git, or bundled in the profile. themer
-  installs and enables them, applies their settings, and `doctor` asks the
-  running shell whether each one is actually working.
-- **Your extensions too.** Every installed extension in one list; add yours to
-  the profile, decide conflicts once, and get told when one fails or breaks
-  another (see [Extensions](#extensions) below).
-- **Icon packs that combine.** Packs are built from upstream sources with
-  declarative steps (no third-party install scripts are run), or dropped in as
-  folders. For each icon the first that has it wins, and themer decides each one
-  itself, so GTK, the shell and Qt agree. Reorder packs, take single icons from
-  another pack, pick a pack's variant (Dark, Light) and the pointer.
-- **Point it at any profile.** `themer apply` (and every command that names a
-  profile) takes an id, a folder, a folder of profiles, an archive, or a git or
-  download URL, from any folder. Folders are used where they are; archives
-  and repositories are copied into themer's own profiles folder.
-- **See and choose every part.** `themer ui` lists each area (extensions,
-  apps, icons, fonts, settings, scripts …) and each item in it, with a short
-  description, everything it changes, and whether that's still in place.
-  Switch any item or area off and the next apply undoes exactly what it did.
-- **Your own layer.** Put extra extensions, icons, CSS, shell themes, wallpapers or settings
-  in `~/.config/themer/overlay/<profile>/`. They win over the profile and
-  survive `git pull`.
-- **Apps in one place.** GTK 3 and 4, Qt, Flatpak and snap apps, and single
-  apps, each in a folder of its own (`apps/<name>/`: settings, config files,
-  a script). An app is found however it was installed; a Flatpak's or snap's
-  config goes where its sandbox reads it. The snap row says honestly what
-  reaches snaps.
-- **Several shell themes, one in use.** A profile ships each in its own
-  `shell/<Name>/` folder; add yours beside them and `themer pick shell` switches
-  between them, live, no logout.
-- **Wallpapers and sounds, or yours.** Drop pictures into `wallpapers/` (a
-  folder for a light and dark pair) and sound themes into `sounds/`. Pick a
-  wallpaper, and a sound for each event from any of the sets (`p` plays it in
-  `themer ui`); add your own, or keep what you have with `themer pick wallpaper yours`. The profile's
-  wallpapers show up in GNOME Settings too.
-- **Clean when the clone disappears.** The engine is installed outside the
-  clone. `themer watch enable` even removes the theme automatically if its
-  folder is deleted.
+## Why themer
 
-## Commands
+Theming GNOME by hand means copying files into half a dozen folders, setting dozens
+of keys, installing extensions, and then never quite knowing how to undo it.
+themer turns that into one folder and three promises:
 
-| command | what it does |
+| promise | what it means for you |
 |---|---|
-| `themer apply [profile]` | apply a profile, switch to it, or refresh the current one; an id, a folder, an archive or a git or download URL (`--dry-run`, `--allow-scripts`, `--offline`) |
-| `themer remove` | undo everything the applied profile changed |
-| `themer status` | what's applied, and a quick health count |
-| `themer ui [profile]` | switch between profiles, browse a profile's areas and items full-screen, switch them off and on, apply |
-| `themer show [area \| item]` | the same as text (`--json`) |
-| `themer disable\|enable <key>…` | switch items or whole areas off / back on, or add an installed extension (`--apply`) |
-| `themer pick <what> [name]` | the one in use where there are several: `shell`, `cursor`, `icons/<pack>` (a variant), `wallpaper`, `sounds`, `sounds/<event>`, `fonts/<role>`; `yours` leaves yours; lists them without a name (`--apply`) |
-| `themer icons which\|prefer\|order` | which pack an icon comes from; take one from another pack; the packs' order (`--apply`) |
-| `themer resolve [uuid choice]` | the extension conflicts to decide: two versions, a clash that's running (`--forget`, `--apply`) |
-| `themer doctor` | a full health report (`--fix`, `--json`, `--online` for extension updates) |
-| `themer list` | profiles themer can find |
-| `themer new <id>` | start a new profile from a template |
-| `themer add <source>` | get a profile (git URL, archive or its URL) without applying it, or add a folder of profiles |
-| `themer path list\|add\|remove` | the folders themer searches for profiles |
-| `themer reclaim [ids]` | hand settings you changed back to the profile |
-| `themer lock [profile]` | pin download hashes and extension versions in `themer.lock` |
-| `themer update [uuids]` | move extensions to their newest releases, then re-apply |
-| `themer watch enable\|disable` | remove the theme automatically if its folder is deleted |
-| `themer self-uninstall [--purge]` | remove the profile, then themer itself |
+| **Nothing changes without a record** | every link, setting and list item is recorded with what was there before. `remove` replays that record backwards |
+| **You win** | change something the profile set (in GNOME Settings, say) and themer stops managing it and leaves your value alone. `themer reclaim` hands it back |
+| **Every part can be seen and switched off** | `themer ui` lists each part with what it changes and whether that's still in place. Switch one off and the next apply undoes exactly what it did |
+
+And because the record is all removal needs, it works after you `rm -rf` the
+clone, after a crash mid-apply, and after a `git pull` renamed half the profile.
+
+## What a profile is
+
+A folder, mostly made of files in well-known places:
+
+```
+graphite/
+  theme.toml           name, downloads, extensions, settings that aren't files
+  themer.lock          pinned extension versions and download hashes
+  shell/Graphite/      a GNOME Shell theme (one folder per theme)
+  gtk-3.0/ gtk-4.0/    GTK styling            qt/   Qt apps
+  apps/ptyxis/         one app's settings     icons/   own icons, packs, pointers
+  extensions/          bundled extensions     extensions.d/   their settings
+  dconf/               other settings         fonts/  fontconfig/
+  wallpapers/          pictures               sounds/  sound sets
+  launchers/           .desktop files         scripts/  anything else (with consent)
+```
+
+Most of it is **linked** into place, not copied, so editing a file in the profile
+shows up live. `theme.toml` only holds what can't be a file: downloads, extensions
+from extensions.gnome.org, settings. → [Writing a profile](docs/profile-format.md)
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph plan["1 · plan"]
+        L["layers merged:<br/>base → profile → overlay"] --> M["each area's module<br/>lists the changes it wants"]
+    end
+    subgraph diff["2 · diff"]
+        W{"against the<br/>ledger, by id"} --> N["new → apply"]
+        W --> C["changed → update"]
+        W --> G["gone → undo"]
+        W --> S["same → keep"]
+    end
+    subgraph run["3 · run, crash-safe"]
+        J["journal: intent"] --> X["make the change"] --> LG["ledger: result"]
+    end
+    M --> W
+    N & C & G --> J
+```
+
+- **Modules describe, operations act.** Each area (Shell, Icons, Fonts …) only
+  *describes* what it wants. Ten kinds of operation (link, copy, setting, list
+  item …) know how to apply, check and undo themselves.
+- **One comparison does everything.** Applying, re-applying, editing a profile,
+  switching profiles and switching a part off are all the same diff against the
+  ledger.
+- **"Before" means before themer.** Switch from profile A to B and remove B: you get
+  *your* settings back, not A's.
+
+→ [Architecture](docs/architecture.md)
+
+## The areas
+
+| area | the profile brings | you choose |
+|---|---|---|
+| **Extensions** | extensions from extensions.gnome.org (pinned, hash-checked), git, bundled, or the system's | switch any off; add your own installed ones; answer conflicts once |
+| **Shell** | one or more shell themes | which one is used, live, no logout |
+| **Apps** | GTK 3, GTK 4, Qt, Flatpak; one folder per app, found however it's installed | switch any off; add your own apps |
+| **Icons** | icon packs built from upstream (no install scripts run), its own icons, pointers | pack order, single icons from another pack, a pack's variant, the pointer |
+| **Fonts** | font files and a font per role | each role's font, text size, smoothing, fallback order |
+| **Wallpaper** | pictures and light/dark pairs | which one, or keep yours |
+| **Sounds** | sound sets | a sound per event, from any set (`p` plays it) |
+| **Settings** | dconf files, each key described | switch a file off |
+| **Launchers** | its own launchers, hidden apps, the dock, icon fixes | switch any off |
+
+Areas only offer the **profile's own options plus ones you add for it**. They never
+list every theme installed on your computer: that's GNOME Tweaks' job.
+([why](docs/design-decisions.md#profiles-first-not-a-bigger-tweaks))
+→ [Every area in detail](docs/areas.md)
+
+## themer ui
+
+```
+ themer · Graphite (graphite) · applied                                         ? help
+┌─ Areas ─────────┐┌─ Icons · The icon theme themer builds from the profile's icons and packs ┐
+│ ● Profiles    1 ││ Order · the first that has an icon wins · [ ] moves a pack               │
+│ ● Extensions  6 ││  -  Icon theme Graphite                applied                           │
+│ ● Shell       1 ││ [x] The profile's own icons            applied     10 icons, all used    │
+│ ● Apps        5 ││ [x] Graphite-Colloid · Dark            applied     supplies 16,328 of …  │
+│ ● Icons       3 ││ Graphite-Colloid · Space picks a variant                                 │
+│ ● Fonts      10 ││ (•) Dark                               picked                            │
+│ ● Wallpaper   3 ││ ( ) Light                                                                │
+│ ● Sounds     16 ││ Pointer · Space picks one                                                │
+│ ● Settings    1 ││ (•) Bibata-Modern-Ice                  in use                            │
+│ ● Launchers   1 ││ ( ) Leave the pointer as you have it                                     │
+└─────────────────┘└──────────────────────────────────────────────────────────────────────────┘
+ Space switch · Enter details · a apply · ? keys and marks · q quit
+```
+
+`[x]` a part that's on · `(•)` the one in use where GNOME uses one · Enter shows
+every link and setting a part makes, each checked live · `a` previews and applies.
+The first area, **Profiles**, switches between profiles. Everything here also works
+from the command line (`themer show`, `enable`, `disable`, `pick`).
+→ [Using themer](docs/usage.md#see-and-choose-every-part-themer-ui)
+
+## Your choices, kept apart
+
+Everything you decide goes into **your overlay**,
+`~/.config/themer/overlay/<profile>/`, never into the profile. It's a layer on top,
+laid out the same way, so a `git pull` of the theme never overwrites it.
+
+```mermaid
+flowchart LR
+    B["base profiles"] --> P["the profile<br/>(a git clone, say)"] --> O["your overlay<br/>switches, picks, additions"] --> R["what's applied"]
+```
+
+- **Adding is dropping in:** put an extension folder, an icon pack, a wallpaper, a
+  shell theme or an app folder into the overlay and apply. It's listed under "Added
+  by you".
+- **Choices are plain TOML** (`overlay.toml`): written by `themer ui` and friends,
+  editable by hand, comments kept.
+
+<details>
+<summary>An overlay.toml with everything in it</summary>
+
+```toml
+[disable]                                   # parts you switched off
+items = ["extensions/blur-my-shell@aunetx", "apps/ptyxis"]
+
+[add]                                       # installed extensions you added
+extensions = ["caffeine@patapon.info"]
+
+[choose]                                    # your pick where GNOME uses one
+shell = "Ember"
+cursor = "yours"                            # leave the pointer as you have it
+"fonts/monospace" = "Fira Code 10"
+wallpaper = "Dusk"
+
+[order]
+icons = ["Numix-Circle", "Graphite-Colloid"]   # the first that has an icon wins
+
+[prefer]
+firefox = "Graphite-Colloid"                # one icon from a pack that wouldn't win it
+
+[resolve]                                   # your answers to extension conflicts
+"dash-to-dock@micxgx.gmail.com" = "mine"
+"ubuntu-dock@ubuntu.com" = "off"
+```
+
+</details>
+
+→ [The overlay](docs/usage.md#your-own-layer-the-overlay)
 
 ## Extensions
 
-Profiles bring their own extensions, but your machine has its own too.
-`themer ui` shows them all in one list: the profile's, everything else
-installed (left exactly as you have it), and known incompatibilities. Add any
-of yours to the profile with Space or `themer enable extensions/<uuid>`.
-
-When the profile and your machine disagree, you decide, once:
+Profiles bring their own extensions, and your machine has its own. themer lists
+them all, never touches yours unless you add them, and asks you **once** where they
+disagree:
 
 ```console
 $ themer resolve
@@ -114,37 +212,113 @@ Ubuntu Dock  ubuntu-dock@ubuntu.com  needs your choice
     2  keep     keep Ubuntu Dock on (both run)
 ```
 
-`themer apply` asks these before changing anything. Afterwards it asks the
-running shell about every extension it switched on: one that fails to start,
-or breaks one you were running, is named with GNOME's error, and you choose
-which one stays. It also says exactly which changes wait for a logout.
+After switching extensions on, themer **asks the running shell** how each one is
+doing. One that fails, or breaks one you were running, is named with GNOME's error,
+and you choose which stays. It also says exactly which changes wait for a logout,
+instead of a blanket "log out and back in".
+→ [Extensions](docs/extensions.md)
 
-All of it, with examples: [docs/extensions.md](docs/extensions.md).
+## Commands
+
+**Everyday**
+
+| command | does |
+|---|---|
+| `themer apply [profile]` | apply a profile, switch to it, or refresh the current one (`--dry-run`, `-y`, `--allow-scripts`, `--offline`) |
+| `themer remove` | undo everything the applied profile changed (`--dry-run`) |
+| `themer status` | what's applied, and a quick health count |
+| `themer ui [profile]` | the full-screen view: switch profiles, browse, switch off, pick, apply |
+| `themer doctor` | a full health report (`--all`, `--fix`, `--online`, `--json`) |
+
+**Choosing within a profile**
+
+| command | does |
+|---|---|
+| `themer show [area \| item]` | every area and item as text (`--json`) |
+| `themer disable \| enable <key>…` | switch items or areas off / on; `enable` also adds an installed extension (`--apply`) |
+| `themer pick <what> [name]` | the one in use: `shell`, `cursor`, `icons/<pack>`, `wallpaper`, `sounds`, `sounds/<event>`, `fonts/<role>`; `yours` leaves yours (`--apply`) |
+| `themer icons which \| prefer \| order` | which pack an icon comes from; take one from another pack; the packs' order |
+| `themer fonts which \| order` | what fontconfig really gives for each role; the fallback order |
+| `themer resolve [uuid choice]` | the extension conflicts to decide (`--forget`, `--apply`) |
+| `themer reclaim [ids]` | hand settings you changed back to the profile |
+
+**Profiles and upkeep**
+
+| command | does |
+|---|---|
+| `themer list` | profiles themer can find |
+| `themer add <source>` | fetch a profile (git, archive, URL) without applying it, or add a folder of profiles |
+| `themer path list \| add \| remove` | the folders themer searches |
+| `themer new <id>` | start a profile from a template |
+| `themer lock [profile]` | pin extension versions and download hashes in `themer.lock` |
+| `themer update [uuids]` | move extensions to their newest releases, then re-apply |
+| `themer watch enable \| disable` | remove the theme automatically if its folder is deleted |
+| `themer self-uninstall [--purge]` | remove the profile, then themer itself |
+
+Every command that takes a profile accepts an id, a folder, a folder of profiles, an
+archive, or a download or git URL, from any folder. Folders are used where they
+are; archives and repositories are copied into themer's own profiles folder.
+
+## Words themer uses
+
+| word | means |
+|---|---|
+| **profile** | a folder with a `theme.toml`: one complete look |
+| **area** | one part of the desktop (Shell, Icons, Fonts …), handled by one module |
+| **item** | one thing in an area you can see and switch: an extension, a pack, a settings file |
+| **pick** | an item where GNOME uses exactly one (a shell theme, a pointer): `(•)` |
+| **overlay** | your layer on top of a profile, with your choices; outside the profile |
+| **ledger** | themer's record of everything it changed and what was there before |
+| **released** | something you changed yourself, which themer now leaves alone |
+| **reclaim** | handing a released thing back to the profile |
+
+## Why it's built this way
+
+Every design choice has a written reason in **[design-decisions.md](docs/design-decisions.md)**.
+A few that shape everything:
+
+- [**Profiles first, not a bigger Tweaks**](docs/design-decisions.md#profiles-first-not-a-bigger-tweaks):
+  a profile's parts are tuned to each other, so you choose within it.
+- [**Removal never reads the profile**](docs/design-decisions.md#removal-never-reads-the-profile):
+  people delete clones; removal must still work.
+- [**You win**](docs/design-decisions.md#you-win): overwriting your change would be
+  worse than leaving it.
+- [**themer decides every icon**](docs/design-decisions.md#themer-decides-every-icon):
+  GTK's own lookup shows different icons than the shell does.
+- [**Fonts stay until you log out**](docs/design-decisions.md#fonts-stay-until-you-log-out):
+  GNOME Shell never reloads fonts.
+- [**Code runs only with consent**](docs/design-decisions.md#code-runs-only-with-consent):
+  themes come from strangers; install scripts never run.
 
 ## Profiles
 
-| profile | description |
+| profile | |
 |---|---|
-| [graphite](profiles/graphite) | Neutral graphite shell and apps on light frosted glass, slate accent (GNOME 50) |
-
-Writing your own: [docs/profile-format.md](docs/profile-format.md).
+| [graphite](profiles/graphite) | neutral graphite shell and apps on light frosted glass, slate accent (GNOME 50) |
 
 ## Requirements
 
 GNOME Shell (built and tested on Ubuntu 26.04 / GNOME 50), Python 3.11+ and
-PyGObject (`python3-gi`, preinstalled on Ubuntu). There's nothing to install
-from pip.
+PyGObject (`python3-gi`, preinstalled on Ubuntu). Nothing to install from pip.
+
+**Tested** by 260+ fast unit tests and a sandbox that runs a real headless GNOME
+Shell in an isolated home, proves removal leaves dconf and files byte-identical,
+and checks your real desktop wasn't touched. → [Testing](docs/testing.md)
 
 ## Docs
 
-- [Usage](docs/usage.md): everyday use, what happens when you change things
-- [Extensions](docs/extensions.md): adding yours, conflicts you decide, the check after switching on, logouts
-- [Profile format](docs/profile-format.md): writing a profile
-- [Architecture](docs/architecture.md): how it works inside
-- [Testing](docs/testing.md): unit tests and the sandbox that runs a real headless GNOME Shell
-- [Roadmap](docs/roadmap.md)
+| I want to… | read |
+|---|---|
+| use themer day to day | [usage.md](docs/usage.md) |
+| know what each area does and what I can choose | [areas.md](docs/areas.md) |
+| understand extensions, conflicts and logouts | [extensions.md](docs/extensions.md) |
+| write or share a profile | [profile-format.md](docs/profile-format.md) |
+| know why it works the way it does | [design-decisions.md](docs/design-decisions.md) |
+| understand the code | [architecture.md](docs/architecture.md) |
+| run or add tests | [testing.md](docs/testing.md) |
+| see what's done and next | [roadmap.md](docs/roadmap.md) |
 
 ## License
 
-GPL-3.0-or-later. Third-party assets a profile downloads keep their own
+GPL-3.0-or-later. Third-party assets a profile downloads or ships keep their own
 licenses.
