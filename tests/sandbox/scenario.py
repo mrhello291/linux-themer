@@ -233,6 +233,7 @@ def phase_a() -> tuple[str, dict]:
     check("ubuntu-dock@ubuntu.com" in dconf_read("/org/gnome/shell/disabled-extensions"), "ubuntu-dock disabled")
     check(dconf_read("/org/gnome/Ptyxis/Profiles/abc123/opacity") in ("0.90", "0.90000000000000002"),
           "Ptyxis placeholder resolved to this machine's profile")
+    check(dconf_read("/org/gnome/Ptyxis/Profiles/abc123/palette") == "'Atom'", "Ptyxis in Graphite's Atom palette")
     fonts = subprocess.run(["fc-list", ":family=Mona Sans", "family"], capture_output=True, text=True).stdout
     check("Mona Sans" in fonts, "Mona Sans visible to fontconfig")
     check((HOME / ".local/state/themer/uninstall.sh").exists(), "standalone uninstall.sh written")
