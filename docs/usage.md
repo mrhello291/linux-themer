@@ -29,7 +29,7 @@ exactly which at the end:
   so it starts after the next one. Switching an extension that was already
   installed on or off takes effect at once.
 - a new version of an extension that's running: the old one runs until you log out
-- environment variables (`env/`)
+- environment variables (`env/`, an app's `env.conf`, such as Qt's)
 
 Shell CSS and GTK 4 changes are picked up straight away: themer reloads the
 shell theme and restarts the window-title-bar drawer for X11 apps.
@@ -54,9 +54,9 @@ command.
 
 ## Seeing what a profile does, and switching parts off
 
-A profile is made of **areas** (extensions, shell theme, GTK apps, icons,
+A profile is made of **areas** (extensions, shell theme, apps, icons,
 fonts, settings …), and each area of **items**: one extension, one icon pack,
-one font, one settings file. `themer ui` shows them all in one full-screen
+one font, one app. `themer ui` shows them all in one full-screen
 view:
 
 ```
@@ -64,14 +64,14 @@ view:
 ┌─ Areas ─────────────┐┌─ Extensions · GNOME Shell extensions: installed, swi… ─┐
 │ ● Extensions      6 ││ [x] User Themes            applied                     │
 │ ● Shell           1 ││ [ ] Blur My Shell          off                         │
-│ ● GTK apps        3 ││ [x] Dash to Dock           applied                     │
+│ ● Apps            5 ││ [x] Dash to Dock           applied                     │
 │ ● Icons & cursor  5 ││ [x] Crisp zoomed icons     applied                     │
 │ ● Fonts           3 │└────────────────────────────────────────────────────────┘
 │ ● Font rendering  1 │┌─ Dash to Dock ─────────────────────────────────────────┐
-│ ● Settings        2 ││ extensions/dash-to-dock@micxgx.gmail.com               │
-│ ● Environment     1 ││ The dock: clear glass over the wallpaper, a light lift │
-│ ● App launchers   1 ││ from extensions.gnome.org v110 · settings in           │
-│ ● Flatpak apps    1 ││ state: applied                                         │
+│ ● Settings        1 ││ extensions/dash-to-dock@micxgx.gmail.com               │
+│ ● App launchers   1 ││ The dock: clear glass over the wallpaper, a light lift │
+│                     ││ from extensions.gnome.org v110 · settings in           │
+│                     ││ state: applied                                         │
 │                     ││ What it changes (21):                                  │
 │                     ││ ok    link ~/.local/share/gnome-shell/extensions/dash… │
 │                     ││ ok    set /org/gnome/shell/extensions/dash-to-dock/…   │
@@ -92,7 +92,9 @@ view:
 
 `[x]` is an item that's on, `[ ]` one you switched off, and ` - ` one that
 belongs to its area and can't be switched alone (the icon theme themer builds
-from the packs, say). `?` in the view lists these marks too.
+from the packs, say). ` i ` is a check, which changes nothing: Apps → Snap
+apps shows how far the theme reaches apps installed as snaps. `?` in the view
+lists these marks too.
 
 Each item shows its state: `applied`, `out of date` (applied; the next apply
 updates it), `not applied`, `partly applied` (some of its changes are in place,
@@ -107,8 +109,8 @@ $ themer show                                   # every area and item
 $ themer show extensions                        # one area, with descriptions
 $ themer show extensions/blur-my-shell@aunetx   # one item and everything it changes
 $ themer show --json
-$ themer disable extensions/blur-my-shell@aunetx dconf/ptyxis.ini
-$ themer disable flatpak                        # a whole area
+$ themer disable extensions/blur-my-shell@aunetx apps/ptyxis
+$ themer disable apps                           # a whole area
 $ themer enable extensions/blur-my-shell@aunetx --apply
 ```
 
@@ -159,6 +161,42 @@ $ themer reclaim              # give everything back to the profile
 $ themer reclaim '<id>'       # or one item (ids as doctor prints them)
 ```
 
+## Apps
+
+The Apps area has everything about how apps look, in three groups:
+
+```
+Every app
+[x] GTK 3 apps                applied       gtk-3.0/, on Yaru-sage-dark
+[x] GTK 4 / libadwaita apps   applied       gtk-4.0/
+[x] Qt apps                   applied       qt/: through XWayland, so titlebars match
+Sandboxed apps
+[x] Flatpak apps              applied       they can see the theme's files
+ i  Snap apps                 partly reaches them
+Single apps
+[x] Ptyxis                    applied       apps/ptyxis/
+```
+
+GTK 3's theme (Yaru-sage-dark in Graphite) is part of the GTK 3 row: the CSS
+was made for it, so they're switched together. **Snap apps** is a check: snaps
+have nothing themer can set, and the row says what reaches them (Graphite's
+icons and cursor don't: snaps can't read `~/.local/share/icons`).
+
+A **single app** is one folder, found however the app was installed, with the
+system, as a Flatpak or as a snap. An app that isn't installed shows "not
+installed here" and changes nothing until it is. To add an app of your own to a
+profile, make its folder in your overlay; it's listed under "Added by you":
+
+```
+~/.config/themer/overlay/graphite/apps/notes/
+  app.toml      name = "Notes", id = "org.example.Notes"   (its launcher's name)
+  dconf.ini     its settings
+  config/       files for ~/.config (a Flatpak's go in its sandbox, a snap's in ~/snap)
+  apply, remove, check     a script, if it needs one (asked before it runs)
+```
+
+See [profile-format.md](profile-format.md#apps) for every part of an app folder.
+
 ## Your own additions (the overlay)
 
 `~/.config/themer/overlay/<profile>/` is a layer on top of the profile, laid
@@ -184,7 +222,7 @@ and `themer disable`):
 [disable]
 items = [
   "extensions/blur-my-shell@aunetx",
-  "dconf/ptyxis.ini",
+  "apps/ptyxis",
 ]
 
 [add]

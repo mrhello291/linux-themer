@@ -32,7 +32,7 @@ built.
    item off is a manifest edit made before planning, never a special case in
    the executor: the planner simply doesn't want it any more, so the usual
    undo takes it away.
-6. **Six operations, many modules.** Modules (shell, gtk, icons …) know
+6. **Six operations, many modules.** Modules (shell, apps, icons …) know
    *what* a desktop needs. They only emit operations, and the operations know
    *how* to apply, check and undo themselves. Undo needs only the ledger
    entry, never the module or the manifest.
@@ -100,7 +100,7 @@ they read the profile and emit ops.
 | `dconf-list` | add/remove one item in a dconf string list | flip it back, if it's still in the state we left it |
 | `dconf-dict` | set one entry in a dconf dictionary (e.g. Blur My Shell pipelines) | restore or delete that entry |
 | `generated` | a folder or file the engine builds (combined icon theme, merged CSS, launcher copies) | delete it; it lives only in themer's data folder or carries our marker |
-| `run` | a profile hook script (code: always shown and confirmed) | its paired undo script |
+| `run` | a profile's script (code: always shown and confirmed); its check script, if any, tells whether it's still in place | its remove script (none: can't be undone, and shown so) |
 
 An operation has an **id**: what it owns, e.g. `link:~/.config/gtk-4.0/gtk.css`.
 It also has a **spec**: what it wants. The planner compares wanted ops against
@@ -155,26 +155,25 @@ changed a value) · `stale` (generated output is older than its inputs) ·
 
 ## Desktop areas (modules)
 
-In planning order: extensions come before dconf, because settings need the extension's schema installed. Icons come before desktop entries, which need the icon names.
+In planning order: extensions come before dconf, because settings need the extension's schema installed. Icons come before desktop entries, which need the icon names. Scripts run last. `themer show` lists them in another order (`AREAS` in `themer/modules/__init__.py`), with Apps after Shell.
 
 | module | profile input | output |
 |---|---|---|
 | `shell` | `shell/<Name>/` | a `~/.themes/<Name>` link per theme, user-theme name (the pick), user-theme enabled |
-| `gtk` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]` | `gtk.css` link (or an inlined block if the user has their own), other assets linked, `settings.ini` keys, `gtk-theme` key |
 | `icons` | `[[icons.pack]]`, `icons/overrides/`, `icons/aliases.txt` | packs built into the store, a generated combined theme that `Inherits=` the packs in order, `icon-theme` key, cursor packs and the `cursor-theme` key |
 | `fonts` | `[[font]]`, `fonts/` | font files linked into `~/.local/share/fonts/themer-<profile>`, `fc-cache` |
 | `fontconfig` | `fontconfig/*.conf` | `~/.config/fontconfig/conf.d/60-themer-*.conf` |
 | `extensions` | `[[extension]]`, `extensions/<uuid>/`, `extensions.d/<uuid>.ini` | install (store + link) or reuse the user's own copy, enable via a list item, conflicting extensions disabled, settings |
 | `dconf` | `dconf/*.ini`, `dconf/*.toml`, `[settings]` | per-key / list-item / dict-item ops; `{placeholders}` filled in at plan time |
 | `env` | `env/*.conf` | `~/.config/environment.d/60-themer-*.conf` (takes effect after logging out) |
-| `home` | `home/**` | mirrors `$HOME`: each file linked to the same path (the generic "custom app" route) |
+| `home` | `home/**` | mirrors `$HOME`: each file linked to the same path (an app's config is better in `apps/<name>/config/`) |
 | `desktop` | `[desktop-entries]` | launchers with hard-coded image paths or no icon get the theme's icon: copies of system launchers, key edits for the user's own |
-| `flatpak` | `[flatpak]` | `~/.local/share/flatpak/overrides/global`: read-only access to the theme folders so symlinks resolve inside the sandbox |
 | `wallpaper` | `[wallpaper]` | `picture-uri(-dark)` keys |
-| `hooks` | `hooks/apply`, `hooks/remove` | `run` op, needs `--allow-hooks` or a confirmation |
+| `apps` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]` (`gtk.py`); `qt/`; `[flatpak]` (`flatpak.py`); `apps/<name>/` | GTK: `gtk.css` link (or an inlined block if the user has their own), other assets linked, `settings.ini` keys, and `gtk-theme` from `gtk-3.0/settings.ini`'s `gtk-theme-name`. Flatpak: `~/.local/share/flatpak/overrides/global`, read-only access to the theme folders so symlinks resolve inside the sandbox. App folders (`qt/`, `apps/<name>/`): settings, an environment.d file, `config/` files linked (installed with the system) or copied (into a Flatpak's `~/.var/app/<id>/` or a snap's `~/snap/<name>/current/`), then the app's script; an app that isn't installed is skipped. The snap row is a check (`Module.status`), with no ops |
+| `scripts` | `scripts/<name>/apply`, `remove`, `check` | `run` op, needs `--allow-scripts` or a confirmation |
 | `requires` | `[requires]` | checks only: GTK/icon/cursor themes, commands, fonts, GNOME version (runs last, so it knows what the icons module builds) |
 
-Snap apps are reported by `doctor` as not themeable. Root-level changes (GDM,
+What reaches snap apps is the Apps area's snap check (and `doctor` reports its warnings). Root-level changes (GDM,
 patching app bundles under `/usr`) are out of scope for v1.
 
 ## Files on disk

@@ -11,6 +11,9 @@ my-theme/
   shell/<Name>/         a shell theme, laid out as a GNOME theme folder:
                         shell/<Name>/gnome-shell/gnome-shell.css (+ assets); one or more
   gtk-3.0/  gtk-4.0/    gtk.css + assets → ~/.config/gtk-*; settings.ini keys
+                        (gtk-3.0/settings.ini's gtk-theme-name is the GTK 3 theme)
+  qt/                   Qt apps: an app folder (below) for every Qt app
+  apps/<name>/          one app: app.toml, dconf.ini, env.conf, config/, scripts (below)
   icons/overrides/      your own icons, laid out like a theme: scalable/apps/foo.svg
   icons/aliases.txt     "app-icon-name  existing-icon-name" per line
   extensions/<uuid>/    shell extensions shipped with the profile
@@ -21,10 +24,10 @@ my-theme/
   dconf/*.toml          dictionary entries and list items (see below)
   fonts/                font files shipped with the profile
   fontconfig/*.conf     → ~/.config/fontconfig/conf.d/60-themer-*.conf
-  env/*.conf            → ~/.config/environment.d/ (read at login)
-  home/                 mirrors $HOME: home/.config/foo/bar → ~/.config/foo/bar
+  env/*.conf            → ~/.config/environment.d/ (read at login), not about one app
+  home/                 mirrors $HOME: home/.foo → ~/.foo (an app's config is better in apps/)
   wallpapers/           referenced from [wallpaper]
-  hooks/apply, hooks/remove   scripts for anything else (run only with consent)
+  scripts/<name>/       a script for anything else: apply, remove, check (run only with consent)
   dev/                  your own authoring tools; themer ignores it
 ```
 
@@ -64,16 +67,11 @@ commands = []
 packages = ["yaru-theme-gtk"]     # shown as: sudo apt install …
 ```
 
-### Shell, GTK
+### Shell
 
 ```toml
 [shell]
 default = "Graphite"              # used until the person picks another; default: the first
-
-[gtk]
-theme = "Yaru-sage-dark"          # org.gnome.desktop.interface gtk-theme
-mode = "auto"                     # how gtk.css is placed: auto | link | block
-settings = { gtk-hint-font-metrics = true }   # keys for both settings.ini files
 ```
 
 A profile can ship several shell themes, one folder each, named by the folder:
@@ -93,10 +91,78 @@ in their overlay's `shell/` (or in the profile's) is listed and linked the same
 way, marked as added. Only these are listed; themes elsewhere on the computer
 aren't the profile's. A shell theme is CSS and its assets, nothing that runs.
 
-`gtk.css` is **linked** when the user has none, so edits stay live. If they
-already have their own, `auto` puts the profile's CSS in a marked block at the
-top of their file. It's inlined, not `@import`-ed, because snap apps can't
-follow a relative import out of their confinement.
+### Apps
+
+`themer show` and `themer ui` list everything about apps in one area, Apps, in
+three groups:
+
+| group | what | from |
+|---|---|---|
+| Every app | GTK 3, GTK 4 / libadwaita, Qt | `gtk-3.0/`, `gtk-4.0/`, `qt/` |
+| Sandboxed apps | Flatpak apps can see the theme; how far it reaches snap apps (a check) | `[flatpak]`; nothing to set for snaps |
+| Single apps | one app each, yours from the overlay marked as added | `apps/<name>/` |
+
+**GTK.** `gtk-3.0/` and `gtk-4.0/` are GTK's own folders. Their `gtk.css` is
+**linked** when the user has none, so edits stay live. If they already have
+their own, `auto` puts the profile's CSS in a marked block at the top of their
+file. It's inlined, not `@import`-ed, because snap apps can't follow a relative
+import out of their confinement. `settings.ini` keys are merged into the
+user's, one by one. The GTK 3 theme is GTK's own setting there:
+
+```ini
+# gtk-3.0/settings.ini
+[Settings]
+gtk-theme-name=Yaru-sage-dark
+```
+
+GNOME doesn't read that line, so themer also sets GNOME's own setting
+(`org.gnome.desktop.interface gtk-theme`) from it. The theme and the CSS made
+for it are one item, switched together. The theme is installed by the system,
+not shipped: list it in `[requires] gtk-themes`.
+
+```toml
+[gtk]
+mode = "auto"                     # how gtk.css is placed: auto | link | block
+settings = { gtk-hint-font-metrics = true }   # more keys, for both settings.ini files
+```
+
+**An app folder** (`apps/<name>/`, and `qt/` for every Qt app) holds any of:
+
+```
+apps/ptyxis/
+  app.toml        name, description, and id: the app's launcher name(s)
+  dconf.ini       its settings, dconf dump format ({placeholders} allowed)
+  env.conf        session environment variables (environment.d, read at login)
+  config/         files for ~/.config, put where each installed copy reads them
+  apply, remove, check    its script (see Scripts), run after its files and settings
+```
+
+```toml
+# apps/ptyxis/app.toml
+name = "Ptyxis"
+description = "The terminal at 90% opacity, so the frosted wallpaper glows faintly through"
+id = ["org.gnome.Ptyxis"]         # launcher names, without .desktop
+```
+
+themer finds the app by its id, however it was installed, and sets up each copy:
+
+| installed | `config/demo/x.json` goes to |
+|---|---|
+| with the system | `~/.config/demo/x.json` (linked: edits stay live) |
+| as a Flatpak (the same id) | `~/.var/app/<id>/config/demo/x.json` (copied: the sandbox can't follow a link) |
+| as a snap (the snap's name, or its launcher's) | `~/snap/<name>/current/.config/demo/x.json` (copied, once the snap has run once) |
+
+An app that isn't installed changes nothing and is shown as "not installed
+here"; the next apply after it's installed sets it up. Without an id, an app
+folder is set up as if installed with the system (that's how `qt/` works).
+`dconf.ini` settings go to dconf whichever way it's installed. Folder names
+`gtk-3.0`, `gtk-4.0`, `gtk-settings`, `qt`, `flatpak` and `snap` are taken.
+
+**Snap apps** have nothing themer can set. Their row is a check: it shows which
+snaps are installed and whether the theme reaches them. Snaps take GTK themes
+from the gtk-common-themes snap, and can't read `~/.local/share/icons` or
+`~/.icons`, so icon and cursor themes that aren't in that snap don't reach the
+inside of their windows (their launchers still get the theme's icons).
 
 ### Icons and cursor
 
@@ -253,7 +319,7 @@ QT_QPA_PLATFORM = "xcb;wayland"
 [desktop-entries]
 fix-icons = true                  # launchers with hard-coded image paths get the theme's icon
 
-[flatpak]
+[flatpak]                         # Apps → Flatpak apps
 enable = "auto"                   # let flatpak apps see the theme (when flatpak is installed)
 expose = ["~/Pictures:ro"]        # extra paths
 env = { }                         # [Environment] for every flatpak app
@@ -263,8 +329,8 @@ file = "wallpapers/day.jpg"
 dark = "wallpapers/night.jpg"
 options = "zoom"
 
-[hooks]
-enable = true                     # hooks/apply and hooks/remove (with consent)
+[scripts]
+enable = true                     # false: never run this profile's scripts (yours or its apps')
 
 [modules]                         # turn modules off for this profile
 desktop = false
@@ -282,7 +348,9 @@ profile:
 | an `[[extension]]` (with its `extensions/<uuid>/` and `extensions.d/` settings) | `extensions/<uuid>` |
 | a `[conflicts]` extension | `extensions/off:<uuid>` |
 | a shell theme (one of `shell/<Name>/`; picked, not switched off) | `shell/<Name>` |
-| `gtk-3.0/`, `gtk-4.0/`, `[gtk] theme`, `[gtk.settings]` | `gtk/gtk-3.0`, `gtk/gtk-4.0`, `gtk/theme`, `gtk/settings` |
+| `gtk-3.0/` (with its GTK theme), `gtk-4.0/`, `[gtk.settings]` | `apps/gtk-3.0`, `apps/gtk-4.0`, `apps/gtk-settings` |
+| `qt/`, an `apps/<name>/` folder | `apps/qt`, `apps/<name>` |
+| `[flatpak]`; the snap check (always on) | `apps/flatpak`; `apps/snap` |
 | an `[[icons.pack]]` | `icons/<name>` |
 | `icons/overrides` + `icons/aliases.txt` | `icons/own` |
 | `[icons] cursor` | `icons/cursor` |
@@ -291,13 +359,16 @@ profile:
 | a file in `dconf/`, `fontconfig/`, `env/`, `home/` | `dconf/desktop.ini`, `fontconfig/x.conf`, `env/x.conf`, `home/.config/app/x` |
 | an `extensions.d/` file of an extension the profile doesn't list | `dconf/extensions.d/<file>` |
 | `[settings]`, `[dconf]`, `[env]` | `dconf/settings`, `dconf/table`, `env/variables` |
-| `[desktop-entries]`, `[flatpak]`, `[wallpaper]`, `hooks/` | `desktop/fix-icons`, `flatpak/access`, `wallpaper/picture`, `hooks/scripts` |
-| a whole area | its module name: `extensions`, `icons`, `flatpak` … |
+| `[desktop-entries]`, `[wallpaper]`, a `scripts/<name>/` | `desktop/fix-icons`, `wallpaper/picture`, `scripts/<name>` |
+| a whole area | its module name: `extensions`, `apps`, `icons` … |
+
+Keys from before Apps (`gtk/gtk-3.0`, `gtk/gtk-4.0`, `gtk/settings`, `gtk`,
+`flatpak`, `flatpak/access`) in an overlay's `[disable]` are read as the new ones.
 
 Each item gets a one-line description, from the first of:
 
-1. `[descriptions]` in theme.toml: `"gtk/gtk-4.0" = "libadwaita apps: translucent chrome"`
-2. `description = "…"` on an `[[extension]]`, `[[font]]` or `[[icons.pack]]`
+1. `[descriptions]` in theme.toml: `"apps/gtk-4.0" = "libadwaita apps: translucent chrome"`
+2. `description = "…"` on an `[[extension]]`, `[[font]]` or `[[icons.pack]]`, or in an app's `app.toml`
 3. the first sentence of the file's top comment (`# …`, `/* … */`, `<!-- … -->`),
    so a profile's files describe themselves:
    ```ini
@@ -307,14 +378,35 @@ Each item gets a one-line description, from the first of:
    ```
 4. an extension's own `metadata.json` description
 
-## Hooks
+## Scripts
 
-`hooks/apply` runs after everything else, and `hooks/remove` when the profile
-is removed. A hook is code, so it runs only with `--allow-hooks` or after the
-person confirms. The remove script is copied into themer's state folder at
-apply time, so it still runs after the profile folder is gone. Hooks get
-`THEMER_HOME` and `THEMER_DATA` in their environment. Use a hook only for what
-the folders above can't express.
+For what the folders above can't express. Each script has a folder: the
+profile's own in `scripts/<name>/` (listed in the Scripts area), and an app's
+in its app folder (listed with the app, run after its files and settings, and
+only when the app is installed).
+
+```
+scripts/tidy/
+  apply     runs when the profile is applied
+  remove    its undo: runs on removal, or when the script is switched off
+  check     optional: exit 0 if what apply did is still in place, 1 if not
+```
+
+A script is code, so it runs only with `--allow-scripts` or after the person
+confirms, and again whenever it changes. Its `remove` and `check` are copied
+into themer's state folder at apply time, so removal still works after the
+profile folder is gone. themer can't see what a script changes: without a
+`remove` script it can't be undone, and `themer show` says so. With a `check`
+script, a change that's gone shows as "needs repair" and the next apply runs
+the script again; without one, its state is "applied" once it has run.
+
+Scripts get `THEMER_HOME`, `THEMER_DATA`, `THEMER_PROFILE` and `THEMER_DIR`
+(their folder) in their environment, and an app's also `THEMER_APP` (its name),
+`THEMER_APP_COPIES` (`system:<id> flatpak:<id> snap:<name>`) and
+`THEMER_APP_CONFIG` (each copy's config folder, `:`-separated).
+
+The old `hooks/apply` and `hooks/remove` are refused with a message: move them
+to `scripts/<name>/apply` and `remove`.
 
 ## Pinning
 

@@ -128,7 +128,7 @@ no special case for the first one:
 - **A change made outside themer** (in Tweaks) shows as "changed by you", as
   for any setting; `reclaim` hands it back.
 - `themer pick shell [<Name>] [--apply]`. `themer ui` shows `(•)` and `( )`,
-  Space picks, and the sidebar shows the picked name instead of a count.
+  and Space picks. The sidebar shows a count, like every area.
 - **Migration:** Graphite's `shell/*` moves to `shell/Graphite/gnome-shell/`.
   The `dev/` checks and README paths follow, and the item key becomes
   `shell/Graphite` (an overlay's old `shell/theme` switch is read as the area).
@@ -136,10 +136,36 @@ no special case for the first one:
 Not now: add-on CSS snippets layered over the picked theme (St's cascade makes
 them unreliable), and following light/dark automatically between variants.
 
+### Apps (v0.3)
+
+GTK, Flatpak, Qt and single apps were separate areas, grouped by mechanism.
+People think "every app should match" or "I want Ptyxis like this", so they're
+one area now, Apps, in three groups:
+
+- **Every app:** GTK 3 (its theme is `gtk-theme-name` in `gtk-3.0/settings.ini`,
+  and themer sets GNOME's `gtk-theme` from it), GTK 4, Qt (`qt/`, which replaced
+  `env/qt-xwayland.conf`).
+- **Sandboxed apps:** Flatpak apps can see the theme. Snaps have nothing to set,
+  so their row is a check (` i `): it says what reaches them, verified on this
+  machine. They take GTK themes from the gtk-common-themes snap and can't read
+  `~/.local/share/icons` or `~/.icons`.
+- **Single apps:** `apps/<name>/`, one folder per app (`app.toml` with its
+  launcher id, `dconf.ini`, `env.conf`, `config/`, a script). It's found however
+  it was installed, and `config/` goes where each copy reads it: linked for one
+  installed with the system, copied into a Flatpak's or snap's folder. Not
+  installed: it changes nothing, and is shown as such. Yours go in the overlay.
+- **Scripts** have a folder each, `scripts/<name>/` or an app's own, with an
+  optional `check` (exit 1 means "needs repair"). Without `remove` they're
+  marked "can't be undone". `hooks/` was replaced, with an error that says how.
+
+Not now: `themer add app <name>` to make an app folder; picking between an
+app's variants (`[choose]`); App launchers stays its own area.
+
 ## Next
 
 - v0.3: [x] the shell-theme picker above (unit tests + sandbox phase J on a live shell);
-  `[choose]` for icons, cursor, fonts where a profile ships several; `themer fork`
+  [x] the Apps area (unit tests + sandbox phase K); `[choose]` for icons, cursor, fonts
+  where a profile ships several; `themer fork`; `themer add app`
 - Port the live desktop from pc-theme to themer (uninstall pc-theme's links,
   `themer apply graphite`), and decide which personal extensions go in an overlay
 - A doctor check for extension stylesheets that override the theme's accent

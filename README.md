@@ -38,12 +38,17 @@ $ themer remove                       # back to exactly how it was
   declarative steps (no third-party install scripts are run). The profile's own
   icons sit on top in a generated theme, and the packs fall back in order.
 - **See and choose every part.** `themer ui` lists each area (extensions,
-  icons, fonts, settings, scripts …) and each item in it, with a short
+  apps, icons, fonts, settings, scripts …) and each item in it, with a short
   description, everything it changes, and whether that's still in place.
   Switch any item or area off and the next apply undoes exactly what it did.
 - **Your own layer.** Put extra extensions, icons, CSS, shell themes or settings
   in `~/.config/themer/overlay/<profile>/`. They win over the profile and
   survive `git pull`.
+- **Apps in one place.** GTK 3 and 4, Qt, Flatpak and snap apps, and single
+  apps, each in a folder of its own (`apps/<name>/`: settings, config files,
+  a script). An app is found however it was installed; a Flatpak's or snap's
+  config goes where its sandbox reads it. The snap row says honestly what
+  reaches snaps.
 - **Several shell themes, one in use.** A profile ships each in its own
   `shell/<Name>/` folder; add yours beside them and `themer pick shell` switches
   between them, live, no logout.
@@ -55,7 +60,7 @@ $ themer remove                       # back to exactly how it was
 
 | command | what it does |
 |---|---|
-| `themer apply [profile]` | apply a profile, switch to it, or refresh the current one (`--dry-run`, `--allow-hooks`, `--offline`) |
+| `themer apply [profile]` | apply a profile, switch to it, or refresh the current one (`--dry-run`, `--allow-scripts`, `--offline`) |
 | `themer remove` | undo everything the applied profile changed |
 | `themer status` | what's applied, and a quick health count |
 | `themer ui [profile]` | browse a profile's areas and items full-screen, switch them off and on, apply |
