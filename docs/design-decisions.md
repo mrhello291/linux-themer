@@ -25,6 +25,7 @@ built and what's next.
 | | [A crash leaves one operation to settle](#a-crash-leaves-one-operation-to-settle) | the write-ahead journal |
 | | [The engine lives outside the clone](#the-engine-lives-outside-the-clone) | uninstall works after `rm -rf` |
 | | [Effects stay in our session](#effects-stay-in-our-session) | a test can't touch your real desktop |
+| | [Screenshots come from a sandbox](#screenshots-come-from-a-sandbox) | a real desktop leaks its owner into every shot |
 | | [No side files nobody recorded](#no-side-files-nobody-recorded) | removal really is complete |
 | | [Code runs only with consent](#code-runs-only-with-consent) | scripts, git extensions |
 | | [Downloads are pinned; install scripts never run](#downloads-are-pinned-install-scripts-never-run) | build steps instead |
@@ -261,6 +262,31 @@ able to touch the desktop it runs on.
 
 **Also.** `mutter-x11-frames` is restarted with SIGINT. Mutter doesn't respawn it
 after SIGTERM, and X11 windows lose their titlebars.
+
+### Screenshots come from a sandbox
+
+**Decision.** The README's screenshots and the demo video are made by
+`tests/sandbox/showcase/`: a headless GNOME Shell in its own home and its own D-Bus
+session, driven over D-Bus. Only Ubuntu's own apps are left in its app grid, and
+themer prints every path in `$HOME` as `~`, link targets and `file://` values
+included.
+
+**Why.** A real desktop leaks its owner into every shot: the Wi-Fi network's name
+in quick settings, partitions in the dock, every installed app in the app grid
+(and in themer's output, which names each launcher it fixes), `user@host` in a
+terminal's title, the user's name on the unlock dialog, the home folder in every
+path. The first screenshots were taken half by hand in a sandbox and still showed
+two partitions in the dock and some installed apps. A script also makes every shot
+again when a profile's look changes.
+
+**Cost.** Driving the shell needs GNOME's unsafe mode, which lets any program on
+that session bus run code in the shell. The driver extension switches it on only
+when HOME is the showcase's and `THEMER_SANDBOX=1`, and the scripts only ever stop
+processes whose HOME is the sandbox's. New extensions need a login, so the video
+is two takes with a "log out and back in" card between them, which is also what a
+user sees.
+
+**Where.** `tests/sandbox/showcase/`; `show_home` in `themer/core/paths.py`.
 
 ### No side files nobody recorded
 

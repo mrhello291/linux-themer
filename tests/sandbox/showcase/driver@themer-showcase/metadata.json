@@ -1,0 +1,7 @@
+{
+  "uuid": "driver@themer-showcase",
+  "name": "themer showcase driver",
+  "description": "Used only by tests/sandbox/showcase: lets its scripts drive the sandboxed headless shell over D-Bus (Eval, Screenshot, Screencast).",
+  "shell-version": ["50"],
+  "session-modes": ["user", "unlock-dialog"]
+}

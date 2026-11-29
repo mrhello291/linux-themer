@@ -33,6 +33,7 @@ flowchart LR
 - [Unit tests](#unit-tests)
 - [The sandbox](#the-sandbox)
 - [Trying things by hand](#trying-things-by-hand)
+- [Screenshots and the demo video](#screenshots-and-the-demo-video)
 - [Adding a test](#adding-a-test)
 
 ## Unit tests
@@ -170,6 +171,61 @@ $ tests/sandbox/shell.sh --fresh bash        # an empty sandbox home
 `shell.sh` runs any command with the same isolation as `run.sh` (shared in
 `tests/sandbox/env.sh`), in `.sandbox/dev-home`, which is kept between runs. themer
 is installed there, linked to the checkout, on first use.
+
+## Screenshots and the demo video
+
+```console
+$ tests/sandbox/showcase/showcase.sh shots --docs   # the README's screenshots, into docs/images/
+$ tests/sandbox/showcase/showcase.sh video          # the demo: apply, log out, delete the folder, remove
+$ tests/sandbox/showcase/showcase.sh all --profile <id>   # both, for another profile in profiles/
+```
+
+Every picture in the docs comes from this, never from a real desktop
+([why](design-decisions.md#screenshots-come-from-a-sandbox)). It's the sandbox again,
+in `.sandbox/showcase-home`, with a headless GNOME Shell on a 1920×1080 virtual
+monitor that a script drives over D-Bus: windows placed, keys typed, the screen
+shot or recorded.
+
+```mermaid
+flowchart TB
+    subgraph shots["shots"]
+        direction LR
+        A1(["themer apply"]):::eng --> L1["log in<br/>again"]:::desk --> S1["six shots<br/>and themer ui"]:::desk --> R1(["themer<br/>remove"]):::eng --> L2["log in<br/>again"]:::desk --> S2["the same<br/>windows, stock"]:::desk
+    end
+    subgraph video["video"]
+        direction LR
+        T1["take 1:<br/>themer apply"]:::eng --> K["card: log out<br/>and back in"]:::ask --> T2["take 2: rm -rf<br/>the folder,<br/>themer remove"]:::eng --> E["captions,<br/>end card"]:::ask
+    end
+    shots ~~~ video
+    style shots fill:#64748b10,stroke:#94a3b8
+    style video fill:#64748b10,stroke:#94a3b8
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+```
+
+| file | does |
+|---|---|
+| `showcase.sh` | seeds the home, then the scenes and the video's edit |
+| `lib.sh` | the bus and the shell (started, stopped by PID after checking HOME), Eval, screenshots, keys, typing, recording |
+| `driver@themer-showcase/` | switches on GNOME's unsafe mode so Eval and Screenshot work, only in this sandbox |
+
+**What keeps your desktop out of the pictures**
+
+| would show | kept out by |
+|---|---|
+| your installed apps (app grid, search, themer's launcher fixes) | every launcher but Ubuntu's own gets `Hidden=true` in the sandbox home |
+| your partitions (Files, the dock) | `GIO_USE_VOLUME_MONITOR=unix` for the bus and the shell |
+| your Wi-Fi network's name | quick settings is shot with the subtitle blanked |
+| `user@host` in a terminal | the sandbox's `.bashrc` sets the title to the folder |
+| your name | the lock screen is shot on its clock, never the unlock dialog |
+| your home folder in paths | themer prints every path in `$HOME` as `~` |
+| the recording dot, unsafe mode's icon | hidden while recording |
+
+New extensions need a login, so a scene "logs in" by starting a new shell. The
+video is two takes with a card between them for that. A full run takes about four
+minutes and needs `ffmpeg` and the apps in the scenes: Files, Text Editor, Ptyxis.
+Output: full-size PNGs and `themer-demo.mp4` in `.sandbox/showcase-shots/`.
 
 ## Adding a test
 

@@ -357,6 +357,7 @@ Where a diagram is about one thing (layers, an order, the package layers), it us
 | know why it works the way it does | [design-decisions.md](docs/design-decisions.md) |
 | understand the code | [architecture.md](docs/architecture.md) |
 | run or add tests | [testing.md](docs/testing.md) |
+| make the screenshots or the demo video | [testing.md](docs/testing.md#screenshots-and-the-demo-video) |
 | see what's done and next | [roadmap.md](docs/roadmap.md) |
 
 ## License
