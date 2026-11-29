@@ -8,6 +8,8 @@ logout instead of a blanket "log out".
 """
 from __future__ import annotations
 
+import os
+import re
 import sys
 import time
 
@@ -63,7 +65,8 @@ def run(args) -> int:
                 records.leave_note(app.paths, turning_on, shell.pid())
         started = time.time()
         ctx = app.ctx(dry_run=args.dry_run)
-        result = app.executor(ctx).apply(ops, app.profile_info(profile))
+        live = shell.list_extensions() if not args.dry_run and shell.running() else None
+        result = app.executor(ctx).apply(ops, app.profile_info(profile), live)
         result.notices = pc.notices + result.notices
         if not args.dry_run:
             app.write_uninstaller()
@@ -165,6 +168,11 @@ def check(app, args, profile, before: dict, turned_on: list[str], since: float) 
     for uuid, msg in rep.logged.items():
         c.warn(f"{name_of(app, uuid)} started, but logged errors since: {msg} "
                f"(still on; `themer disable extensions/{uuid}` switches it off)")
+    for uuid, gone in tripped_on_gone_files(app, rep.broken).items():
+        del rep.broken[uuid]
+        c.warn(f"{name_of(app, uuid)} is marked as failed: the shell reloaded the theme while the stylesheet "
+               f"of {gone}, whose files are gone, was still loaded. GNOME can't reload one extension; "
+               "the mark clears when you log out and back in")
     if not rep.bad:
         if started:
             c.ok(f"switched on and running: {', '.join(name_of(app, u) for u in started)}")
@@ -221,6 +229,24 @@ def check(app, args, profile, before: dict, turned_on: list[str], since: float) 
             c.ok(f"{name_of(app, uuid)} works again")
         else:
             c.warn(f"{name_of(app, uuid)} still isn't working: log out and back in")
+
+
+GONE_FILE = re.compile(r"Error opening file (\S+?): No such file or directory")
+
+
+def tripped_on_gone_files(app, broken: dict[str, str]) -> dict[str, str]:
+    """{uuid: the extension whose missing file it tripped on} for errors that aren't about uuid at
+    all: another extension's stylesheet, still loaded by the shell after its folder went away."""
+    out = {}
+    root = str(app.paths.extensions) + os.sep
+    for uuid, msg in broken.items():
+        m = GONE_FILE.search(msg or "")
+        if not m or not m.group(1).startswith(root):
+            continue
+        other = m.group(1)[len(root):].split(os.sep, 1)[0]
+        if other != uuid and not os.path.exists(app.paths.extensions / other):
+            out[uuid] = other
+    return out
 
 
 def switch_back_off(app, profile, uuids: list[str], keep_off=()) -> None:

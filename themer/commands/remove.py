@@ -24,7 +24,8 @@ def run(args) -> int:
             return 0
         app.console.heading(f"{'would remove' if args.dry_run else 'removing'} "
                             f"{active['id'] if active else 'leftover changes'}")
-        result = app.executor(app.ctx(dry_run=args.dry_run)).remove_all()
+        live = shell.list_extensions() if not args.dry_run and shell.running() else None
+        result = app.executor(app.ctx(dry_run=args.dry_run)).remove_all(live)
         if not args.dry_run and effects.EXTENSIONS_NOTICE in result.notices and shell.running():
             # switched off while the shell runs: they stop at once, nothing waits for a login
             result.notices = [n for n in result.notices if n != effects.EXTENSIONS_NOTICE]

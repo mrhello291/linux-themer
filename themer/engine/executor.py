@@ -3,6 +3,7 @@
 Order of an apply:
   1. recover   – finish or roll back an operation a crash interrupted
   2. reconcile – entries the user took over are released (the user wins)
+     (then extensions the shell runs whose files are gone are let go of first: engine/stale.py)
   3. undo      – owned entries the new plan no longer wants, newest first
   4. apply     – wanted ops, in plan order; unchanged + healthy ones are kept
   5. effects   – fc-cache, shell reload … once each
@@ -14,7 +15,8 @@ import time
 import traceback
 from dataclasses import dataclass, field
 
-from themer.engine import effects
+from themer.engine import effects, stale
+from themer.platform import shell
 from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, Context, Op, op_class
 from themer.state.journal import Journal
 from themer.state.ledger import Ledger
@@ -46,10 +48,11 @@ class Result:
 
 
 class Executor:
-    def __init__(self, ctx: Context, ledger: Ledger, journal: Journal):
+    def __init__(self, ctx: Context, ledger: Ledger, journal: Journal, shell_states=None):
         self.ctx = ctx
         self.ledger = ledger
         self.journal = journal
+        self.shell_states = shell_states or shell.list_extensions     # for engine/stale.py's wait
 
     # 1 -------------------------------------------------------------------
     def recover(self) -> None:
@@ -88,11 +91,13 @@ class Executor:
         return released
 
     # 3 + 4 ---------------------------------------------------------------
-    def apply(self, ops: list[Op], profile_info: dict | None) -> Result:
+    def apply(self, ops: list[Op], profile_info: dict | None, live: dict | None = None) -> Result:
+        """live: the running shell's extension states, when there is one to ask."""
         result = Result()
         self.recover()
         self.reconcile(result)
         wanted = {op.id: op for op in ops}
+        self._release_stale(set(wanted), live, result)
         for e in self.ledger.ordered(reverse=True):
             if e["id"] not in wanted:
                 self._undo(e, result)
@@ -125,20 +130,43 @@ class Executor:
         if not self.ctx.dry_run:
             self.ledger.set_profile(profile_info)
             self.ledger.save()
+        stale.clean(self.ctx.paths)
         result.notices += effects.run(self.ctx, result.effects)
         return result
 
-    def remove_all(self) -> Result:
+    def remove_all(self, live: dict | None = None) -> Result:
         result = Result()
         self.recover()
+        self._release_stale(set(), live, result)
         for e in self.ledger.ordered(reverse=True):
             self._undo(e, result)
         if not self.ctx.dry_run:
             self.ledger.data["released"] = {}
             self.ledger.set_profile(None)
             self.ledger.save()
+        stale.clean(self.ctx.paths)
         result.notices += effects.run(self.ctx, result.effects)
         return result
+
+    def _release_stale(self, wanted: set[str], live: dict | None, result: Result) -> None:
+        """Extensions the shell runs whose files are gone: let the shell go of them before
+        anything else, with placeholder stylesheets in place (engine/stale.py)."""
+        if self.ctx.dry_run:
+            return
+        uuids = stale.find(self.ctx.paths, self.ledger, wanted, live)
+        if not uuids:
+            return
+        for uuid in uuids:
+            stale.point_at_placeholder(self.ctx.paths, self.ledger, uuid)
+        for uuid in uuids:
+            for op_id in stale.switch_off_ids(uuid):
+                entry = self.ledger.get(op_id)
+                if entry and op_id not in wanted:
+                    self._undo(entry, result)
+        left = stale.wait_until_off(uuids, self.shell_states)
+        if left:
+            self.ctx.console.warn(f"the shell still runs {', '.join(left)}, whose files are gone; "
+                                  "log out and back in if an extension stops working")
 
     # one op ----------------------------------------------------------------
     def _apply(self, op: Op, prev: dict | None, result: Result) -> None:
