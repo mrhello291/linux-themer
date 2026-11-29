@@ -11,7 +11,7 @@ Phases
                     states and takes screenshots, remove
   C  deleted folder: apply a copy of the profile, enable the watcher, delete the
                     copy, `themer watch run` must remove everything
-  E  hand-made profile: overlay, hooks, wallpaper, home/ files, dry run
+  E  hand-made profile: overlay, a script, wallpaper, home/ files, dry run
   F  switches     : `themer disable` an extension, a settings file and the cursor,
                     apply, check they're undone and shown as off; then switch the
                     extension back on in the real `themer ui` (pseudo-terminal),
@@ -38,6 +38,10 @@ Phases
                     on a live shell, `themer pick shell Ember --apply` switches the
                     loaded stylesheet with no restart; a switch made outside themer
                     shows as yours; `themer ui` picks Graphite again; remove
+  K  apps         : the Apps area: GTK 3's theme from settings.ini, Qt; single apps
+                    in your overlay, installed with the system, as a Flatpak, and not
+                    at all; an app's script with its check (repaired when it fails);
+                    the snap check; Qt switched off and on; remove → identical
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -61,7 +65,7 @@ FAILS: list[str] = []
 WATCHED = [".themes", ".icons", ".config/gtk-3.0", ".config/gtk-4.0", ".config/environment.d",
            ".config/fontconfig", ".config/systemd", ".local/share/icons", ".local/share/fonts",
            ".local/share/gnome-shell/extensions", ".local/share/applications", ".local/share/flatpak/overrides",
-           ".local/share/themes", "fake-pc-theme"]
+           ".local/share/themes", ".var", "fake-pc-theme"]
 
 
 def log(msg: str) -> None:
@@ -182,6 +186,12 @@ def phase_a() -> tuple[str, dict]:
     check("gtk-cursor-blink=false" in (HOME / ".config/gtk-4.0/settings.ini").read_text(),
           "user's own settings.ini key kept")
     check(dconf_read("/org/gnome/desktop/interface/icon-theme") == "'Graphite'", "icon-theme = Graphite")
+    check(dconf_read("/org/gnome/desktop/interface/gtk-theme") == "'Yaru-sage-dark'",
+          "gtk-theme = Yaru-sage-dark, from gtk-3.0/settings.ini")
+    check("gtk-theme-name=Yaru-sage-dark" in (HOME / ".config/gtk-3.0/settings.ini").read_text(),
+          "and the same line in ~/.config/gtk-3.0/settings.ini")
+    check(os.readlink(HOME / ".config/environment.d/60-themer-qt.conf")
+          == str(REPO / "profiles" / PROFILE / "qt" / "env.conf"), "Qt apps: qt/env.conf linked to environment.d")
     check("'mine@user'" in dconf_read("/org/gnome/shell/enabled-extensions"), "user's enabled extension kept")
     check("ubuntu-dock@ubuntu.com" in dconf_read("/org/gnome/shell/disabled-extensions"), "ubuntu-dock disabled")
     check(dconf_read("/org/gnome/Ptyxis/Profiles/abc123/opacity") in ("0.90", "0.90000000000000002"),
@@ -320,7 +330,7 @@ def phase_c(before_tree: dict, before_dconf: str) -> None:
 
 
 def phase_e(before_tree: dict, before_dconf: str) -> None:
-    log("\n== E: a hand-made profile: new, overlay, hooks, wallpaper, home/, dry-run")
+    log("\n== E: a hand-made profile: new, overlay, a script, wallpaper, home/, dry-run")
     themer("new", "demo", "--in", str(HOME / "my-profiles"))
     demo = HOME / "my-profiles" / "demo"
     check((demo / "theme.toml").exists(), "themer new scaffolded a profile")
@@ -330,11 +340,11 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     (demo / "wallpapers" / "day.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
     (demo / "home" / ".config" / "demoapp").mkdir(parents=True)
     (demo / "home" / ".config" / "demoapp" / "colors.conf").write_text("accent=slate\n")
-    (demo / "hooks").mkdir()
-    (demo / "hooks" / "apply").write_text('#!/bin/sh\necho ran > "$THEMER_HOME/hook-ran"\n')
-    (demo / "hooks" / "remove").write_text('#!/bin/sh\nrm -f "$THEMER_HOME/hook-ran"\n')
+    (demo / "scripts" / "mark").mkdir(parents=True)
+    (demo / "scripts" / "mark" / "apply").write_text('#!/bin/sh\necho ran > "$THEMER_HOME/hook-ran"\n')
+    (demo / "scripts" / "mark" / "remove").write_text('#!/bin/sh\nrm -f "$THEMER_HOME/hook-ran"\n')
     for h in ("apply", "remove"):
-        (demo / "hooks" / h).chmod(0o755)
+        (demo / "scripts" / "mark" / h).chmod(0o755)
     with open(demo / "theme.toml", "a") as f:
         f.write('\n[wallpaper]\nfile = "wallpapers/day.svg"\n')
     # the user's own layer: replaces the shell CSS, adds a setting
@@ -346,8 +356,8 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     snap = (dconf_dump(), tree())
     res = themer("apply", "demo", "--dry-run")
     check("would apply" in res.stdout and (dconf_dump(), tree()) == snap, "--dry-run changes nothing")
-    themer("apply", "demo", "--allow-hooks")
-    check((HOME / "hook-ran").exists(), "hook ran (with --allow-hooks)")
+    themer("apply", "demo", "--allow-scripts")
+    check((HOME / "hook-ran").exists(), "script ran (with --allow-scripts)")
     check((HOME / ".themes/Demo/gnome-shell/gnome-shell.css").read_text() == "stage { color: blue; }\n",
           "overlay CSS wins over the profile's")
     check(dconf_read("/org/gnome/desktop/interface/clock-show-seconds") == "true", "overlay setting applied")
@@ -355,7 +365,7 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     check((HOME / ".config/demoapp/colors.conf").is_symlink(), "home/ file linked")
     themer("doctor", "--online", rc=None)
     themer("remove")
-    check(not (HOME / "hook-ran").exists(), "hook's undo ran on remove")
+    check(not (HOME / "hook-ran").exists(), "script's remove script ran on remove")
     check(not (HOME / ".config/demoapp").exists(), "home/ file and its new folder removed")
     t = diff_tree(before_tree, tree())
     check(not t, "files identical after removing the hand-made profile" + ("" if not t else f": {t[:6]}"))
@@ -993,6 +1003,103 @@ def phase_j() -> None:
     check(not t, "files identical after remove (shell themes phase)" + ("" if not t else f": {t[:6]}"))
 
 
+def phase_k() -> None:
+    log("\n== K: the Apps area: every app, sandboxed apps, single apps and their scripts")
+    before_dconf, before_tree = dconf_dump(), tree()
+    ov = HOME / ".config/themer/overlay" / PROFILE
+    apps_dir = HOME / ".local/share/applications"
+    flatpaks = HOME / ".local/share/flatpak/exports/share/applications"
+    # three apps of yours, added for Graphite in the overlay
+    native, boxed, absent = ov / "apps" / "notes", ov / "apps" / "paint", ov / "apps" / "ghost"
+    (native / "config" / "notes").mkdir(parents=True)
+    (native / "app.toml").write_text('name = "Notes"\nid = "org.example.Notes"\n')
+    (native / "dconf.ini").write_text("# Notes in dark mode.\n[org/example/notes]\ndark=true\n")
+    (native / "config" / "notes" / "notes.conf").write_text("font=Mona Sans\n")
+    (native / "apply").write_text('#!/bin/sh\necho "$THEMER_APP $THEMER_APP_COPIES" > "$THEMER_HOME/notes-ran"\n')
+    (native / "remove").write_text('#!/bin/sh\nrm -f "$THEMER_HOME/notes-ran"\n')
+    (native / "check").write_text('#!/bin/sh\ntest -f "$THEMER_HOME/notes-ran"\n')
+    for f in ("apply", "remove", "check"):
+        (native / f).chmod(0o755)
+    (boxed / "config" / "paint").mkdir(parents=True)
+    (boxed / "app.toml").write_text('name = "Paint"\nid = "org.example.Paint"\n')
+    (boxed / "config" / "paint" / "paint.conf").write_text("theme=dark\n")
+    absent.mkdir(parents=True)
+    (absent / "app.toml").write_text('name = "Ghost"\nid = "org.example.Ghost"\n')
+    (absent / "dconf.ini").write_text("[org/example/ghost]\nseen=true\n")
+    # Notes is installed with the system (a launcher), Paint as a Flatpak; Ghost isn't installed
+    apps_dir.mkdir(parents=True, exist_ok=True)
+    flatpaks.mkdir(parents=True, exist_ok=True)
+    for folder, did in ((apps_dir, "org.example.Notes"), (flatpaks, "org.example.Paint")):
+        (folder / f"{did}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={did}\nExec=true\n")
+
+    themer("apply", PROFILE, "-y", "--offline", "--allow-scripts", quiet=True)
+    items = {k: i for k, i in show_json().items() if k.startswith("apps/")}
+    keys = list(items)
+    want = ["apps/gtk-3.0", "apps/gtk-4.0", "apps/qt"]
+    check(keys[:3] == want, f"show: every app first: GTK 3, GTK 4, Qt ({keys[:3]})")
+    check(all(items[k]["state"] == "applied" for k in want), "show: and applied")
+    check("set /org/gnome/desktop/interface/gtk-theme = 'Yaru-sage-dark'"
+          in [c["text"] for c in items["apps/gtk-3.0"]["changes"]],
+          "show: GNOME's gtk-theme is part of GTK 3 apps, not a row of its own")
+    check(items.get("apps/ptyxis", {}).get("group") == "single" and items["apps/ptyxis"]["state"] == "applied",
+          "show: Ptyxis is a single app of the profile's, applied")
+    check(all(items.get(f"apps/{n}", {}).get("group") == "added" for n in ("notes", "paint", "ghost")),
+          "show: your three apps are listed as added by you")
+    snap_launchers = Path("/var/lib/snapd/desktop/applications")
+    has_snaps = snap_launchers.is_dir() and any(snap_launchers.glob("*_*.desktop"))
+    snap = items.get("apps/snap")
+    check(bool(snap) == has_snaps, f"show: the snap check is there exactly when snap apps are ({has_snaps})")
+    if snap:
+        check(snap["check"] and snap["changes"] == [] and
+              snap["state"] in ("partly reaches them", "the theme reaches them"),
+              f"show: the snap check changes nothing and reports ({snap['state']})")
+        check(any("Icon theme Graphite: snaps can't read" in n for n in snap["notes"]),
+              "show: it says Graphite's icons don't reach snaps")
+
+    check(dconf_read("/org/example/notes/dark") == "true", "Notes: its settings applied")
+    link = HOME / ".config/notes/notes.conf"
+    check(link.is_symlink() and os.readlink(link) == str(native / "config/notes/notes.conf"),
+          "Notes (installed with the system): its config linked into ~/.config")
+    check((HOME / "notes-ran").read_text() == "Notes system:org.example.Notes\n",
+          "Notes: its script ran, after its files, told how it's installed")
+    copy = HOME / ".var/app/org.example.Paint/config/paint/paint.conf"
+    check(copy.is_file() and not copy.is_symlink() and not (HOME / ".config/paint").exists(),
+          "Paint (a Flatpak): its config copied into its sandbox's folder, not ~/.config")
+    check(items["apps/paint"]["notes"] == ["Found as a Flatpak (org.example.Paint)"], "show: Paint found as a Flatpak")
+    check(items["apps/ghost"]["state"] == "not installed here" and dconf_read("/org/example/ghost/seen") == "",
+          "Ghost (not installed): changes nothing, shown as not installed here")
+
+    log("-- the script's check notices its change is gone; the next apply runs it again")
+    os.remove(HOME / "notes-ran")
+    check(show_json().get("apps/notes", {}).get("state") == "needs repair", "show: Notes needs repair")
+    themer("apply", PROFILE, "-y", "--offline", "--allow-scripts", quiet=True)
+    check((HOME / "notes-ran").exists(), "apply: the script ran again")
+
+    snap_ui = subprocess.run(["themer", "ui", "--snapshot", "120x36", "--keys", "left,down,down,right"],
+                             capture_output=True, text=True).stdout
+    (OUT / "ui-apps.txt").write_text(snap_ui)
+    check(all(h in snap_ui for h in ("Every app", "Sandboxed apps", "Single apps", "Added by you")),
+          "ui: the Apps area shows its groups")
+
+    themer("disable", "apps/qt", "--apply", "-y")
+    check(not os.path.lexists(HOME / ".config/environment.d/60-themer-qt.conf"), "disable apps/qt: env file gone")
+    check(dconf_read("/org/gnome/desktop/interface/gtk-theme") == "'Yaru-sage-dark'", "disable apps/qt: GTK stays")
+    themer("enable", "apps/qt", "--apply", "-y")
+    check(os.path.lexists(HOME / ".config/environment.d/60-themer-qt.conf"), "enable apps/qt: back")
+
+    themer("remove")
+    check(not (HOME / "notes-ran").exists(), "remove: Notes' remove script ran")
+    check(not (HOME / ".var/app/org.example.Paint").exists(), "remove: Paint's copied config and its folders gone")
+    check(dconf_read("/org/example/notes/dark") == "", "remove: Notes' setting gone")
+    for folder, did in ((apps_dir, "org.example.Notes"), (flatpaks, "org.example.Paint")):
+        os.remove(folder / f"{did}.desktop")
+    shutil.rmtree(ov)
+    d = diff_dconf(before_dconf, dconf_dump())
+    check(not d, "dconf byte-identical after remove (apps phase)" + ("" if not d else f": {d[:6]}"))
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove (apps phase)" + ("" if not t else f": {t[:6]}"))
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -1011,7 +1118,7 @@ def main() -> int:
     if only:                    # e.g. --only=F,J: A first (it installs themer), then those, then D
         phases = {"B": lambda: phase_b(before_tree), "C": lambda: phase_c(before_tree, before_dconf),
                   "E": lambda: phase_e(before_tree, before_dconf), "F": phase_f, "G": phase_g,
-                  "H": phase_h, "I": phase_i, "J": phase_j}
+                  "H": phase_h, "I": phase_i, "J": phase_j, "K": phase_k}
         for p in only.split(","):
             phases[p]()
     elif "--quick" not in sys.argv:
@@ -1020,6 +1127,7 @@ def main() -> int:
         phase_c(before_tree, before_dconf)
         phase_e(before_tree, before_dconf)
         phase_f()
+        phase_k()
         if "--quick" not in sys.argv:
             phase_g()
             phase_h()

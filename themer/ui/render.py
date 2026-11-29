@@ -23,7 +23,8 @@ MIN_ROWS, MIN_COLS = 16, 64
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
                "fails to start": "error", "kept off": "dim", "can't run here": "dim",
                "off, still applied": "warn", "partly applied": "warn", "not applied": "info",
-               "out of date": "info", "undone at the next apply": "warn", "in use": "ok", "in use, set outside themer": "warn"}
+               "out of date": "info", "undone at the next apply": "warn", "in use": "ok", "in use, set outside themer": "warn",
+               "the theme reaches them": "ok", "partly reaches them": "warn", "not installed here": "dim"}
 STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
                 "unknown": "dim"}
 
@@ -47,6 +48,7 @@ LEGEND = [
     ("bold row", "what's selected in a pane that isn't focused"),
     (" ·   [+]", "installed, not in the profile · added (Space)"),
     (" ✗ ", "kept off (a clash), or can't run on this GNOME"),
+    (" i ", "a check: shows how far the theme reaches, changes nothing"),
     (" ? ", "a conflict to decide: 1 / 2 (or Space) chooses"),
     ("applied", "everything it changes is in place"),
     ("out of date", "in place; the next apply updates it"),
@@ -139,6 +141,8 @@ def item_mark(st: State, item, area=None) -> str:
         return " ✗ " if on or item.locked else " · "
     if item.group == "installed":
         return "[+]" if on else " · "
+    if item.check:
+        return " i "
     return " - " if item.locked else ("[x]" if on else "[ ]")
 
 
@@ -171,10 +175,10 @@ def draw(scr, st: State) -> None:
 
 
 def area_tag(st: State, area) -> str:
-    """What the sidebar shows after an area's name: how many items are the profile's (and
-    yours, for picks), not everything installed."""
+    """What the sidebar shows after an area's name: how many parts the profile (and you) have
+    in it, not everything installed, the clashes it keeps off or its checks."""
     return str(sum(1 for i in area.items
-                   if (i.group in ("", "conflicts") or i.pick is not None)
+                   if i.group not in ("installed", "incompatible") and not i.check
                    and not i.key.startswith("extensions/off:")))
 
 
@@ -247,8 +251,13 @@ def _details(scr, st, y, x, h, w):
     if item.source:
         for ln in textwrap.wrap(f"from {item.source}", inner):
             lines.append((ln, "dim"))
+    for note in item.notes:
+        warn = note.startswith("! ")
+        for n, ln in enumerate(textwrap.wrap(note.removeprefix("! "), inner - 2)):
+            lines.append((("! " if warn else "· ") + ln if n == 0 else "  " + ln, "warn" if warn else ""))
     text, style = item_state(st, item)
-    lines.append((f"state: {text}" + ("   (always part of its area)" if item.locked else ""), style))
+    lines.append((f"state: {text}" + ("   (a check: it changes nothing)" if item.check else
+                                       "   (always part of its area)" if item.locked else ""), style))
     lines.append(("", ""))
     if item.choices:
         if item.question:
@@ -267,7 +276,7 @@ def _details(scr, st, y, x, h, w):
         lines.append((f"What it changes ({len(item.changes)}):", "title"))
         for ch in item.changes:
             lines.append((f"{ch.status:<10} {ch.text}", STATUS_STYLE.get(ch.status, "error")))
-    else:
+    elif not item.check:
         lines.append(("Changes nothing right now" + ("" if st.item_on(item) else " (switched off)"), "dim"))
     rows = h - 2
     st.scroll = max(0, min(st.scroll, len(lines) - rows))

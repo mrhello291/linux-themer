@@ -3,7 +3,7 @@
     fontconfig/*.conf   → ~/.config/fontconfig/conf.d/60-themer-<name>.conf
     env/*.conf          → ~/.config/environment.d/60-themer-<name>.conf
     [env] KEY = "value" → a managed block in ~/.config/environment.d/60-themer-<profile>.conf
-    home/**             → the same path under $HOME (the route for any app's config)
+    home/**             → the same path under $HOME (an app's config is better in apps/<name>/config/)
 """
 from __future__ import annotations
 
@@ -70,8 +70,8 @@ class Env(Module):
 
 class Home(Module):
     name = "home"
-    title = "App config files"
-    summary = "Config files for any app, linked to the same place in your home folder"
+    title = "Home files"
+    summary = "Files linked to the same place in your home folder (an app's own go in apps/<name>/)"
     triggers = ("home",)
 
     def items(self, profile, paths):

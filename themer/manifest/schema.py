@@ -17,7 +17,7 @@ SECTIONS: dict[str, dict | type] = {
     "requires": {"gtk-themes": list, "icon-themes": list, "cursor-themes": list,
                  "commands": list, "fonts": list, "packages": list},
     "shell": {"default": str},   # shell/<Name>/ are the themes; default = the one used until you pick
-    "gtk": {"theme": str, "mode": str, "settings": dict},
+    "gtk": {"theme": str, "mode": str, "settings": dict},   # theme: moved to gtk-3.0/settings.ini (an error says so)
     "icons": {"theme": str, "inherits": list, "pack": list, "cursor": str, "cursor-size": int},
     "fonts": {"interface": str, "document": str, "monospace": str, "titlebar": str,
               "hinting": str, "antialiasing": str, "scaling": ANY},
@@ -30,7 +30,7 @@ SECTIONS: dict[str, dict | type] = {
     "desktop-entries": {"fix-icons": bool},
     "flatpak": {"enable": ANY, "expose": list, "env": dict},
     "wallpaper": {"file": str, "dark": str, "options": str},
-    "hooks": {"enable": bool},
+    "scripts": {"enable": bool},     # false: never run this profile's scripts (scripts/<name>/, apps' own)
     "modules": dict,
     "descriptions": dict,     # item key → one line shown by `themer show` / `themer ui`
     "disable": {"items": list},   # overlay.toml only: items the user switched off
@@ -40,6 +40,7 @@ SECTIONS: dict[str, dict | type] = {
 }
 
 OVERLAY_ONLY = ("disable", "add", "resolve", "choose")
+RENAMED_SECTIONS = {"hooks": "scripts"}     # hooks/ became scripts/<name>/
 RESOLVE_CHOICES = ("mine", "profile", "off", "keep")
 
 ITEM_KEYS = {
@@ -82,6 +83,8 @@ def validate(data: dict, file: Path, overlay: bool = False) -> None:
                 if not isinstance(picked, str):
                     raise ManifestError(f"{file}: [choose] {area} should be a name in quotes")
         spec = SECTIONS.get(section)
+        if section in RENAMED_SECTIONS:
+            raise ManifestError(f"{file}: [{section}] is now [{RENAMED_SECTIONS[section]}]")
         if spec is None:
             raise ManifestError(f"{file}: unknown section [{section}] "
                                 f"(known: {', '.join(sorted(SECTIONS))})")

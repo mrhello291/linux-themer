@@ -18,7 +18,21 @@ OVERLAY_MANIFEST = "overlay.toml"
 LOCKFILE = "themer.lock"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 # item keys that were renamed: an overlay written before keeps meaning the same thing
-RENAMED_KEYS = {"shell/theme": "shell"}     # the one shell theme item became the area (one theme per folder)
+RENAMED_KEYS = {
+    "shell/theme": "shell",          # the one shell theme item became the area (one theme per folder)
+    # GTK and Flatpak became parts of the Apps area
+    "gtk": ("apps/gtk-3.0", "apps/gtk-4.0", "apps/gtk-settings"),
+    "gtk/gtk-3.0": "apps/gtk-3.0", "gtk/gtk-4.0": "apps/gtk-4.0", "gtk/settings": "apps/gtk-settings",
+    "flatpak": "apps/flatpak", "flatpak/access": "apps/flatpak",
+}
+
+
+def renamed(keys) -> list[str]:
+    out = []
+    for k in keys:
+        new = RENAMED_KEYS.get(str(k), str(k))
+        out += [new] if isinstance(new, str) else list(new)
+    return out
 
 
 def search_path(paths: Paths, config: dict) -> list[Path]:
@@ -95,7 +109,7 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
                 top = read_toml(ov / OVERLAY_MANIFEST)
                 top.pop("theme", None)
                 schema.validate(top, ov / OVERLAY_MANIFEST, overlay=True)
-                disabled = [RENAMED_KEYS.get(str(k), str(k)) for k in top.pop("disable", {}).get("items", [])]
+                disabled = renamed(top.pop("disable", {}).get("items", []))
                 added = [str(u) for u in top.pop("add", {}).get("extensions", [])]
                 resolve = {str(k): str(v) for k, v in top.pop("resolve", {}).items()}
                 chosen = {str(k): str(v) for k, v in top.pop("choose", {}).items()}

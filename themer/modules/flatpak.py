@@ -1,4 +1,4 @@
-"""flatpak: let sandboxed apps see the theme.
+"""Flatpak apps, a part of the Apps area: let sandboxed apps see the theme.
 
 Inside a flatpak sandbox a symlink only works if its target is visible there
 too. Read-only access to the GTK config folders, icons, themes, themer's data
@@ -15,42 +15,42 @@ from __future__ import annotations
 
 from themer.core import proc
 from themer.manifest.toggles import Switch
-from themer.modules.base import Item, Module
+from themer.modules.base import Item
 from themer.modules.common import tag
 from themer.ops.keyfile import KeyfileOp
 
+KEY = "apps/flatpak"
 DEFAULT = ["xdg-config/gtk-3.0:ro", "xdg-config/gtk-4.0:ro", "xdg-data/icons:ro",
            "xdg-data/themes:ro", "~/.themes:ro", "~/.icons:ro", "xdg-data/themer:ro"]
 
 
-class Flatpak(Module):
-    name = "flatpak"
-    title = "Flatpak apps"
-    summary = "Let sandboxed Flatpak apps see the theme's files"
+def wanted(profile) -> bool:
+    if profile.section("modules").get("flatpak") is False:       # switched off
+        return False
+    enable = profile.section("flatpak").get("enable", "auto")
+    return enable is True or (enable == "auto" and proc.which("flatpak") is not None)
 
-    def items(self, profile, paths):
-        enable = profile.section("flatpak").get("enable", "auto")
-        if enable is False or (enable == "auto" and proc.which("flatpak") is None):
-            return []
-        return [Item("flatpak/access", "Theme access for Flatpak apps",
-                     "Read-only access to the GTK config, icons, themes and the profile's folders, "
-                     "added to Flatpak's global overrides", "~/.local/share/flatpak/overrides/global",
-                     (Switch("module", "flatpak"),))]
 
-    def active(self, pc):
-        if not super().active(pc):
-            return False
-        enable = pc.profile.section("flatpak").get("enable", "auto")
-        return enable is True or (enable == "auto" and proc.which("flatpak") is not None)
+def items(profile, group: str) -> list[Item]:
+    enable = profile.section("flatpak").get("enable", "auto")
+    if enable is False or (enable == "auto" and proc.which("flatpak") is None):
+        return []
+    return [Item(KEY, "Flatpak apps",
+                 "Flatpak apps can see the theme: read-only access to the GTK config, icons, themes and "
+                 "the profile's folders, added to Flatpak's global overrides",
+                 "~/.local/share/flatpak/overrides/global", (Switch("module", "flatpak"),), group=group)]
 
-    def plan(self, pc):
-        sec = pc.profile.section("flatpak")
-        f = pc.paths.data_home / "flatpak" / "overrides" / "global"
-        # links point into the profile folders themselves, so those must be visible too
-        exposed = DEFAULT + [pc.paths.show(layer) + ":ro" for layer in pc.profile.layers]
-        exposed += sec.get("expose", [])
-        ops = [KeyfileOp(f, "Context", "filesystems", item, mode="list-add")
-               for item in dict.fromkeys(exposed)]
-        for k, v in sec.get("env", {}).items():
-            ops.append(KeyfileOp(f, "Environment", k, v))
-        return tag(ops, "flatpak/access")
+
+def plan(pc) -> list:
+    if not wanted(pc.profile):
+        return []
+    sec = pc.profile.section("flatpak")
+    f = pc.paths.data_home / "flatpak" / "overrides" / "global"
+    # links point into the profile folders themselves, so those must be visible too
+    exposed = DEFAULT + [pc.paths.show(layer) + ":ro" for layer in pc.profile.layers]
+    exposed += sec.get("expose", [])
+    ops = [KeyfileOp(f, "Context", "filesystems", item, mode="list-add")
+           for item in dict.fromkeys(exposed)]
+    for k, v in sec.get("env", {}).items():
+        ops.append(KeyfileOp(f, "Environment", k, v))
+    return tag(ops, KEY)

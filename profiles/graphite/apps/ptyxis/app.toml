@@ -1,0 +1,4 @@
+# Ptyxis, the terminal
+name = "Ptyxis"
+description = "The terminal at 90% opacity, so the frosted wallpaper glows faintly through"
+id = ["org.gnome.Ptyxis"]

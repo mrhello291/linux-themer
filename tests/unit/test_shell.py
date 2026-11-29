@@ -221,7 +221,7 @@ class UiTest(ShellBase):
         self.apply()
         st = self.state()
         text = self.draw(st)
-        self.assertIn("│ ● Shell             3 │", text)     # like every area: its name and a count
+        self.assertRegex(text, r"│ ● Shell +3 │")      # like every area: its name and a count
         self.assertIn("In Alpha · Space picks one", text)
         self.assertIn("Added by you · in your overlay", text)
         self.assertIn("(•) Alpha", text)

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from themer.core.paths import Paths
 from themer.manifest import toggles
 from themer.manifest.profile import Profile
-from themer.modules import BY_NAME, MODULES
+from themer.modules import AREAS, BY_NAME
 from themer.modules.base import Item, Module
 
 
@@ -29,10 +29,10 @@ class Area:
 
 
 def areas(profile: Profile, paths: Paths) -> list[Area]:
-    """Areas that have at least one item, in planning order."""
+    """Areas that have at least one item, in the order they're listed."""
     described = profile.section("descriptions")
     out, seen = [], set()
-    for module in MODULES:
+    for module in AREAS:
         items = []
         for item in module.items(profile, paths):
             if item.key in seen:

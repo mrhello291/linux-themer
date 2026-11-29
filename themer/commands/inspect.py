@@ -41,11 +41,14 @@ def item_mark(it) -> str:
         return " ✗ " if it.on or it.locked else " · "
     if it.group == "installed":
         return " · "
+    if it.check:
+        return " i "
     return " - " if it.locked else MARK[it.on]
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
                "fails to start": "error", "can't run here": "dim", "kept off": "dim",
                "off, still applied": "warn", "partly applied": "warn",
-               "out of date": "info", "in use": "ok", "in use, set outside themer": "warn"}
+               "out of date": "info", "in use": "ok", "in use, set outside themer": "warn",
+               "the theme reaches them": "ok", "partly reaches them": "warn", "not installed here": "dim"}
 STATUS_STYLE = {"ok": "ok", view.TO_APPLY: "info", view.TO_UPDATE: "info", view.TO_UNDO: "warn",
                 view.YOURS: "warn"}
 
@@ -108,7 +111,7 @@ def run_show(args) -> int:
         if area.error:
             c.say(c.paint(f"  ! couldn't work out its changes: {area.error}", "warn"))
         width = max(len(i.title) for i in area.items)
-        group = ""
+        group = None if "" in area.groups else ""      # areas that name their first group show it too
         for it in area.items:
             if it.group != group:
                 group = it.group
@@ -149,13 +152,15 @@ def _show_item(app, cat, key: str) -> int:
         c.say(f"  {it.description}")
     if it.source:
         c.say(c.paint(f"  from {it.source}", "dim"))
+    for note in it.notes:
+        c.say(c.paint(f"  ! {note[2:]}", "warn") if note.startswith("! ") else f"  · {note}")
     c.say(f"  state: {c.paint(it.state, STATE_STYLE.get(it.state, 'dim'))}"
-          + ("  (always part of its area)" if it.locked else ""))
+          + ("  (a check: it changes nothing)" if it.check else "  (always part of its area)" if it.locked else ""))
     if it.changes:
         c.say(f"  changes ({len(it.changes)}):")
         for ch in it.changes:
             c.say(f"    {c.paint(f'{ch.status:<10}', STATUS_STYLE.get(ch.status, 'error'))} {ch.text}")
-    else:
+    elif not it.check:
         c.say("  changes: none" + (" (switched off)" if not it.on else ""))
     return 0
 

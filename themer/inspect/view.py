@@ -66,6 +66,8 @@ class ItemView:
     question: str = ""
     why: str = ""
     pick: str | None = None    # in an area that uses one of several: the name it's picked by
+    check: bool = False        # a row that reports how far the theme reaches something; changes nothing
+    notes: list = field(default_factory=list)       # facts from its module ("found as a Flatpak"); "! …" warns
 
     @property
     def area(self) -> str:
@@ -227,19 +229,25 @@ def build(app, profile: Profile | None = None) -> Catalog:
         picked = area.module.picked(full, paths)
         running = area.module.running(ctx.dconf) if applied and picked is not None else None
         for item in area.items:
+            status = area.module.status(pc, item, full)
             if item.pick is not None:
                 on = area_on and item.pick == picked
                 ch = changes_for(item.key, area_on)
                 views.append(_pick_view(item, area_on, on, ch, errors.get(name, ""), running, picked))
                 continue
-            if item.group or item.addable:
-                # added ones (group "") are part of the profile; merely installed ones aren't on
+            if item.group in ("installed", "incompatible") or item.addable:
+                # extensions: added ones (group "") are part of the profile; merely installed ones aren't on
                 on = area_on and item.key not in disabled and item.group != "installed"
                 views.append(_extension_view(item, on, changes_for, live, failed, ctx, full.resolve))
                 continue
             on = area_on and item.key not in disabled and area.module.active(pc)
             ch = changes_for(item.key, on)
-            views.append(_view(item, on, _state(on, ch, errors.get(name, "")), ch))
+            state = _state(on, ch, errors.get(name, ""))
+            if status and status.state and on and state == "nothing to do":
+                state = status.state            # not installed here; what a check found
+            v = _view(item, on, state, ch)
+            v.check, v.notes = item.check, list(status.notes) if status else []
+            views.append(v)
         for v in views:
             if v.key.startswith("extensions/off:") and v.key not in decided:
                 uuid = v.key.split(":", 1)[1]
@@ -284,7 +292,8 @@ def build(app, profile: Profile | None = None) -> Catalog:
                    dict(full.chosen))
 
 
-GROUP_ORDER = {"conflicts": -1, "": 0, "added": 1, "installed": 1, "incompatible": 2}
+GROUP_ORDER = {"conflicts": -1, "": 0, "sandboxed": 0.4, "single": 0.6, "added": 1, "installed": 1,
+               "incompatible": 2}
 PICK_STATES = {"applied": "ready", "not applied": "ready at the next apply"}   # linked, but not the one in use
 
 

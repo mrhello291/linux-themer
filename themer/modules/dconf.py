@@ -47,10 +47,32 @@ def read_ini(path: Path) -> dict[str, str]:
     return out
 
 
+def key_ops(pc, f: Path, item: str) -> list:
+    """A DconfKeyOp per key of a dconf-dump file (an app folder's dconf.ini), tagged with
+    item. A key using a {placeholder} this machine can't fill is skipped, with a notice."""
+    ops = []
+    for k, v in read_ini(f).items():
+        op = make_op(pc, str(f), lambda k=k, v=v: DconfKeyOp(pc.resolver.fill(k), pc.resolver.fill(v),
+                                                             effects=EFFECTS.get(k, ())))
+        if op:
+            ops.append(op)
+    return tag(ops, item)
+
+
+def make_op(pc, where: str, make):
+    try:
+        return make()
+    except Unresolved as u:
+        pc.notice(f"skipped settings using {{{u.name}}}: {u.hint}")
+    except ValueError as e:
+        raise ManifestError(f"{where}: {e}") from None
+    return None
+
+
 class Dconf(Module):
     name = "dconf"
     title = "Settings"
-    summary = "GNOME and app settings (dconf); each key is restored when switched off"
+    summary = "Desktop settings (dconf); each key is restored when switched off"
     triggers = ("dconf", "extensions.d", "settings")
 
     def _files(self, profile) -> list[tuple[str, str, Path]]:
@@ -97,7 +119,7 @@ class Dconf(Module):
             keys[k if k.startswith("/") else "/" + k] = (str(v), "[settings]", "dconf/settings")
         ops = []
         for k, (v, where, item) in keys.items():
-            op = self._op(pc, where, lambda k=k, v=v: DconfKeyOp(pc.resolver.fill(k), pc.resolver.fill(v),
+            op = make_op(pc, where, lambda k=k, v=v: DconfKeyOp(pc.resolver.fill(k), pc.resolver.fill(v),
                                                                  effects=EFFECTS.get(k, ())))
             if op:
                 ops += tag([op], item)
@@ -112,7 +134,7 @@ class Dconf(Module):
         for item, where, sec in tables:
             for key, entries in sec.get("dict", {}).items():
                 for entry, value in entries.items():
-                    op = self._op(pc, f"{where} {key}", lambda key=key, entry=entry, value=value:
+                    op = make_op(pc, f"{where} {key}", lambda key=key, entry=entry, value=value:
                                   DconfDictOp(pc.resolver.fill(key), entry, value))
                     if op:
                         ops += tag([op], item)
@@ -123,12 +145,3 @@ class Dconf(Module):
         # a later file wins for the same key or entry, as when they were one merged table
         last = {op.id: op for op in ops}
         return [last[i] for i in dict.fromkeys(op.id for op in ops)]
-
-    def _op(self, pc, where: str, make):
-        try:
-            return make()
-        except Unresolved as u:
-            pc.notice(f"skipped settings using {{{u.name}}}: {u.hint}")
-        except ValueError as e:
-            raise ManifestError(f"{where}: {e}") from None
-        return None

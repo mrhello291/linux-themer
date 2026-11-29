@@ -65,8 +65,9 @@ gnome-shell = ["{shell}"]
 # [shell]
 # default = "{name}"
 #
-# [gtk]
-# theme = "Adwaita-dark"
+# Apps: gtk-3.0/ and gtk-4.0/ (gtk.css, settings.ini; gtk-theme-name=… in
+# gtk-3.0/settings.ini picks the GTK 3 theme), qt/env.conf, and one folder per
+# app in apps/<name>/ (app.toml, dconf.ini, config/, scripts).
 #
 # [icons]
 # theme = "{name}"

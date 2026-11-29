@@ -31,7 +31,8 @@ def add_parser(sub):
     p = sub.add_parser("apply", help="apply a profile (switching from the active one if needed)")
     p.add_argument("profile", nargs="?", help="profile id or folder (default: the active one)")
     p.add_argument("-n", "--dry-run", action="store_true", help="show what would change")
-    p.add_argument("--allow-hooks", action="store_true", help="run the profile's hook scripts without asking")
+    p.add_argument("--allow-scripts", "--allow-hooks", dest="allow_hooks", action="store_true",
+                   help="run the profile's scripts without asking")
     p.add_argument("-y", "--yes", action="store_true", help="answer yes to questions")
     p.add_argument("--offline", action="store_true", help="only use downloads already in the cache")
     p.set_defaults(func=run)

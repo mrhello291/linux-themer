@@ -185,6 +185,9 @@ class State:
             if self.item.group == "incompatible" and self.item.locked:
                 self.message = f"{self.item.title} can't run here: {self.item.description.split('. ')[0]}"
                 return
+            if self.item.check:
+                self.message = f"{self.item.title} is a check: it shows how far the theme reaches, and changes nothing"
+                return
             if self.item.locked:
                 self.message = f"{self.item.title} is part of its area: switch the whole area off instead"
                 return

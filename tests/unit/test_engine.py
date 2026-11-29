@@ -37,8 +37,6 @@ def make_profiles(root: Path):
     write(a / "theme.toml", """
         [theme]
         name = "Alpha"
-        [gtk]
-        theme = "Adwaita-dark"
         [icons]
         theme = "Alpha-Icons"
         [[icons.pack]]
@@ -66,6 +64,7 @@ def make_profiles(root: Path):
     write(a / "gtk-4.0" / "gtk.css", "window { color: red; }\n")
     write(a / "gtk-4.0" / "settings.ini", "[Settings]\ngtk-hint-font-metrics=1\n")
     write(a / "gtk-3.0" / "gtk.css", "button { color: red; }\n")
+    write(a / "gtk-3.0" / "settings.ini", "[Settings]\ngtk-theme-name=Adwaita-dark\n")
     write(a / "extensions" / "hello@alpha" / "metadata.json",
           json.dumps({"uuid": "hello@alpha", "name": "Hello", "shell-version": ["50"]}))
     write(a / "extensions" / "hello@alpha" / "extension.js", "export default class {}\n")

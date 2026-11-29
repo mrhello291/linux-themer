@@ -47,6 +47,8 @@ class Item:
     addable    switching it on/off adds it to / takes it out of the overlay's [add]
     pick       in an area that uses one of several (the shell theme): the name this item
                is picked by, stored in the overlay's [choose] <area> = "<name>"
+    check      a row that reports how far the theme reaches something (snap apps) and
+               changes nothing itself; its state comes from Module.status()
     """
     key: str
     title: str
@@ -57,10 +59,18 @@ class Item:
     group: str = ""
     addable: bool = False
     pick: str | None = None
+    check: bool = False
 
     @property
     def module(self) -> str:
         return self.key.split("/", 1)[0]
+
+
+@dataclass
+class Status:
+    """What a module can say about one item beyond its changes (Module.status)."""
+    state: str | None = None     # shown when the item changes nothing: "not installed here", a check's result
+    notes: list[str] = field(default_factory=list)    # facts for its details; "! …" ones are warnings
 
 
 @dataclass
@@ -122,6 +132,12 @@ class Module:
     def running(self, dconf: DconfBackend) -> str | None:
         """For an area of picks: the one the desktop uses right now, whoever set it
         (None when that can't be told)."""
+        return None
+
+    def status(self, pc: PlanContext, item: Item, profile: Profile) -> Status | None:
+        """Facts about an item that its changes don't show: which copies of an app are
+        installed, what a check row found. profile is the whole one (items switched off
+        included); pc plans the switched one. Reads only."""
         return None
 
     def checks(self, pc: PlanContext) -> list[Finding]:

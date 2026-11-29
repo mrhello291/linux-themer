@@ -26,11 +26,12 @@ from themer.ops.keyfile import KeyfileOp
 MARK = "X-Themer-Shadow"
 
 
-def app_dirs(pc) -> list[Path]:
+def app_dirs(paths) -> list[Path]:
+    """Every folder launchers are installed in: yours, the system's, Flatpak's and snapd's."""
     data_dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")
-    dirs = [pc.paths.applications] + [Path(d) / "applications" for d in data_dirs if d]
+    dirs = [paths.applications] + [Path(d) / "applications" for d in data_dirs if d]
     dirs += [Path("/var/lib/flatpak/exports/share/applications"),
-             pc.paths.data_home / "flatpak/exports/share/applications",
+             paths.data_home / "flatpak/exports/share/applications",
              Path("/var/lib/snapd/desktop/applications")]
     seen, out = set(), []
     for d in dirs:
@@ -104,7 +105,7 @@ class Desktop(Module):
             return []
         user_dir = pc.paths.applications
         ops, seen = [], set()
-        for d in app_dirs(pc):
+        for d in app_dirs(pc.paths):
             if not d.is_dir():
                 continue
             for path in sorted(d.glob("*.desktop")):

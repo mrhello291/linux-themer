@@ -15,7 +15,7 @@ from themer.engine.executor import Executor
 from themer.inspect import catalog, view
 from themer.manifest import loader, overlay, toggles
 from themer.manifest.toggles import Switch
-from themer.modules import BY_NAME
+from themer.modules import AREAS as AREA_ORDER, BY_NAME
 from themer.modules.base import PlanContext
 from themer.modules.common import file_summary, settings_owner
 from themer.ops.base import Context
@@ -167,16 +167,16 @@ class CatalogTest(Base):
     def test_items_and_keys(self):
         areas = catalog.areas(self.full(), self.paths)
         keys = set(catalog.by_key(areas))
-        for k in (HELLO, "extensions/off:ubuntu-dock@ubuntu.com", "shell/Alpha", "gtk/gtk-3.0",
-                  "gtk/gtk-4.0", "gtk/theme", "icons/theme", "icons/Alpha-Pack", "icons/own",
+        for k in (HELLO, "extensions/off:ubuntu-dock@ubuntu.com", "shell/Alpha", "apps/gtk-3.0",
+                  "apps/gtk-4.0", "icons/theme", "icons/Alpha-Pack", "icons/own",
                   "fontconfig/emoji.conf", "dconf/main.ini", "dconf/settings", "dconf/table",
-                  "env/variables", "home/.config/someapp/theme.conf", "flatpak/access"):
+                  "env/variables", "home/.config/someapp/theme.conf", "apps/flatpak"):
             self.assertIn(k, keys)
         self.assertTrue(catalog.by_key(areas)["icons/theme"].locked)
         self.assertEqual(catalog.by_key(areas)[HELLO].title, "Hello")
-        # every area is a real module, in planning order
+        # every area is a real module, in the order they're listed
         names = [a.name for a in areas]
-        self.assertEqual(names, [m for m in BY_NAME if m in names])
+        self.assertEqual(names, [m.name for m in AREA_ORDER if m.name in names])
 
     def test_every_op_is_tagged_with_an_item_or_its_area(self):
         profile = self.full()
@@ -194,10 +194,10 @@ class CatalogTest(Base):
               "# Window buttons: close only. More words here.\n[org/gnome/desktop/wm/preferences]\n"
               "button-layout='close:'\n")
         write(self.profiles / "alpha" / "theme.toml", (self.profiles / "alpha" / "theme.toml").read_text()
-              + '\n[descriptions]\n"gtk/gtk-4.0" = "Rounder buttons"\n')
+              + '\n[descriptions]\n"apps/gtk-4.0" = "Rounder buttons"\n')
         items = catalog.by_key(catalog.areas(self.full(), self.paths))
         self.assertEqual(items["dconf/main.ini"].description, "Window buttons: close only.")
-        self.assertEqual(items["gtk/gtk-4.0"].description, "Rounder buttons")
+        self.assertEqual(items["apps/gtk-4.0"].description, "Rounder buttons")
 
     def test_file_summary_styles(self):
         d = Path(tempfile.mkdtemp())
@@ -251,7 +251,7 @@ class SwitchCycleTest(Base):
         self.assertEqual(self.dconf.read("/org/gnome/desktop/interface/color-scheme"), "'prefer-dark'")
         # ledger entries carry their item
         items = {e.get("item") for e in self.ledger.entries.values()}
-        self.assertIn("gtk/gtk-4.0", items)
+        self.assertIn("apps/gtk-4.0", items)
 
         self.disable()
         res, _ = self.apply()

@@ -96,6 +96,8 @@ def file_summary(path: Path | None, limit: int = 110) -> str:
     words: list[str] = []
     for line in head:
         stripped = line.strip()
+        if not words and stripped.startswith("#!"):
+            continue                                    # a script's interpreter line
         if not stripped or stripped.startswith("<?xml") or stripped.startswith("<!DOCTYPE"):
             if words:
                 break
