@@ -29,7 +29,8 @@ from themer.state import extensions as records
 MARK = {True: "[x]", False: "[ ]"}
 GROUP_TITLES = {"conflicts": "Conflicts · needs your choice (`themer resolve`)",
                 "installed": "Installed here, not part of the profile (`themer enable <key>` adds one)",
-                "incompatible": "Known incompatibilities"}
+                "incompatible": "Known incompatibilities",
+                "other": "Not part of any row above"}
 
 
 def item_mark(it) -> str:
@@ -186,6 +187,7 @@ def switch(app: App, ref: str | None, keys: list[str], on: bool) -> tuple[str, l
     areas = catalog.areas(profile, app.paths)
     items = catalog.by_key(areas)
     disabled, added = list(profile.disabled), list(profile.added)
+    keys = loader.renamed(keys)                 # an old name ("fontconfig/emoji.conf") still works
     for key in keys:
         it = items.get(key)
         if it and it.group == "incompatible" and it.locked:
@@ -202,7 +204,7 @@ def switch(app: App, ref: str | None, keys: list[str], on: bool) -> tuple[str, l
                               f"`themer pick {it.choose_key} {it.pick}` picks it")
         if it and it.group == "installed" and not on:
             raise ThemerError(f"{it.title} isn't part of {profile.name}, so themer leaves it as you have it")
-        if not it and key not in BY_NAME and not (on and key in disabled):
+        if not it and key not in BY_NAME and not catalog.under(key, items) and not (on and key in disabled):
             raise ThemerError(f"no item or area {key!r} in {profile.id} (see `themer show`)")
     changed = []
     for key in keys:
@@ -233,7 +235,7 @@ def run_switch(args) -> int:
     app = App(args)
     pid, changed, _ = switch(app, args.profile, args.keys, args.on)
     word = "on" if args.on else "off"
-    for key in args.keys:
+    for key in loader.renamed(args.keys):
         app.console.step(f"switched" if key in changed else "already", f"{key} {word}")
     target = app.paths.show(app.paths.overlay(pid) / loader.OVERLAY_MANIFEST)
     if not changed:

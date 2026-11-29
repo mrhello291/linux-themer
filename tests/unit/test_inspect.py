@@ -169,7 +169,7 @@ class CatalogTest(Base):
         keys = set(catalog.by_key(areas))
         for k in (HELLO, "extensions/off:ubuntu-dock@ubuntu.com", "shell/Alpha", "apps/gtk-3.0",
                   "apps/gtk-4.0", "icons/theme", "icons/Alpha-Pack", "icons/own",
-                  "fontconfig/emoji.conf", "dconf/main.ini", "dconf/settings", "dconf/table",
+                  "fonts/rules/emoji.conf", "dconf/main.ini", "dconf/settings", "dconf/table",
                   "env/variables", "home/.config/someapp/theme.conf", "apps/flatpak"):
             self.assertIn(k, keys)
         self.assertTrue(catalog.by_key(areas)["icons/theme"].locked)

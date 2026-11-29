@@ -9,6 +9,7 @@ Order of an apply:
 """
 from __future__ import annotations
 
+import os
 import time
 import traceback
 from dataclasses import dataclass, field
@@ -198,11 +199,29 @@ class Executor:
             self.ctx.console.error(f"undo {show}: {e}")
             return
         self.ledger.drop(entry["id"])
+        self._hand_over(entry)
         self.ledger.save()
         self.journal.clear()
         result.undone += 1
         result.effects |= set(entry.get("effects", []))
         self.ctx.console.step(verb, show)
+
+
+    def _hand_over(self, entry: dict) -> None:
+        """Folders this entry created that something else of themer's still uses go to that
+        entry, so the last one out removes them (a rule file switched off alone, its
+        neighbour removed later)."""
+        left = [d for d in entry.get("state", {}).get("created", []) if os.path.isdir(d)]
+        if not left:
+            return
+        for other in self.ledger.entries.values():
+            spec = other.get("spec", {})
+            where = str(spec.get("dest") or spec.get("file") or "")
+            mine = [d for d in left if where.startswith(d.rstrip("/") + "/")]
+            if mine:
+                st = other.setdefault("state", {})
+                st["created"] = sorted(set(st.get("created", [])) | set(mine), key=len)
+                return
 
 
 def stamp() -> int:

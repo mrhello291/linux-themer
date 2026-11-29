@@ -49,5 +49,9 @@ def save(paths: Paths, data: dict) -> None:
     atomic_write(paths.config_file, "# themer settings (see docs/usage.md)\n" + dumps(data))
 
 
+OLD_MODULE_NAMES = {"launchers": "desktop"}      # what a module was called before
+
+
 def module_enabled(config: dict, name: str, default: bool = True) -> bool:
-    return bool(config.get("modules", {}).get(name, default))
+    mods = config.get("modules", {})
+    return bool(mods.get(name, mods.get(OLD_MODULE_NAMES.get(name, ""), default)))

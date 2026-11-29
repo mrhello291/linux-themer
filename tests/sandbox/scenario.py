@@ -47,6 +47,12 @@ Phases
                     in your overlay, installed with the system, as a Flatpak, and not
                     at all; an app's script with its check (repaired when it fails);
                     the snap check; Qt switched off and on; remove → identical
+  M  fonts, launchers: each role's font in GNOME's settings, and fc-match giving the same
+                    fonts for sans-serif and monospace (emoji from the fallback, text not);
+                    picks for a role, the text size and window titles (in the ui); "every
+                    app" switched off; launchers of your own ({profile} filled in), one that
+                    starts at login, a system one hidden (GIO agrees), the dock's pinned
+                    apps; remove → identical
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -70,7 +76,7 @@ FAILS: list[str] = []
 WATCHED = [".themes", ".icons", ".config/gtk-3.0", ".config/gtk-4.0", ".config/environment.d",
            ".config/fontconfig", ".config/systemd", ".local/share/icons", ".local/share/fonts",
            ".local/share/gnome-shell/extensions", ".local/share/applications", ".local/share/flatpak/overrides",
-           ".local/share/themes", ".var", "fake-pc-theme"]
+           ".local/share/themes", ".var", "fake-pc-theme", ".config/autostart"]
 
 
 def log(msg: str) -> None:
@@ -1272,6 +1278,107 @@ def phase_l() -> None:
     check(not t, "files identical after remove (icons phase)" + ("" if not t else f": {t[:6]}"))
 
 
+def fc(pattern: str) -> str:
+    return subprocess.run(["fc-match", pattern, "family"], capture_output=True, text=True).stdout.split(",")[0].strip()
+
+
+def shown_in_grid(did: str) -> bool | None:
+    code = ("import warnings; warnings.simplefilter('ignore'); import gi; gi.require_version('Gio', '2.0'); "
+            f"from gi.repository import Gio; a = Gio.DesktopAppInfo.new({did!r}); print(a.should_show() if a else None)")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip()
+    return {"True": True, "False": False}.get(out)
+
+
+def phase_m() -> None:
+    log("\n== M: fonts (one per role, every app, fallbacks) and launchers")
+    before_dconf, before_tree = dconf_dump(), tree()
+    I, WM = "/org/gnome/desktop/interface/", "/org/gnome/desktop/wm/preferences/"
+    ov = HOME / ".config/themer/overlay" / PROFILE
+    hide = next((d for d in ("org.gnome.Logs.desktop", "org.gnome.Characters.desktop", "yelp.desktop")
+                 if Path("/usr/share/applications", d).is_file()), None)
+    (ov / "launchers" / "autostart").mkdir(parents=True)
+    (ov / "launchers" / "notes.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Notes\nComment=Quick notes\nExec={profile}/notes.sh\n")
+    (ov / "launchers" / "notes.sh").write_text("#!/bin/sh\nexit 0\n")
+    (ov / "launchers" / "autostart" / "sync.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Sync\nExec=true\n")
+    (ov / "overlay.toml").write_text(f'[launchers]\nhide = ["{hide}"]\ndock = ["org.gnome.Nautilus", "notes"]\n')
+    emoji = "Noto Color Emoji" in subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
+    check(shown_in_grid(hide) is True, f"before: {hide} is shown in the app grid")
+
+    themer("apply", PROFILE, "-y", "--offline", quiet=True)
+    check(dconf_read(I + "font-name") == "'Mona Sans 10.5'", "interface: Mona Sans 10.5")
+    check(dconf_read(I + "document-font-name") == "'Mona Sans 10.5'", "documents: the same as interface")
+    check(dconf_read(I + "monospace-font-name") == "'JetBrains Mono 10.5'", "monospace: JetBrains Mono 10.5")
+    check(dconf_read(WM + "titlebar-font") == "'Mona Sans Semi-Bold 10.5'"
+          and dconf_read(WM + "titlebar-uses-system-font") == "false",
+          "window titles: Mona Sans Semi-Bold, and GNOME told to use it")
+    check(dconf_read(I + "font-rendering") == "'manual'" and dconf_read(I + "font-hinting") == "'slight'",
+          "smoothing: font-rendering manual, so hinting and antialiasing count")
+    check(dconf_read(I + "text-scaling-factor") == "", "text size: left as it was")
+    check(fc("sans-serif") == "Mona Sans", f"every app: sans-serif is Mona Sans ({fc('sans-serif')})")
+    check(fc("system-ui") == "Mona Sans", f"every app: system-ui is Mona Sans ({fc('system-ui')})")
+    check(fc("monospace") == "JetBrains Mono", f"every app: monospace is JetBrains Mono ({fc('monospace')})")
+    if emoji:
+        check(fc("sans-serif:charset=1f600") == "Noto Color Emoji",
+              f"fallback: 😀 from Noto Color Emoji ({fc('sans-serif:charset=1f600')})")
+        check(fc("monospace:charset=1f600") == "Noto Color Emoji", "fallback: also after the monospace font")
+        check(fc("sans-serif:charset=30") == "Mona Sans", "fallback: but digits from Mona Sans")
+    res = themer("fonts", "which")
+    check("!" not in res.stdout and "Monospace" in res.stdout, "fonts which: every role gets its font")
+    items = show_json()
+    check(items.get("fonts/every-app", {}).get("summary") == "sans-serif → Mona Sans · monospace → JetBrains Mono",
+          "show: every app says what the generic names mean")
+    check(items.get("fonts/Mona Sans", {}).get("summary") == "used by interface, documents, window titles",
+          "show: Mona Sans says which roles use it")
+
+    log("-- launchers")
+    apps = HOME / ".local/share/applications"
+    notes = apps / "notes.desktop"
+    check(notes.is_file() and f"Exec={ov / 'launchers'}/notes.sh" in notes.read_text(),
+          "your launcher: placed, {profile} filled in with its folder")
+    check((HOME / ".config/autostart/sync.desktop").is_symlink(), "starts at login: linked into ~/.config/autostart")
+    copy = apps / hide
+    check(copy.is_file() and "NoDisplay=true" in copy.read_text() and "X-Themer-Shadow=true" in copy.read_text(),
+          f"hidden: a marked copy of {hide} with NoDisplay=true")
+    check(shown_in_grid(hide) is False, f"hidden: GIO doesn't show {hide} in the grid now")
+    check(dconf_read("/org/gnome/shell/favorite-apps") == "['org.gnome.Nautilus.desktop', 'notes.desktop']",
+          "dock: pinned apps in order")
+    check(items.get("launchers/hidden/" + hide, {}).get("group") == "hidden", "show: the hidden one in its group")
+    res = themer("apply", PROFILE, "-y", "--offline")
+    last = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
+    check("unchanged" in last and "applied" not in last, f"re-apply changes nothing ({last})")
+
+    log("-- picks")
+    themer("pick", "fonts/monospace", "yours", "--apply", "-y", quiet=True)
+    check(dconf_read(I + "monospace-font-name") == "", "monospace left as yours: the setting is unset again")
+    check(fc("monospace") != "JetBrains Mono", f"and monospace isn't JetBrains Mono for every app ({fc('monospace')})")
+    themer("pick", "fonts/monospace", "JetBrains Mono 10.5", "--apply", "-y", quiet=True)
+    themer("pick", "fonts/size", "1.25", "--apply", "-y", quiet=True)
+    check(dconf_read(I + "text-scaling-factor") == "1.25", "text size 125%")
+    themer("pick", "fonts/size", "yours", "--apply", "-y", quiet=True)
+    check(dconf_read(I + "text-scaling-factor") == "", "text size left as yours again")
+    keys = "down,down,down,down,right," + ",".join(["down"] * 7) + ",space,s"
+    snap = subprocess.run(["themer", "ui", "--snapshot", "120x50", "--keys", keys], capture_output=True, text=True).stdout
+    (OUT / "ui-fonts.txt").write_text(snap)
+    check('"fonts/titlebar" = "interface"' in (ov / "overlay.toml").read_text(),
+          "ui: window titles picked as the same as interface, saved")
+    themer("apply", PROFILE, "-y", "--offline", quiet=True)
+    check(dconf_read(WM + "titlebar-uses-system-font") == "true" and dconf_read(WM + "titlebar-font") == "",
+          "window titles: GNOME uses the interface font for them, and the title font is unset")
+    themer("disable", "fonts/every-app", "--apply", "-y", quiet=True)
+    check(fc("monospace") != "JetBrains Mono" and dconf_read(I + "monospace-font-name") == "'JetBrains Mono 10.5'",
+          "every app off: GNOME's monospace setting stays, fontconfig's monospace is the system's again")
+
+    themer("remove")
+    shutil.rmtree(ov)
+    check(shown_in_grid(hide) is True, f"after remove: {hide} is shown again")
+    d = diff_dconf(before_dconf, dconf_dump())
+    check(not d, "dconf byte-identical after remove (fonts, launchers)" + ("" if not d else f": {d[:6]}"))
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove (fonts, launchers)" + ("" if not t else f": {t[:6]}"))
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -1290,7 +1397,7 @@ def main() -> int:
     if only:                    # e.g. --only=F,J: A first (it installs themer), then those, then D
         phases = {"B": lambda: phase_b(before_tree), "C": lambda: phase_c(before_tree, before_dconf),
                   "E": lambda: phase_e(before_tree, before_dconf), "F": phase_f, "G": phase_g,
-                  "H": phase_h, "I": phase_i, "J": phase_j, "K": phase_k, "L": phase_l}
+                  "H": phase_h, "I": phase_i, "J": phase_j, "K": phase_k, "L": phase_l, "M": phase_m}
         for p in only.split(","):
             phases[p]()
     elif "--quick" not in sys.argv:
@@ -1301,6 +1408,7 @@ def main() -> int:
         phase_f()
         phase_k()
         phase_l()
+        phase_m()
         if "--quick" not in sys.argv:
             phase_g()
             phase_h()

@@ -58,12 +58,19 @@ def switches_for(keys, area_list: list[Area]) -> list[toggles.Switch]:
             out.append(toggles.Switch("module", key))
         elif key in items and not items[key].locked:
             out += items[key].switches
+        else:                       # a part of an area: "fonts/rules" switches every rule off
+            for k in under(key, items):
+                out += items[k].switches
     return out
+
+
+def under(key: str, items: dict) -> list[str]:
+    return [k for k, it in items.items() if k.startswith(key + "/") and not it.locked and it.pick is None]
 
 
 def unknown(keys, area_list: list[Area]) -> list[str]:
     items = by_key(area_list)
-    return [k for k in keys if k not in BY_NAME and k not in items]
+    return [k for k in keys if k not in BY_NAME and k not in items and not under(k, items)]
 
 
 def restrict(profile: Profile, paths: Paths) -> Profile:

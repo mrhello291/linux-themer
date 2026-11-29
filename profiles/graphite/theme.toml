@@ -14,13 +14,15 @@ homepage = "https://github.com/mrhello291/linux-themer"
 gtk-themes = ["Yaru-sage-dark"]
 packages = ["yaru-theme-gtk", "gnome-shell-extensions"]
 
+# One font per role (each a pick in `themer ui`); apps that ask for sans-serif or
+# monospace get them too. Emoji come from Noto Color Emoji (Ubuntu's own).
 [fonts]
 interface = "Mona Sans 10.5"
-document = "Mona Sans 10.5"
+document = "interface"
 monospace = "JetBrains Mono 10.5"
 titlebar = "Mona Sans Semi-Bold 10.5"
-hinting = "slight"
-antialiasing = "grayscale"
+smoothing = "grayscale"
+fallbacks = ["Noto Color Emoji"]
 
 # Mona Sans from Google Fonts' build (family "Mona Sans", wdth+wght axes). GitHub's
 # own release names its family "Mona Sans VF" and adds named instances that
@@ -117,7 +119,7 @@ description = "What the shell theme can't carry: lock-screen styles, and slate o
 disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it
 
 # Launchers with hard-coded image paths (snaps …) get the theme's icon.
-[desktop-entries]
+[launchers]
 fix-icons = true
 
 # What `themer show` / `themer ui` say about parts that have no description of their own.

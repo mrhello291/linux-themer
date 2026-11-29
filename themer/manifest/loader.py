@@ -24,17 +24,33 @@ RENAMED_KEYS = {
     "gtk": ("apps/gtk-3.0", "apps/gtk-4.0", "apps/gtk-settings"),
     "gtk/gtk-3.0": "apps/gtk-3.0", "gtk/gtk-4.0": "apps/gtk-4.0", "gtk/settings": "apps/gtk-settings",
     "flatpak": "apps/flatpak", "flatpak/access": "apps/flatpak",
+    "desktop": "launchers",          # App launchers became Launchers
+    "fontconfig": "fonts/rules",     # Font rendering became part of Fonts
+}
+RENAMED_PREFIXES = {"desktop/": "launchers/", "fontconfig/": "fonts/rules/"}
+RENAMED_MODULES = {"desktop": "launchers"}      # [modules] names
+
+
+# switches that became picks: the [disable] key, and the [choose] picks it means now
+SWITCHES_NOW_PICKS = {
+    "icons/cursor": (("cursor", "yours"),),                     # the pointer off = leave yours alone
+    "fonts/choices": tuple((f"fonts/{g}", "yours")               # all font settings off = leave yours
+                           for g in ("interface", "document", "monospace", "titlebar", "size", "smoothing")),
 }
 
 
-# switches that became picks: the [disable] key, and the [choose] it means now
-SWITCHES_NOW_PICKS = {"icons/cursor": ("cursor", "yours")}    # the pointer off = leave yours alone
+def renamed_key(k: str) -> str | tuple:
+    k = str(k)
+    if k in RENAMED_KEYS:
+        return RENAMED_KEYS[k]
+    old = next((p for p in RENAMED_PREFIXES if k.startswith(p)), None)
+    return RENAMED_PREFIXES[old] + k[len(old):] if old else k
 
 
 def renamed(keys) -> list[str]:
     out = []
     for k in keys:
-        new = RENAMED_KEYS.get(str(k), str(k))
+        new = renamed_key(k)
         out += [new] if isinstance(new, str) else list(new)
     return out
 
@@ -124,12 +140,18 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
                 prefer = {str(k): str(v) for k, v in top.pop("prefer", {}).items()}
                 for k in [k for k in disabled if k in SWITCHES_NOW_PICKS]:
                     disabled.remove(k)
-                    group, value = SWITCHES_NOW_PICKS[k]
-                    chosen.setdefault(group, value)
+                    for group, value in SWITCHES_NOW_PICKS[k]:
+                        chosen.setdefault(group, value)
                 had = {p.get("name") for p in manifest.get("icons", {}).get("pack", [])}
                 added_packs = [p["name"] for p in top.get("icons", {}).get("pack", [])
                                if p.get("name") and p["name"] not in had and not p.get("remove")]
                 manifest = merge(manifest, top)
+    mods = manifest.get("modules")
+    if mods:
+        if "fontconfig" in mods:
+            raise ManifestError(f"{root}: [modules] fontconfig: the rules are part of Fonts now "
+                                "(switch off fonts/rules in `themer ui`, or [modules] fonts)")
+        manifest = {**manifest, "modules": {RENAMED_MODULES.get(k, k): v for k, v in mods.items()}}
     added = list(dict.fromkeys(added))
     if added:
         manifest = add_extensions(manifest, added)

@@ -108,8 +108,12 @@ class State:
         want = self.wanted_order.get(area.name)
         if want is None or want == self.saved_order.get(area.name):
             return list(area.order)
-        keys = [k for k in (f"{area.name}/{n}" for n in want) if k in area.order]
+        keys = [k for k in (self._prefix(area) + n for n in want) if k in area.order]
         return keys + [k for k in area.order if k not in keys]
+
+    @staticmethod
+    def _prefix(area: AreaView) -> str:
+        return area.order_prefix or f"{area.name}/"
 
     @property
     def item(self) -> ItemView | None:
@@ -197,8 +201,8 @@ class State:
             return
         order = self.order_of(area)
         if item.key not in order:
-            self.message = ("Only icon packs move: their order decides which icon wins" if area.order
-                            else f"Nothing in {area.title} has an order")
+            self.message = ("Only the ones under an order move: [ ] on an icon pack or a fallback font"
+                            if area.order else f"Nothing in {area.title} has an order")
             return
         i = order.index(item.key)
         j = i + d
@@ -212,11 +216,11 @@ class State:
             else:
                 self.wanted_order.pop(area.name, None)
         else:
-            self.wanted_order[area.name] = [k.split("/", 1)[1] for k in order]
+            self.wanted_order[area.name] = [k.removeprefix(self._prefix(area)) for k in order]
         self.item_index = [x.key for x in self.items].index(item.key)
         self.found = None
         self.message = f"{item.title}: moved {'up' if d < 0 else 'down'}" + \
-            (" (not saved yet) · its icons win over the ones below it" if area.name in self.orders_changed()
+            (" (not saved yet) · it wins over the ones below it" if area.name in self.orders_changed()
              else ", back to what's saved")
 
     def prefer(self, n: int) -> None:

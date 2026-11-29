@@ -268,7 +268,7 @@ class UiTest(IconsBase):
         st = self.state()
         st.item_index = [i.key for i in st.items].index("icons/own")
         st.key("[")
-        self.assertIn("Only icon packs move", st.message)
+        self.assertIn("Only the ones under an order move", st.message)
 
     def test_finding_an_icon_and_taking_it_from_another_pack(self):
         st = self.state()

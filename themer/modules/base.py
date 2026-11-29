@@ -147,6 +147,11 @@ class Module:
         the order in effect. Empty for areas where order doesn't matter."""
         return []
 
+    def order_prefix(self, profile: Profile, paths: Paths) -> str:
+        """What comes before a name in the keys movable() returns: [order] <area> keeps the
+        names without it ("icons/" + "Numix-Circle", "fonts/fallback/" + "Noto Color Emoji")."""
+        return f"{self.name}/"
+
     def status(self, pc: PlanContext, item: Item, profile: Profile) -> Status | None:
         """Facts about an item that its changes don't show: which copies of an app are
         installed, what a check row found. profile is the whole one (items switched off

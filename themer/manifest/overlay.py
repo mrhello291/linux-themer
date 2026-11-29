@@ -21,9 +21,11 @@
     shell = "Graphite-Solid"            # one of the profile's shell themes (shell/<Name>/)
     cursor = "Bibata-Modern-Classic"    # the pointer ("yours": leave it as you have it)
     "icons/Graphite-Colloid" = "Light"  # a pack's variant
+    "fonts/monospace" = "Fira Code 10"  # a role's font ("yours": leave the setting alone)
 
-    [order]                             # your order, first first: the first that has an icon wins
+    [order]                             # your order, first first: the first that has it wins
     icons = ["Numix-Circle", "Graphite-Colloid"]
+    fonts = ["Symbols Nerd Font", "Noto Color Emoji"]   # fallback fonts
 
     [prefer]                            # one icon from a pack that wouldn't win it
     firefox = "Graphite-Colloid"

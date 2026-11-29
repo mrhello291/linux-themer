@@ -40,7 +40,7 @@ from themer.modules import flatpak, gtk
 from themer.modules.base import Finding, Item, Module, Status
 from themer.modules.common import file_summary, tag
 from themer.modules.dconf import key_ops, read_ini
-from themer.modules.desktop import MARK, app_dirs, read_entry
+from themer.modules.launchers import MARK, app_dirs, read_entry
 from themer.modules.scripts import script_ops, script_parts, script_source
 from themer.ops.copy import CopyOp
 from themer.ops.link import LinkOp

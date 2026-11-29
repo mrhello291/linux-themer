@@ -24,6 +24,7 @@ STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error
                "fails to start": "error", "kept off": "dim", "can't run here": "dim",
                "off, still applied": "warn", "partly applied": "warn", "not applied": "info",
                "out of date": "info", "undone at the next apply": "warn", "in use": "ok", "in use, set outside themer": "warn",
+               "in use until the next apply": "info",
                "the theme reaches them": "ok", "partly reaches them": "warn", "not installed here": "dim"}
 STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
                 "unknown": "dim"}
@@ -33,7 +34,7 @@ HELP = [
     ("→ ← Tab", "areas · items · details"),
     ("Enter", "show what the item changes"),
     ("Space  x", "switch the area or item off / on, or pick it"),
-    ("[  ]", "move an icon pack up / down: the first that has an icon wins"),
+    ("[  ]", "move an icon pack or a fallback font up / down: the first that has it wins"),
     ("/", "find an icon: which packs have it, which wins; 1-9 takes it from one"),
     ("s", "save the switches to your overlay"),
     ("a", "save, then apply the profile (asks first)"),
@@ -102,7 +103,8 @@ def box(scr, y: int, x: int, h: int, w: int, title: str = "", focused: bool = Fa
 
 GROUP_TITLES = {"conflicts": "Conflicts · 1 / 2 to choose, s to save",
                 "installed": "Installed here · Space adds one to the profile",
-                "incompatible": "Known incompatibilities"}
+                "incompatible": "Known incompatibilities",
+                "other": "Not part of any row above"}
 
 
 def item_state(st: State, item) -> tuple[str, str]:
@@ -178,12 +180,18 @@ def draw(scr, st: State) -> None:
 
 def area_tag(st: State, area) -> str:
     """What the sidebar shows after an area's name: how many parts the profile (and you) have
-    in it, not everything installed, the clashes it keeps off, its checks, or what themer builds."""
-    return str(sum(1 for i in area.items
-                   if i.group not in ("installed", "incompatible") and not i.check and not i.locked
-                   and not i.key.startswith("extensions/off:")
-                   and not i.group.startswith("variants:")      # a pack's variants: it's counted once
-                   and i.pick != "yours"))                       # "leave the pointer as it is"
+    in it, not everything installed, the clashes it keeps off, its checks, or what themer builds.
+    A group of picks of its own (the pointer, a font role) is one part, whatever it offers."""
+    n, groups = 0, set()
+    for i in area.items:
+        if (i.group in ("installed", "incompatible") or i.check or i.locked
+                or i.key.startswith("extensions/off:") or i.group.startswith("variants:")):
+            continue                     # a pack's variants: the pack is counted
+        if i.pick is not None and i.pick_group and i.pick_group != area.name:
+            groups.add(i.pick_group)
+        elif i.pick != "yours":
+            n += 1
+    return str(n + len(groups))
 
 
 def _areas(scr, st, y, x, h, w):

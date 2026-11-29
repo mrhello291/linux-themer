@@ -1,6 +1,5 @@
-"""Modules that place plain files: fontconfig snippets, environment.d, and home/.
+"""Modules that place plain files: environment.d, and home/. (fontconfig/ is part of Fonts.)
 
-    fontconfig/*.conf   → ~/.config/fontconfig/conf.d/60-themer-<name>.conf
     env/*.conf          → ~/.config/environment.d/60-themer-<name>.conf
     [env] KEY = "value" → a managed block in ~/.config/environment.d/60-themer-<profile>.conf
     home/**             → the same path under $HOME (an app's config is better in apps/<name>/config/)
@@ -20,22 +19,6 @@ def file_items(profile, module: str, subdir: str, pattern: str, fallback: str, t
     return [Item(f"{module}/{rel}", title(rel) if title else rel, file_summary(src) or fallback,
                  f"{subdir}/{rel}", (Switch("file", f"{subdir}/{rel}"),))
             for rel, src in profile.files(subdir, pattern).items()]
-
-
-class Fontconfig(Module):
-    name = "fontconfig"
-    title = "Font rendering"
-    summary = "Fontconfig rules: fallbacks, hinting, substitutions"
-    triggers = ("fontconfig",)
-
-    def items(self, profile, paths):
-        return file_items(profile, self.name, "fontconfig", "*.conf", "Fontconfig rules")
-
-    def plan(self, pc):
-        d = pc.paths.config_home / "fontconfig" / "conf.d"
-        return [tag([LinkOp(src, d / f"60-themer-{rel.replace('/', '-')}", effects=("fonts",))],
-                    f"fontconfig/{rel}")[0]
-                for rel, src in pc.profile.files("fontconfig", "*.conf").items()]
 
 
 class Env(Module):

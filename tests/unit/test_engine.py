@@ -55,7 +55,7 @@ def make_profiles(root: Path):
         pipeline_alpha = "{'name': <'Alpha'>, 'effects': <@av []>}"
         [env]
         QT_QPA_PLATFORM = "xcb;wayland"
-        [desktop-entries]
+        [launchers]
         fix-icons = false
         [flatpak]
         enable = true
@@ -216,7 +216,7 @@ class EngineTest(unittest.TestCase):
             [[icons.pack]]
             name = "Cursy"
             source = "local:packs/cursy"
-            [desktop-entries]
+            [launchers]
             fix-icons = true
         """)
         write(g / "packs" / "gamma" / "index.theme", "[Icon Theme]\nName=x\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=48\nType=Scalable\nContext=Applications\n")

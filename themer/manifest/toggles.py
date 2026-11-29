@@ -11,6 +11,7 @@ means, as one or more switches:
     Switch("key", "icons.cursor")       drop a key (or a whole section: "fonts")
     Switch("file", "dconf/ptyxis.ini")  hide a file or folder in every layer
     Switch("module", "flatpak")         turn a whole module off
+    Switch("flag", "fonts.every-app")   set a key to false (something that's on unless said otherwise)
 
 restrict() applies switches to a loaded profile and returns a new one; the
 planner then simply never sees what was switched off. Nothing here knows what
@@ -24,7 +25,7 @@ from dataclasses import dataclass
 
 from themer.manifest.profile import Profile
 
-KINDS = ("entry", "value", "key", "file", "module")
+KINDS = ("entry", "value", "key", "file", "module", "flag")
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,12 @@ def restrict(profile: Profile, switches: list[Switch]) -> Profile:
             masked.add(sw.target.strip("/"))
         elif sw.kind == "module":
             manifest.setdefault("modules", {})[sw.target] = False
+        elif sw.kind == "flag":
+            node = manifest
+            *parents, last = sw.target.split(".")
+            for part in parents:
+                node = node.setdefault(part, {})
+            node[last] = False
         else:
             parent, last = _parent(manifest, sw.target)
             if parent is None or last not in parent:

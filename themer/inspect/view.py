@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, field
 from themer.core.config import module_enabled
 from themer.core.console import Console
 from themer.inspect import catalog
+from themer.manifest.loader import renamed_key
 from themer.manifest.profile import Profile
 from themer.modules import MODULES
 from themer.modules import choices
@@ -87,6 +88,7 @@ class AreaView:
     picks: dict = field(default_factory=dict)      # {[choose] key: [the one in use, the default]}
     groups: dict = field(default_factory=dict)     # headings for groups only this area has
     order: list = field(default_factory=list)      # keys of the items that can be moved, in order
+    order_prefix: str = ""                         # what [order] leaves off those keys ("icons/")
 
     @property
     def picked(self) -> str | None:
@@ -204,7 +206,8 @@ def build(app, profile: Profile | None = None) -> Catalog:
     if applied:
         for e in ledger.entries.values():
             if e["id"] not in item_of:
-                leftovers[e.get("item") or e.get("module") or "?"].append(e)
+                key = renamed_key(e.get("item") or e.get("module") or "?")    # under the area's name now
+                leftovers[key if isinstance(key, str) else key[0]].append(e)
 
     def changes_for(key: str, on: bool = True) -> list[Change]:
         # an area whose plan failed or skipped something can't tell what an apply would undo
@@ -226,7 +229,10 @@ def build(app, profile: Profile | None = None) -> Catalog:
                               UNKNOWN if unsure else TO_UNDO))
         return out
 
-    disabled = set(full.disabled)
+    items_by_key = catalog.by_key(area_list)
+    disabled = set()
+    for k in full.disabled:          # a part of an area ("fonts/rules") stands for each item in it
+        disabled.update([k] if k in items_by_key else catalog.under(k, items_by_key) or [k])
     decided = {}
     live = extension_states(app)
     # from the profile as switched: an extension you switched off has nothing to decide
@@ -292,12 +298,13 @@ def build(app, profile: Profile | None = None) -> Catalog:
             rest += [Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO)
                      for e in leftovers.pop(key)]
         if rest:
-            other = Item(f"{name}/(other)", "Other changes", "Changes that belong to the area as a whole",
-                         locked=True)
+            other = Item(f"{name}/(other)", "Other changes", "Changes that belong to the area as a whole, "
+                         "or to a part it no longer has", locked=True, group="other")
             views.append(_view(other, area_on, _state(area_on, rest, ""), rest))
         areas_out.append(AreaView(name, area.module.title or name, area.module.summary, area_on, views,
                                   errors.get(name, ""), {g: list(p) for g, p in picks.items()},
-                                  area.module.group_titles(full, paths), area.module.movable(full, paths)))
+                                  area.module.group_titles(full, paths), area.module.movable(full, paths),
+                                  area.module.order_prefix(full, paths)))
     stray = [e for entries in leftovers.values() for e in entries]
     if stray:
         ch = [Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO) for e in stray]
@@ -311,7 +318,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
                    dict(full.chosen), dict(full.order), dict(full.prefer))
 
 
-GROUP_ORDER = {"conflicts": -1, "": 0, "sandboxed": 0.4, "single": 0.6, "added": 1, "installed": 1,
+GROUP_ORDER = {"conflicts": -1, "other": 3, "": 0, "sandboxed": 0.4, "single": 0.6, "added": 1, "installed": 1,
                "incompatible": 2}
 PICK_STATES = {"applied": "ready", "not applied": "ready at the next apply"}   # linked, but not the one in use
 
@@ -328,7 +335,9 @@ def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str
         state = "in use" if state == "applied" else state
     elif area_on:
         state = PICK_STATES.get(state, state)
-        if running is not None and running == item.pick and running != picked:
+        if any(c.status == TO_UNDO for c in ch):
+            state = "in use until the next apply"           # themer set it; another is picked now
+        elif running is not None and running == item.pick and running != picked:
             state = "in use, set outside themer"
     v = _view(item, on, state, ch)
     v.pick, v.pick_group = item.pick, item.choose_key

@@ -20,15 +20,17 @@ SECTIONS: dict[str, dict | type] = {
     "gtk": {"theme": str, "mode": str, "settings": dict},   # theme: moved to gtk-3.0/settings.ini (an error says so)
     "icons": {"theme": str, "inherits": list, "pack": list, "cursor": str, "cursor-size": int,
               "prefer": dict},       # prefer: {icon name: pack} exceptions to "the first that has it wins"
-    "fonts": {"interface": str, "document": str, "monospace": str, "titlebar": str,
-              "hinting": str, "antialiasing": str, "scaling": ANY},
+    # a role: one font ("Mona Sans 10.5") or a list of options, the first the default;
+    # document/titlebar may say "interface". hinting/antialiasing: the older form of smoothing
+    "fonts": {"interface": ANY, "document": ANY, "monospace": ANY, "titlebar": ANY, "scaling": ANY,
+              "smoothing": str, "fallbacks": list, "every-app": bool, "hinting": str, "antialiasing": str},
     "font": list,
     "extension": list,
     "conflicts": {"disable-extensions": list},
     "settings": dict,
     "dconf": {"dict": dict, "list-add": dict, "list-remove": dict},
     "env": dict,
-    "desktop-entries": {"fix-icons": bool},
+    "launchers": {"fix-icons": bool, "hide": list, "dock": list},
     "flatpak": {"enable": ANY, "expose": list, "env": dict},
     "wallpaper": {"file": str, "dark": str, "options": str},
     "scripts": {"enable": bool},     # false: never run this profile's scripts (scripts/<name>/, apps' own)
@@ -43,12 +45,13 @@ SECTIONS: dict[str, dict | type] = {
 }
 
 OVERLAY_ONLY = ("disable", "add", "resolve", "choose", "order", "prefer")
-RENAMED_SECTIONS = {"hooks": "scripts"}     # hooks/ became scripts/<name>/
+RENAMED_SECTIONS = {"hooks": "scripts",          # hooks/ became scripts/<name>/
+                    "desktop-entries": "launchers"}
 RESOLVE_CHOICES = ("mine", "profile", "off", "keep")
 
 ITEM_KEYS = {
     "font": {"family": str, "source": ANY, "sha256": ANY, "files": list, "strip": int, "remove": bool,
-             "description": str},
+             "description": str, "roles": list},
     "extension": {"uuid": str, "source": str, "version": ANY, "enable": bool, "build": str,
                   "subdir": str, "prefer": str, "remove": bool, "description": str},
     "icons.pack": {"name": str, "source": str, "sha256": str, "strip": int, "steps": list,
