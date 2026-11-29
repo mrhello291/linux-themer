@@ -1,0 +1,13 @@
+{
+  "uuid": "graphite-lock-screen@linux-themer",
+  "name": "Graphite lock screen",
+  "description": "Graphite's lock screen: a large thin clock, quiet date and hint, frosted cards and password field. The shell theme can't style it: user-theme switches the shell theme off while the screen is locked.",
+  "shell-version": [
+    "50"
+  ],
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer"
+}

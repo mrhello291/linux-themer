@@ -1,0 +1,13 @@
+{
+  "uuid": "graphite-bms-accent@linux-themer",
+  "name": "Graphite slate for Blur My Shell",
+  "description": "Puts Graphite's slate back on the widgets Blur My Shell colours with the system accent (quick toggles, today in the calendar, focus rings). Extension stylesheets outrank the shell theme, so only another one can. Does nothing without Blur My Shell.",
+  "shell-version": [
+    "50"
+  ],
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer"
+}

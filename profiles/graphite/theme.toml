@@ -91,7 +91,7 @@ source = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibat
 strip = 1
 
 # Blur My Shell and Dash to Dock from extensions.gnome.org (pinned in themer.lock);
-# user-theme ships with Ubuntu; the other two live in extensions/.
+# user-theme ships with Ubuntu; the other three live in extensions/.
 [[extension]]
 uuid = "user-theme@gnome-shell-extensions.gcampax.github.com"
 description = "Loads the Graphite shell theme (ships with Ubuntu)"
@@ -112,8 +112,12 @@ uuid = "crisp-icons@linux-themer"
 description = "Keeps dock and app-grid icons sharp while they're zoomed"
 
 [[extension]]
-uuid = "graphite-overrides@linux-themer"
-description = "What the shell theme can't carry: lock-screen styles, and slate over Blur My Shell's accent colours"
+uuid = "graphite-lock-screen@linux-themer"
+description = "The lock screen: a large thin clock and frosted cards (the shell theme is switched off while locked)"
+
+[[extension]]
+uuid = "graphite-bms-accent@linux-themer"
+description = "Slate where Blur My Shell would paint the system accent: quick toggles, today, focus rings"
 
 [conflicts]
 disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it

@@ -1,0 +1,93 @@
+/* =====================================================================
+   GRAPHITE LOCK SCREEN
+   ===================================================================== */
+
+/* Yaru's lock screen had an 800-weight clock over a heavy, dimmed blur.
+   Here the clock is large and thin (the interface font, Mona Sans, at 200),
+   the date and hint are quiet, and cards and the password field are
+   borderless frosted glass.
+   The wallpaper blur is Blur My Shell's "Graphite lock" pipeline
+   (extensions.d/blur-my-shell-pipelines.toml): lighter, so the sky stays recognisable.
+   The clock's text-shadow keeps it legible without dimming the screen.
+   Yaru ends with ".unlock-dialog-clock * { font-weight: normal !important }",
+   so the clock's font rules keep !important.
+   Digits are proportional ("pnum", overriding Yaru's "tnum"): Mona Sans's
+   tabular figures have a slashed 0 and a serifed 1, typewriter-style. */
+
+.unlock-dialog-clock {
+    color: #ffffff;
+    spacing: 0;
+}
+
+.unlock-dialog-clock .unlock-dialog-clock-time {
+    font-size: 10.5em !important;
+    font-weight: 200 !important;
+    letter-spacing: -3px;
+    font-feature-settings: "pnum";
+    text-shadow: 0 3px 36px rgba(0, 0, 0, 0.30);
+}
+
+.unlock-dialog-clock .unlock-dialog-clock-date {
+    font-size: 1.45em !important;
+    font-weight: 500 !important;
+    color: rgba(255, 255, 255, 0.82);
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.30);
+}
+
+.unlock-dialog-clock .unlock-dialog-clock-hint {
+    margin-top: 3em;
+    padding: 8px 20px;
+    border-radius: 999px;
+    font-size: 0.95em !important;
+    font-weight: 500 !important;
+    color: rgba(255, 255, 255, 0.74);
+    background-color: rgba(255, 255, 255, 0.09);
+}
+
+.unlock-dialog-notifications-container {
+    spacing: 8px;
+}
+
+.unlock-dialog-notifications-container .unlock-dialog-notification-source,
+.unlock-dialog-notifications-container .message {
+    background-color: rgba(255, 255, 255, 0.09);
+    border: none;
+    border-radius: 20px;
+    box-shadow: none;
+}
+
+.unlock-dialog .user-widget .user-icon {
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 2px solid rgba(255, 255, 255, 0.22);
+}
+
+.unlock-dialog .user-widget.vertical {
+    spacing: 20px;
+}
+
+.unlock-dialog .user-widget.vertical .user-icon {
+    icon-size: 128px;
+}
+
+.unlock-dialog .user-widget.vertical .user-widget-label {
+    font-size: 1.6em;
+    font-weight: 600;
+    margin-bottom: 0.5em;
+}
+
+.unlock-dialog .login-dialog-prompt-entry {
+    border-radius: 999px;
+    padding: 10px 18px;
+    background-color: rgba(255, 255, 255, 0.10);
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.unlock-dialog .login-dialog-prompt-entry:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+.unlock-dialog .login-dialog-prompt-entry:focus {
+    background-color: rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 0 0 2px rgba(168, 184, 202, 0.85) !important;
+}
+
