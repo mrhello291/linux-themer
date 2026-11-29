@@ -53,6 +53,14 @@ Phases
                     app" switched off; launchers of your own ({profile} filled in), one that
                     starts at login, a system one hidden (GIO agrees), the dock's pinned
                     apps; remove → identical
+  N  wallpaper, sounds: Graphite's wallpaper (both styles, its colour) as GNOME reads it; the
+                    list GNOME Settings offers; a light/dark pair and a sound theme added in
+                    the overlay, picked; a pick made in Settings shows as yours; "yours"
+                    puts back the user's own wallpaper and alert sound; remove → identical
+  O  an extension renamed under a live shell: a profile update renames an extension
+                    that has a stylesheet while the shell runs it; the next apply lets
+                    the shell go of it first, so User Themes (started after it) keeps
+                    working instead of tripping over the missing stylesheet
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -76,7 +84,8 @@ FAILS: list[str] = []
 WATCHED = [".themes", ".icons", ".config/gtk-3.0", ".config/gtk-4.0", ".config/environment.d",
            ".config/fontconfig", ".config/systemd", ".local/share/icons", ".local/share/fonts",
            ".local/share/gnome-shell/extensions", ".local/share/applications", ".local/share/flatpak/overrides",
-           ".local/share/themes", ".var", "fake-pc-theme", ".config/autostart"]
+           ".local/share/themes", ".var", "fake-pc-theme", ".config/autostart",
+           ".local/share/gnome-background-properties", ".local/share/sounds", ".local/share/backgrounds"]
 
 
 def log(msg: str) -> None:
@@ -156,6 +165,14 @@ def seed() -> None:
     dconf_write("/org/gnome/desktop/interface/color-scheme", "'default'")
     dconf_write("/org/gnome/Ptyxis/default-profile-uuid", "'abc123'")
     dconf_write("/org/gnome/Ptyxis/profile-uuids", "['abc123']")
+    # their own wallpaper, and an alert sound picked in GNOME Settings (which makes a theme of its own)
+    (HOME / ".local/share/backgrounds").mkdir(parents=True)
+    (HOME / ".local/share/backgrounds/mine.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    dconf_write("/org/gnome/desktop/background/picture-uri", f"'file://{HOME}/.local/share/backgrounds/mine.svg'")
+    (HOME / ".local/share/sounds/__custom").mkdir(parents=True)
+    (HOME / ".local/share/sounds/__custom/index.theme").write_text(
+        "[Sound Theme]\nName=__custom\nInherits=Yaru\nDirectories=.\n")
+    dconf_write("/org/gnome/desktop/sound/theme-name", "'__custom'")
     # an older theme repo already linked into place (like pc-theme today)
     fake = HOME / "fake-pc-theme" / "Graphite" / "gnome-shell"
     fake.mkdir(parents=True)
@@ -251,7 +268,8 @@ def phase_b(before_tree: dict) -> None:
     themer("apply", PROFILE, "-y", "--offline")
     uuids = ["user-theme@gnome-shell-extensions.gcampax.github.com", "blur-my-shell@aunetx",
              "dash-to-dock@micxgx.gmail.com", "crisp-icons@linux-themer",
-             "graphite-overrides@linux-themer", "ubuntu-dock@ubuntu.com"]
+             "graphite-lock-screen@linux-themer", "graphite-bms-accent@linux-themer",
+             "ubuntu-dock@ubuntu.com"]
     shots = OUT / "shots"
     shots.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, THEMER_SELFTEST_OUT=str(shots), THEMER_SELFTEST_WAIT="14",
@@ -347,8 +365,8 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     check((demo / "theme.toml").exists(), "themer new scaffolded a profile")
     (demo / "shell" / "Demo" / "gnome-shell").mkdir(parents=True, exist_ok=True)
     (demo / "shell" / "Demo" / "gnome-shell" / "gnome-shell.css").write_text("stage { color: red; }\n")
-    (demo / "wallpapers").mkdir()
-    (demo / "wallpapers" / "day.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    (demo / "wallpapers" / "Day").mkdir(parents=True)
+    (demo / "wallpapers" / "Day" / "day.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
     (demo / "home" / ".config" / "demoapp").mkdir(parents=True)
     (demo / "home" / ".config" / "demoapp" / "colors.conf").write_text("accent=slate\n")
     (demo / "scripts" / "mark").mkdir(parents=True)
@@ -356,8 +374,6 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     (demo / "scripts" / "mark" / "remove").write_text('#!/bin/sh\nrm -f "$THEMER_HOME/hook-ran"\n')
     for h in ("apply", "remove"):
         (demo / "scripts" / "mark" / h).chmod(0o755)
-    with open(demo / "theme.toml", "a") as f:
-        f.write('\n[wallpaper]\nfile = "wallpapers/day.svg"\n')
     # the user's own layer: replaces the shell CSS, adds a setting
     ov = HOME / ".config/themer/overlay/demo"
     (ov / "shell" / "Demo" / "gnome-shell").mkdir(parents=True)
@@ -372,7 +388,8 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     check((HOME / ".themes/Demo/gnome-shell/gnome-shell.css").read_text() == "stage { color: blue; }\n",
           "overlay CSS wins over the profile's")
     check(dconf_read("/org/gnome/desktop/interface/clock-show-seconds") == "true", "overlay setting applied")
-    check("day.svg" in dconf_read("/org/gnome/desktop/background/picture-uri"), "wallpaper set")
+    check("wallpapers/Day/day.svg" in dconf_read("/org/gnome/desktop/background/picture-uri"),
+          "wallpaper set from its folder, with no [wallpaper] section")
     check((HOME / ".config/demoapp/colors.conf").is_symlink(), "home/ file linked")
     themer("doctor", "--online", rc=None)
     themer("remove")
@@ -1379,6 +1396,147 @@ def phase_m() -> None:
     check(not t, "files identical after remove (fonts, launchers)" + ("" if not t else f": {t[:6]}"))
 
 
+def gsettings(schema: str, key: str) -> str:
+    """What an app reading GNOME's settings gets (through the schema, unlike dconf read)."""
+    return subprocess.run(["gsettings", "get", schema, key], capture_output=True, text=True).stdout.strip()
+
+
+def phase_n() -> None:
+    log("\n== N: wallpaper and sounds: the profile's, yours added, or yours left alone")
+    import xml.etree.ElementTree as ET
+    before_dconf, before_tree = dconf_dump(), tree()
+    BG, SND = "org.gnome.desktop.background", "org.gnome.desktop.sound"
+    graphite = (REPO / "profiles" / PROFILE / "wallpapers/Graphite/graphite.jpg").as_uri()
+    mine = f"'file://{HOME}/.local/share/backgrounds/mine.svg'"
+    themer("apply", PROFILE, "-y", "--offline", quiet=True)
+    check(gsettings(BG, "picture-uri") == f"'{graphite}'" and gsettings(BG, "picture-uri-dark") == f"'{graphite}'",
+          "Graphite's wallpaper for light and dark style, as GNOME reads it")
+    check(gsettings(BG, "picture-options") == "'zoom'" and gsettings(BG, "primary-color") == "'#0d1015'",
+          "its options and colour")
+    check(gsettings(SND, "theme-name") == "'__custom'", "Graphite has no sounds: your alert sound stays")
+    lst = HOME / ".local/share/gnome-background-properties/themer-graphite.xml"
+    names = [w.findtext("name") for w in ET.parse(lst).getroot()] if lst.is_file() else []
+    check(names == ["Graphite"], f"GNOME Settings is offered Graphite's wallpaper ({names})")
+
+    log("-- yours added in the overlay")
+    ov = HOME / ".config/themer/overlay" / PROFILE
+    (ov / "wallpapers/Pair").mkdir(parents=True)
+    for style in ("light", "dark"):
+        (ov / f"wallpapers/Pair/{style}.svg").write_text(f"<svg xmlns='http://www.w3.org/2000/svg'><!-- {style} --></svg>")
+    (ov / "sounds/Chime/stereo").mkdir(parents=True)
+    (ov / "sounds/Chime/index.theme").write_text(
+        "[Sound Theme]\nName=Chime\nComment=Glass chimes\nInherits=freedesktop\nDirectories=stereo\n\n"
+        "[stereo]\nOutputProfile=stereo\n")
+    (ov / "sounds/Chime/stereo/bell.oga").write_bytes(b"OggS")
+    themer("pick", "wallpaper", "Pair", "--apply", "-y", quiet=True)
+    check(gsettings(BG, "picture-uri").endswith("/wallpapers/Pair/light.svg'")
+          and gsettings(BG, "picture-uri-dark").endswith("/wallpapers/Pair/dark.svg'"),
+          "a pair: one picture for light style, one for dark")
+    check(dconf_read("/org/gnome/desktop/background/primary-color") == "",
+          "Pair sets no colour: the one Graphite's wallpaper set is unset again")
+    names = [w.findtext("name") for w in ET.parse(lst).getroot()]
+    check(names == ["Graphite", "Pair"], f"GNOME Settings is offered both ({names})")
+    themer("pick", "sounds", "Chime", "--apply", "-y", quiet=True)
+    check(gsettings(SND, "theme-name") == "'Chime'", "the added sound theme is in use")
+    check((HOME / ".local/share/sounds/Chime").is_symlink() and (HOME / ".local/share/sounds/Chime/stereo/bell.oga").exists(),
+          "and linked where sound themes are looked up")
+    pair = gsettings(BG, "picture-uri")
+    dconf_write("/org/gnome/desktop/background/picture-uri", f"'{graphite}'")       # Settings → Appearance
+    items = show_json()
+    check(items.get("wallpaper/Graphite", {}).get("state") == "in use, set outside themer"
+          and items.get("wallpaper/Pair", {}).get("state") == "changed by you",
+          "a wallpaper picked in Settings shows as yours")
+    snap = subprocess.run(["themer", "ui", "--snapshot", "120x40", "--keys", "down,down,down,down,down"],
+                          capture_output=True, text=True).stdout
+    (OUT / "ui-wallpaper.txt").write_text(snap)
+    check("Or keep your own" in snap and "Listed in Settings" in snap, "ui: the wallpaper area's groups")
+    dconf_write("/org/gnome/desktop/background/picture-uri", pair)                  # and back again
+
+    log("-- yours left alone")
+    themer("pick", "wallpaper", "yours", "--apply", "-y", quiet=True)
+    themer("pick", "sounds", "yours", "--apply", "-y", quiet=True)
+    check(gsettings(BG, "picture-uri") == mine, "yours: your own wallpaper is back")
+    check(gsettings(SND, "theme-name") == "'__custom'", "yours: your alert sound is back")
+    check(lst.is_file(), "the profile's wallpapers are still offered in Settings")
+    themer("disable", "wallpaper/in-settings", "--apply", "-y", quiet=True)
+    check(not lst.exists(), "and not once that's switched off")
+
+    themer("remove")
+    shutil.rmtree(ov)
+    d = diff_dconf(before_dconf, dconf_dump())
+    check(not d, "dconf byte-identical after remove (wallpaper, sounds)" + ("" if not d else f": {d[:6]}"))
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove (wallpaper, sounds)" + ("" if not t else f": {t[:6]}"))
+
+
+def ext_state(uuid: str) -> str:
+    """The live shell's state for uuid: ACTIVE, INACTIVE, ERROR … ("" when it doesn't know it)."""
+    return {1: "ACTIVE", 2: "INACTIVE", 3: "ERROR", 6: "INITIALIZED", 99: "UNINSTALLED"}.get(
+        shell_state(uuid), str(shell_state(uuid) or ""))
+
+
+def phase_o() -> None:
+    log("\n== O: an extension renamed in the profile while the shell runs it")
+    before_dconf, before_tree = dconf_dump(), tree()
+    user_theme = "user-theme@gnome-shell-extensions.gcampax.github.com"
+    prof = HOME / "my-profiles" / "fade"
+    (prof / "shell/Fade/gnome-shell").mkdir(parents=True)
+    (prof / "shell/Fade/gnome-shell/gnome-shell.css").write_text("stage { color: #ddd; }\n")
+    ext = prof / "extensions" / "fading@themer-sandbox"
+    ext.mkdir(parents=True)
+    (ext / "metadata.json").write_text(json.dumps({"uuid": "fading@themer-sandbox", "name": "Fading",
+                                                   "description": "Has a stylesheet; renamed while it runs.",
+                                                   "shell-version": [os.environ.get("THEMER_SHELL_MAJOR", "50")]}))
+    (ext / "extension.js").write_text("import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';\n"
+                                      "export default class Fading extends Extension { enable() {} disable() {} }\n")
+    (ext / "stylesheet.css").write_text(".panel-button { color: #eee; }\n")
+    # listed first, so the shell starts it before User Themes: switching it off makes GNOME switch
+    # User Themes off and on again, which reloads every stylesheet still loaded
+    (prof / "theme.toml").write_text('[theme]\nname = "Fade"\n\n[[extension]]\nuuid = "fading@themer-sandbox"\n\n'
+                                     f'[[extension]]\nuuid = "{user_theme}"\nsource = "system"\n')
+    themer("path", "add", str(HOME / "my-profiles"), quiet=True)
+    themer("apply", "fade", "-y", quiet=True)
+    env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
+               GNOME_SHELL_SESSION_MODE="ubuntu")
+    logf = open(OUT / "gnome-shell-o.log", "w")
+    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
+                             "--mode=ubuntu", "--wayland-display=themer-sbx-o"],
+                            env=env, stdout=logf, stderr=subprocess.STDOUT)
+    try:
+        deadline = time.time() + 60
+        while time.time() < deadline and not (ext_state(user_theme) == ext_state("fading@themer-sandbox") == "ACTIVE"):
+            time.sleep(1)
+        check(ext_state("fading@themer-sandbox") == "ACTIVE" and ext_state(user_theme) == "ACTIVE",
+              "live: Fading and User Themes running, Fading started first")
+        # a git pull renames the extension
+        shutil.move(ext, prof / "extensions" / "faded@themer-sandbox")
+        (prof / "theme.toml").write_text('[theme]\nname = "Fade"\n\n'
+                                         f'[[extension]]\nuuid = "{user_theme}"\nsource = "system"\n')
+        res = themer("apply", "fade", "-y")
+        time.sleep(2)
+        check(ext_state(user_theme) == "ACTIVE", f"User Themes still running ({ext_state(user_theme)})")
+        check("isn't now" not in res.stdout + res.stderr, "apply reports nothing broken")
+        check(ext_state("fading@themer-sandbox") in ("INACTIVE", "UNINSTALLED", ""),
+              f"Fading switched off ({ext_state('fading@themer-sandbox')})")
+        check(not os.path.lexists(HOME / ".local/share/gnome-shell/extensions/fading@themer-sandbox"),
+              "its link removed")
+        check(not (HOME / ".local/share/themer/generated/.stale-extensions").exists(), "the placeholder is gone")
+        errors = [l for l in (OUT / "gnome-shell-o.log").read_text().splitlines() if "fading@themer-sandbox/" in l]
+        check(not errors, "the shell logged no error about Fading's files" + (f": {errors[:2]}" if errors else ""))
+        themer("remove", quiet=True)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        logf.close()
+    themer("path", "remove", str(HOME / "my-profiles"), quiet=True)
+    shutil.rmtree(HOME / "my-profiles")
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove (renamed extension)" + ("" if not t else f": {t[:6]}"))
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -1397,7 +1555,8 @@ def main() -> int:
     if only:                    # e.g. --only=F,J: A first (it installs themer), then those, then D
         phases = {"B": lambda: phase_b(before_tree), "C": lambda: phase_c(before_tree, before_dconf),
                   "E": lambda: phase_e(before_tree, before_dconf), "F": phase_f, "G": phase_g,
-                  "H": phase_h, "I": phase_i, "J": phase_j, "K": phase_k, "L": phase_l, "M": phase_m}
+                  "H": phase_h, "I": phase_i, "J": phase_j, "K": phase_k, "L": phase_l, "M": phase_m,
+                  "N": phase_n, "O": phase_o}
         for p in only.split(","):
             phases[p]()
     elif "--quick" not in sys.argv:
@@ -1409,11 +1568,13 @@ def main() -> int:
         phase_k()
         phase_l()
         phase_m()
+        phase_n()
         if "--quick" not in sys.argv:
             phase_g()
             phase_h()
             phase_i()
             phase_j()
+            phase_o()
     phase_d()
     log(f"\n{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED:'}")
     for f in FAILS:
