@@ -23,23 +23,23 @@ built this way, see [design-decisions.md](design-decisions.md).
 ```mermaid
 flowchart LR
     subgraph in["What you have"]
-        P["profile folder<br/>theme.toml + files"]
-        B["base profiles<br/>(extends)"]
-        O["your overlay<br/>~/.config/themer/overlay/id"]
+        P["profile folder<br/>theme.toml + files"]:::src
+        B["base profiles<br/>(extends)"]:::src
+        O["your overlay<br/>~/.config/themer/overlay/id"]:::you
     end
     subgraph engine["themer"]
-        L["loader<br/>layers merged"]
-        T["toggles<br/>switched-off parts removed"]
-        M["modules<br/>one per area"]
-        PL["planner<br/>wanted ops"]
-        X["executor"]
+        L["loader<br/>layers merged"]:::eng
+        T["toggles<br/>switched-off parts removed"]:::eng
+        M["modules<br/>one per area"]:::eng
+        PL["planner<br/>wanted ops"]:::eng
+        X["executor"]:::eng
     end
     subgraph state["What themer keeps"]
-        J[("journal<br/>one op in flight")]
-        LG[("ledger<br/>everything owned")]
-        BK[("backups<br/>what was moved aside")]
+        J[("journal<br/>one op in flight")]:::rec
+        LG[("ledger<br/>everything owned")]:::rec
+        BK[("backups<br/>what was moved aside")]:::rec
     end
-    D["your desktop<br/>links · dconf · config files"]
+    D["your desktop<br/>links · dconf · config files"]:::desk
 
     B --> L
     P --> L
@@ -50,6 +50,14 @@ flowchart LR
     X <--> BK
     X --> D
     LG -. "remove: ledger only,<br/>never the profile" .-> X
+    style in fill:#1d4ed814,stroke:#1d4ed8
+    style engine fill:#0e749014,stroke:#0e7490
+    style state fill:#b4530914,stroke:#b45309
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 Three ideas carry the design:
@@ -98,13 +106,21 @@ if one goes up.
 
 ```mermaid
 flowchart TB
-    cli --> commands
-    commands --> doctor & ui
-    doctor & ui --> engine & inspect
-    engine & inspect --> modules
-    modules --> ops
-    ops --> platform & state & manifest & sources
-    platform & state & manifest & sources --> core
+    cli:::c1 --> commands:::c2
+    commands --> doctor:::c3 & ui:::c3
+    doctor & ui --> engine:::c4 & inspect:::c4
+    engine & inspect --> modules:::c5
+    modules --> ops:::c6
+    ops --> platform:::c7 & state:::c7 & manifest:::c7 & sources:::c7
+    platform & state & manifest & sources --> core:::c8
+    classDef c1 fill:#ecfeff,stroke:#0e7490,color:#083344
+    classDef c2 fill:#cffafe,stroke:#0e7490,color:#083344
+    classDef c3 fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef c4 fill:#67e8f9,stroke:#0e7490,color:#083344
+    classDef c5 fill:#22d3ee,stroke:#155e75,color:#083344
+    classDef c6 fill:#06b6d4,stroke:#155e75,color:#042f2e
+    classDef c7 fill:#0891b2,stroke:#164e63,color:#ffffff
+    classDef c8 fill:#0e7490,stroke:#164e63,color:#ffffff
 ```
 
 So `ops` never imports `modules` (undo can't depend on a module), and `modules`
@@ -116,18 +132,23 @@ never import `engine` (they can't run anything themselves).
 
 ```mermaid
 flowchart TB
-    R["a reference: id, folder, archive, URL"] -->|"commands/locate.py"| F["a profile folder"]
-    F --> C["read theme.toml<br/>(schema checked: unknown keys are errors)"]
-    C --> E{"extends?"}
-    E -->|"yes, depth first"| C2["load each base the same way"]
-    C2 --> MB["merge: bases, then this profile"]
+    R["a reference: id, folder, archive, URL"]:::src -->|"commands/locate.py"| F["a profile folder"]:::src
+    F --> C["read theme.toml<br/>(schema checked: unknown keys are errors)"]:::eng
+    C --> E{"extends?"}:::ask
+    E -->|"yes, depth first"| C2["load each base the same way"]:::eng
+    C2 --> MB["merge: bases, then this profile"]:::eng
     E -->|no| MB
-    MB --> OV{"overlay folder?"}
-    OV -->|yes| OT["overlay.toml: take out [disable] [add]<br/>[resolve] [choose] [order] [prefer],<br/>merge the rest on top"]
+    MB --> OV{"overlay folder?"}:::ask
+    OV -->|yes| OT["overlay.toml: take out [disable] [add]<br/>[resolve] [choose] [order] [prefer],<br/>merge the rest on top"]:::you
     OV -->|no| FX
-    OT --> FX["extensions/uuid folders in any layer<br/>become [[extension]] entries"]
-    FX --> AD["[add] uuids become<br/>source = installed entries"]
-    AD --> PR["Profile: manifest + layers + lock<br/>+ your switches and picks"]
+    OT --> FX["extensions/uuid folders in any layer<br/>become [[extension]] entries"]:::eng
+    FX --> AD["[add] uuids become<br/>source = installed entries"]:::you
+    AD --> PR["Profile: manifest + layers + lock<br/>+ your switches and picks"]:::c4
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef c4 fill:#67e8f9,stroke:#0e7490,color:#083344
 ```
 
 Two things layer, by different rules:
@@ -154,9 +175,11 @@ The order matters where one area builds on another:
 
 ```mermaid
 flowchart LR
-    EX[extensions] -->|"their schemas are installed"| DC[dconf]
-    IC[icons] -->|"the icon names are known"| LA[launchers]
-    ALL["every other area"] --> SC[scripts] -->|"what was built"| RQ[requires]
+    EX[extensions]:::eng -->|"their schemas are installed"| DC[dconf]:::eng
+    IC[icons]:::eng -->|"the icon names are known"| LA[launchers]:::eng
+    ALL["every other area"]:::ask --> SC[scripts]:::eng -->|"what was built"| RQ[requires]:::eng
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
 ```
 
 
@@ -182,15 +205,18 @@ store), because the store is a cache, not desktop state.
 
 ```mermaid
 flowchart TB
-    S(["for each op id"]) --> Q1{"in the ledger?"}
-    Q1 -->|"no, but wanted"| AP["apply"]
-    Q1 -->|"yes, not wanted"| UN["undo"]
-    Q1 -->|"yes, and wanted"| Q2{"same spec?"}
-    Q2 -->|no| UP["update<br/>(keeps the original value<br/>from the first apply)"]
-    Q2 -->|yes| Q3{"check"}
-    Q3 -->|"ok / unknown"| KP["keep"]
-    Q3 -->|"missing / dangling / stale"| RP["repair: apply again"]
-    Q1 -->|"released earlier"| SK["skip: it's yours"]
+    S(["for each op id"]):::ask --> Q1{"in the ledger?"}:::ask
+    Q1 -->|"no, but wanted"| AP["apply"]:::eng
+    Q1 -->|"yes, not wanted"| UN["undo"]:::eng
+    Q1 -->|"yes, and wanted"| Q2{"same spec?"}:::ask
+    Q2 -->|no| UP["update<br/>(keeps the original value<br/>from the first apply)"]:::eng
+    Q2 -->|yes| Q3{"check"}:::ask
+    Q3 -->|"ok / unknown"| KP["keep"]:::ask
+    Q3 -->|"missing / dangling / stale"| RP["repair: apply again"]:::eng
+    Q1 -->|"released earlier"| SK["skip: it's yours"]:::you
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
 ```
 
 That one rule covers a fresh apply, a re-apply, an edited profile, switching
@@ -201,10 +227,16 @@ profiles, and switching a part off.
 ```mermaid
 sequenceDiagram
     autonumber
+    box rgba(14,116,144,0.12) themer
     participant X as executor
+    end
+    box rgba(180,83,9,0.12) themer's records
     participant J as journal
     participant L as ledger
+    end
+    box rgba(21,128,61,0.12) your desktop
     participant D as desktop
+    end
     X->>J: recover: a run died mid-op? settle that one op
     X->>D: sweep fonts kept for a session that is over
     X->>L: reconcile: check every entry
@@ -223,10 +255,14 @@ entry newest first, clear the released list and the profile info, run effects.
 
 ```mermaid
 sequenceDiagram
+    box rgba(14,116,144,0.12) themer
     participant X as executor
     participant O as op
+    end
+    box rgba(180,83,9,0.12) themer's records
     participant J as journal
     participant L as ledger
+    end
     X->>O: prepare(prev): read what's there, choose a backup id. No changes.
     X->>J: begin("apply", entry)
     X->>O: apply(state, prev): make the change
@@ -238,11 +274,15 @@ The journal holds at most one operation. If themer dies, the next run finds it:
 
 ```mermaid
 flowchart LR
-    J{"journal at start-up"} -->|empty| OK["nothing to do"]
-    J -->|"apply in flight"| C{"did it fully land?<br/>(Kind.recover)"}
-    C -->|yes| K["keep: add to the ledger"]
-    C -->|no| RB["roll back"]
-    J -->|"undo in flight"| U["finish the undo<br/>(undo is idempotent)"]
+    J{"journal at start-up"}:::rec -->|empty| OK["nothing to do"]:::ask
+    J -->|"apply in flight"| C{"did it fully land?<br/>(Kind.recover)"}:::ask
+    C -->|yes| K["keep: add to the ledger"]:::eng
+    C -->|no| RB["roll back"]:::bad
+    J -->|"undo in flight"| U["finish the undo<br/>(undo is idempotent)"]:::eng
+    classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef bad fill:#fecaca,stroke:#b91c1c,color:#450a0a
 ```
 
 The ledger, the journal and `overlay.toml` are written atomically (a temporary
@@ -282,14 +322,19 @@ That's what lets removal work without the profile.
 
 ```mermaid
 flowchart LR
-    C["Kind.check(entry)"] --> OK["ok"]
-    C --> UK["unknown<br/>(a script with no check)"]
-    C --> R["missing · dangling · stale"]
-    C --> T["replaced · foreign · modified · released"]
-    OK --> KP(["kept"])
+    C["Kind.check(entry)"]:::eng --> OK["ok"]:::desk
+    C --> UK["unknown<br/>(a script with no check)"]:::ask
+    C --> R["missing · dangling · stale"]:::bad
+    C --> T["replaced · foreign · modified · released"]:::you
+    OK --> KP(["kept"]):::ask
     UK --> KP
-    R --> RP(["repaired by the next apply<br/>or doctor --fix"])
-    T --> RL(["released: you changed it,<br/>themer lets go"])
+    R --> RP(["repaired by the next apply<br/>or doctor --fix"]):::eng
+    T --> RL(["released: you changed it,<br/>themer lets go"]):::you
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef bad fill:#fecaca,stroke:#b91c1c,color:#450a0a
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
 ```
 
 | status | means |
@@ -312,13 +357,18 @@ what you switch off.
 
 ```mermaid
 flowchart TB
-    PR["Profile"] --> IT["module.items()<br/>key, title, description, switches"]
-    OV["overlay [disable] keys"] --> RS
-    IT --> RS["toggles.restrict(profile)<br/>applies each item's switches"]
-    RS --> PLN["planner<br/>never sees what's off"]
-    PLN --> OPS["ops, each tagged with its item key"]
-    OPS --> EX["executor: ledger entries<br/>remember their item"]
-    EX --> VW["view: per item,<br/>its changes and their live checks"]
+    PR["Profile"]:::src --> IT["module.items()<br/>key, title, description, switches"]:::c2
+    OV["overlay [disable] keys"]:::you --> RS
+    IT --> RS["toggles.restrict(profile)<br/>applies each item's switches"]:::c3
+    RS --> PLN["planner<br/>never sees what's off"]:::c3
+    PLN --> OPS["ops, each tagged with its item key"]:::c4
+    OPS --> EX["executor: ledger entries<br/>remember their item"]:::c4
+    EX --> VW["view: per item,<br/>its changes and their live checks"]:::c2
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef c2 fill:#cffafe,stroke:#0e7490,color:#083344
+    classDef c3 fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef c4 fill:#67e8f9,stroke:#0e7490,color:#083344
 ```
 
 A switch is one of six generic kinds. A module says which switches make up an
@@ -369,10 +419,16 @@ more around it, mostly for extensions:
 
 ```mermaid
 sequenceDiagram
+    box rgba(109,40,217,0.12) you
     actor You
+    end
+    box rgba(14,116,144,0.12) themer
     participant A as themer apply
     participant X as executor
+    end
+    box rgba(21,128,61,0.12) GNOME
     participant S as GNOME Shell (D-Bus)
+    end
     A->>A: take the lock, note a crash from last time
     A->>You: ask undecided conflicts (two versions, a running clash)
     You-->>A: answers, saved in [resolve]

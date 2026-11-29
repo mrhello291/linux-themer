@@ -10,8 +10,8 @@ flowchart LR
     V3 --> N1["themer fork"]:::next
     V3 --> N2["themer add app"]:::next
     V3 --> N3["port the live desktop<br/>from pc-theme"]:::next
-    classDef done fill:#d8e8d8,stroke:#5a7a5a,color:#1a2a1a
-    classDef next fill:#f4f4f4,stroke:#888,stroke-dasharray:4 3,color:#222
+    classDef done fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef next fill:#f1f5f9,stroke:#64748b,stroke-dasharray:4 3,color:#0f172a
 ```
 
 ## Done

@@ -123,11 +123,15 @@ that copy reads them:
 
 ```mermaid
 flowchart LR
-    A["apps/notes/config/notes/x.json"] --> Q{"how is Notes installed?"}
-    Q -->|"with the system"| S["~/.config/notes/x.json<br/>linked: edits are live"]
-    Q -->|"as a Flatpak"| F["~/.var/app/id/config/notes/x.json<br/>copied: the sandbox can't follow a link"]
-    Q -->|"as a snap"| N["~/snap/name/current/.config/notes/x.json<br/>copied"]
-    Q -->|"not installed"| X["nothing: shown as<br/>not installed here"]
+    A["apps/notes/config/notes/x.json"]:::src --> Q{"how is Notes installed?"}:::ask
+    Q -->|"with the system"| S["~/.config/notes/x.json<br/>linked: edits are live"]:::g3
+    Q -->|"as a Flatpak"| F["~/.var/app/id/config/notes/x.json<br/>copied: the sandbox can't follow a link"]:::g1
+    Q -->|"as a snap"| N["~/snap/name/current/.config/notes/x.json<br/>copied"]:::g1
+    Q -->|"not installed"| X["nothing: shown as<br/>not installed here"]:::ask
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef g1 fill:#dcfce7,stroke:#15803d,color:#052e16
+    classDef g3 fill:#86efac,stroke:#15803d,color:#052e16
 ```
 
 **Add an app of your own** by making its folder in your overlay:
@@ -171,19 +175,28 @@ and builds a theme of links to the winners:
 
 ```mermaid
 flowchart LR
-    subgraph order["the order, first first"]
-        OWN["the profile's own icons"]
-        P1["pack 1"]
-        P2["pack 2"]
-        FB["fallbacks:<br/>Adwaita, hicolor"]
+    subgraph order["the order: the first that has it wins"]
+        OWN["the profile's own icons"]:::b4
+        P1["pack 1"]:::b3
+        P2["pack 2"]:::b2
+        FB["fallbacks:<br/>Adwaita, hicolor"]:::b1
     end
-    EX["your exceptions<br/>(prefer)"] --> W
-    OWN --> W{"for each icon name:<br/>first that has it"}
+    EX["your exceptions<br/>(prefer)"]:::you --> W
+    OWN --> W{"for each icon name:<br/>first that has it"}:::ask
     P1 --> W
     P2 --> W
     FB --> W
-    W --> T["one generated theme:<br/>a link per icon to its winner"]
-    T --> G3[GTK 3] & G4[GTK 4] & SH[GNOME Shell] & QT[Qt]
+    W --> T["one generated theme:<br/>a link per icon to its winner"]:::eng
+    T --> G3[GTK 3]:::desk & G4[GTK 4]:::desk & SH[GNOME Shell]:::desk & QT[Qt]:::desk
+    style order fill:#1d4ed814,stroke:#1d4ed8
+    classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
+    classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
+    classDef b4 fill:#60a5fa,stroke:#1e40af,color:#172554
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 So every app and the shell show the same file. Left to themselves, GTK and the
@@ -251,11 +264,15 @@ Fonts reach apps two ways, and themer sets both:
 
 ```mermaid
 flowchart LR
-    PK["your picks:<br/>interface, monospace …"] --> DC["GNOME's settings<br/>font-name, monospace-font-name …"]
-    PK --> FC["a fontconfig rule:<br/>sans-serif, system-ui, monospace<br/>mean the picked fonts"]
-    DC --> GA["GNOME and GTK apps"]
-    FC --> OA["browsers, Electron,<br/>terminals on defaults"]
-    FB["fallbacks, in order"] --> FC
+    PK["your picks:<br/>interface, monospace …"]:::you --> DC["GNOME's settings<br/>font-name, monospace-font-name …"]:::g1
+    PK --> FC["a fontconfig rule:<br/>sans-serif, system-ui, monospace<br/>mean the picked fonts"]:::g1
+    DC --> GA["GNOME and GTK apps"]:::g3
+    FC --> OA["browsers, Electron,<br/>terminals on defaults"]:::g3
+    FB["the profile's fallbacks,<br/>in order"]:::src --> FC
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef g1 fill:#dcfce7,stroke:#15803d,color:#052e16
+    classDef g3 fill:#86efac,stroke:#15803d,color:#052e16
 ```
 
 - **A role's font:** `themer pick fonts/monospace "JetBrains Mono 10.5"`, or `yours`
@@ -331,14 +348,20 @@ One pick **per event**, from any of the profile's sound sets.
 ```mermaid
 flowchart LR
     subgraph sets["the profile's sound sets"]
-        OC[Ocean]
-        DE[Deepin]
-        EL[elementary]
+        OC[Ocean]:::b3
+        DE[Deepin]:::b2
+        EL[elementary]:::b1
     end
     EL -->|alert| T
     DE -->|screenshot| T
     OC -->|"everything else"| T
-    T["one built sound theme<br/>themer-id"] --> G["GNOME's sound theme setting"]
+    T["one built sound theme<br/>themer-id"]:::eng --> G["GNOME's sound theme setting"]:::desk
+    style sets fill:#1d4ed814,stroke:#1d4ed8
+    classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
+    classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 - **Pick an event's sound:** Space (and `p` plays it), or

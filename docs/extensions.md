@@ -22,22 +22,29 @@ switches one on.
 ```mermaid
 flowchart TB
     subgraph yours["on your machine"]
-        IN["installed extensions"]
+        IN["installed extensions"]:::desk
     end
     subgraph prof["the profile"]
-        PE["its extensions<br/>(extensions.gnome.org, git, bundled, the system's)"]
-        CL["[conflicts]: ones it keeps off"]
+        PE["its extensions<br/>(extensions.gnome.org, git, bundled, the system's)"]:::src
+        CL["[conflicts]: ones it keeps off"]:::src
     end
-    PE --> Q1{"you have another<br/>version of it?"}
-    Q1 -->|no| ON["installed, switched on, set up"]
-    Q1 -->|yes| A1["you decide once:<br/>yours or the profile's"]
-    CL --> Q2{"is it running?"}
-    Q2 -->|no| OFF["kept off"]
-    Q2 -->|yes| A2["you decide once:<br/>switch it off or keep both"]
-    IN --> Q3{"you added it?"}
+    PE --> Q1{"you have another<br/>version of it?"}:::ask
+    Q1 -->|no| ON["installed, switched on, set up"]:::eng
+    Q1 -->|yes| A1["you decide once:<br/>yours or the profile's"]:::you
+    CL --> Q2{"is it running?"}:::ask
+    Q2 -->|no| OFF["kept off"]:::eng
+    Q2 -->|yes| A2["you decide once:<br/>switch it off or keep both"]:::you
+    IN --> Q3{"you added it?"}:::ask
     Q3 -->|yes| ON
-    Q3 -->|no| LEAVE["never touched"]
-    ON --> CK["themer asks the shell:<br/>did it start? did it break anything?"]
+    Q3 -->|no| LEAVE["never touched"]:::ask
+    ON --> CK["themer asks the shell:<br/>did it start? did it break anything?"]:::eng
+    style yours fill:#15803d14,stroke:#15803d
+    style prof fill:#1d4ed814,stroke:#1d4ed8
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
 ```
 
 - themer only switches on and off what's part of the profile, what you added, and
@@ -154,14 +161,18 @@ How the recommendation is made:
 
 ```mermaid
 flowchart LR
-    S{"same<br/>version?"} -->|yes| U["nothing asked:<br/>yours is used"]
-    S -->|no| A{"yours runs<br/>here?"}
-    A -->|"no, but the profile's does"| RP["recommend the profile's"]
-    A -->|"yes (or neither does)"| B{"prefer =<br/>pinned?"}
+    S{"same<br/>version?"}:::ask -->|yes| U["nothing asked:<br/>yours is used"]:::ask
+    S -->|no| A{"yours runs<br/>here?"}:::ask
+    A -->|"no, but the profile's does"| RP["recommend the profile's"]:::src
+    A -->|"yes (or neither does)"| B{"prefer =<br/>pinned?"}:::ask
     B -->|"yes, and the profile's runs here"| RP
-    B -->|otherwise| C{"yours<br/>older?"}
-    C -->|"yes, and the profile's runs here"| RYW["recommend yours, warning that<br/>some of the profile's settings<br/>may not apply"]
-    C -->|otherwise| RY["recommend yours"]
+    B -->|otherwise| C{"yours<br/>older?"}:::ask
+    C -->|"yes, and the profile's runs here"| RYW["recommend yours, warning that<br/>some of the profile's settings<br/>may not apply"]:::youwarn
+    C -->|otherwise| RY["recommend yours"]:::you
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef youwarn fill:#ddd6fe,stroke:#c2410c,stroke-width:2px,stroke-dasharray:5 3,color:#2e1065
 ```
 
 - **Use the profile's:** yours is moved into themer's backups and the profile's
@@ -193,13 +204,16 @@ be asked, because Ubuntu's session mode runs Ubuntu Dock without listing it in
 
 ```mermaid
 flowchart LR
-    A["themer apply"] --> P{"undecided<br/>conflicts?"}
-    P -->|no| GO["apply"]
-    P -->|yes| D{"how was it run?"}
-    D -->|"--dry-run"| W["says: would ask …<br/>saves nothing"]
-    D -->|"-y"| R["takes the recommendations,<br/>saves them"] --> GO
-    D -->|"no terminal"| N["follows the recommendations,<br/>doesn't save: asked next time"] --> GO
-    D -->|"a terminal"| Q["asks you"] --> S["saves your answers<br/>in [resolve]"] --> GO
+    A["themer apply"]:::eng --> P{"undecided<br/>conflicts?"}:::ask
+    P -->|no| GO["apply"]:::eng
+    P -->|yes| D{"how was it run?"}:::ask
+    D -->|"--dry-run"| W["says: would ask …<br/>saves nothing"]:::ask
+    D -->|"-y"| R["takes the recommendations,<br/>saves them"]:::eng --> GO
+    D -->|"no terminal"| N["follows the recommendations,<br/>doesn't save: asked next time"]:::eng --> GO
+    D -->|"a terminal"| Q["asks you"]:::you --> S["saves your answers<br/>in [resolve]"]:::you --> GO
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
 ```
 
 Or decide ahead of time:
@@ -222,9 +236,15 @@ and after switching some on (over D-Bus, `org.gnome.Shell.Extensions`):
 
 ```mermaid
 sequenceDiagram
+    box rgba(109,40,217,0.12) you
     actor You
+    end
+    box rgba(14,116,144,0.12) themer
     participant T as themer apply
+    end
+    box rgba(21,128,61,0.12) GNOME
     participant S as GNOME Shell
+    end
     T->>S: state of every extension (before)
     T->>T: note: switching on A, B (in case the shell crashes)
     T->>S: switch on A, B (enabled-extensions)
@@ -313,20 +333,28 @@ User Themes until the next login:
 
 ```mermaid
 sequenceDiagram
+    box rgba(14,116,144,0.12) themer
     participant T as themer
+    end
+    box rgba(21,128,61,0.12) GNOME
     participant S as GNOME Shell
     participant U as User Themes
+    end
+    rect rgba(185,28,28,0.10)
     Note over T,U: without the fix
     T->>S: remove old@x's link, switch it off
     S->>U: restart the extensions started after old@x
     U->>U: reload the theme: re-read every loaded stylesheet
     U--xU: old@x's stylesheet is gone: ERROR until the next login
+    end
+    rect rgba(21,128,61,0.10)
     Note over T,U: what themer does instead
     T->>T: point old@x's link at a placeholder with empty stylesheets
     T->>S: switch old@x off
     S->>U: restart, reload: placeholders read fine
     T->>S: wait until the shell has let go of old@x
     T->>T: remove the link, then the placeholders
+    end
 ```
 
 If the mark appears anyway (a shell slower than the wait), the check after applying

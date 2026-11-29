@@ -109,25 +109,28 @@ Where the main parts end up:
 ```mermaid
 flowchart LR
     subgraph profile["the profile folder"]
-        SH["shell/Name/"]
-        G4["gtk-4.0/gtk.css"]
-        EX["extensions/uuid/"]
-        DC["dconf/*.ini"]
-        IC["icons/ + packs"]
-        FO["fonts/ + [[font]]"]
-        WP["wallpapers/"]
-        SO["sounds/"]
-        LA["launchers/"]
+        SH["shell/Name/"]:::src
+        G4["gtk-4.0/gtk.css"]:::src
+        EX["extensions/uuid/"]:::src
+        DC["dconf/*.ini"]:::src
+        IC["icons/ + packs"]:::src
+        FO["fonts/ + [[font]]"]:::src
+        WP["wallpapers/"]:::src
+        SO["sounds/"]:::src
+        LA["launchers/"]:::src
     end
-    SH -->|link| T1["~/.themes/Name"]
-    G4 -->|"link, or a block<br/>in yours"| T2["~/.config/gtk-4.0/gtk.css"]
-    EX -->|link| T3["~/.local/share/gnome-shell/extensions/"]
-    DC -->|"one write per key"| T4[("dconf")]
-    IC -->|"built, then linked"| T5["~/.local/share/icons/"]
-    FO -->|link| T6["~/.local/share/fonts/themer-id/"]
+    SH -->|link| T1["~/.themes/Name"]:::desk
+    G4 -->|"link, or a block<br/>in yours"| T2["~/.config/gtk-4.0/gtk.css"]:::desk
+    EX -->|link| T3["~/.local/share/gnome-shell/extensions/"]:::desk
+    DC -->|"one write per key"| T4[("dconf")]:::desk
+    IC -->|"built, then linked"| T5["~/.local/share/icons/"]:::desk
+    FO -->|link| T6["~/.local/share/fonts/themer-id/"]:::desk
     WP -->|"used in place"| T4
-    SO -->|"built from the picks"| T7["~/.local/share/sounds/themer-id/"]
-    LA -->|link| T8["~/.local/share/applications/"]
+    SO -->|"built from the picks"| T7["~/.local/share/sounds/themer-id/"]:::desk
+    LA -->|link| T8["~/.local/share/applications/"]:::desk
+    style profile fill:#1d4ed814,stroke:#1d4ed8
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 Folder names `gtk-3.0`, `gtk-4.0`, `gtk-settings`, `qt`, `flatpak` and `snap` are
@@ -141,9 +144,11 @@ They stack:
 
 ```mermaid
 flowchart LR
-    B1["base profile<br/>(extends = ['base'])"] --> P["your profile"]
-    P --> O["the user's overlay<br/>~/.config/themer/overlay/id/"]
-    O --> R["what's applied"]
+    B["base profile<br/>(extends = ['base'])"]:::b1 --> P["your profile"]:::b2 --> O["the user's overlay<br/>~/.config/themer/overlay/id/"]:::b3 --> R["what's applied"]:::desk
+    classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
+    classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 | | rule |

@@ -9,12 +9,17 @@ puts back exactly what you had, even after the profile folder is gone.
 
 ```mermaid
 flowchart LR
-    P["a profile folder<br/>theme.toml + files"] --> A(["themer apply"])
-    O["your overlay<br/>your choices, kept apart"] --> A
-    A -->|"links and settings"| D["your desktop"]
-    A -->|"every change, with what<br/>was there before"| L[("ledger")]
-    L --> R(["themer remove"])
+    P["a profile folder<br/>theme.toml + files"]:::src --> A(["themer apply"]):::eng
+    O["your overlay<br/>your choices, kept apart"]:::you --> A
+    A -->|"links and settings"| D["your desktop"]:::desk
+    A -->|"every change, with what<br/>was there before"| L[("ledger")]:::rec
+    L --> R(["themer remove"]):::eng
     R -->|"exactly as it was"| D
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 ```console
@@ -75,19 +80,27 @@ from extensions.gnome.org, settings. → [Writing a profile](docs/profile-format
 ```mermaid
 flowchart LR
     subgraph plan["1 · plan"]
-        L["layers merged:<br/>base → profile → overlay"] --> M["each area's module<br/>lists the changes it wants"]
+        L["layers merged:<br/>base → profile → overlay"]:::src --> M["each area's module<br/>lists the changes it wants"]:::eng
     end
     subgraph diff["2 · diff"]
-        W{"against the<br/>ledger, by id"} --> N["new → apply"]
-        W --> C["changed → update"]
-        W --> G["gone → undo"]
-        W --> S["same → keep"]
+        W{"against the<br/>ledger, by id"}:::ask --> N["new → apply"]:::eng
+        W --> C["changed → update"]:::eng
+        W --> G["gone → undo"]:::eng
+        W --> S["same → keep"]:::ask
     end
     subgraph run["3 · run, crash-safe"]
-        J["journal: intent"] --> X["make the change"] --> LG["ledger: result"]
+        J[("journal: intent")]:::rec --> X["make the change"]:::desk --> LG[("ledger: result")]:::rec
     end
     M --> W
     N & C & G --> J
+    style plan fill:#64748b10,stroke:#94a3b8
+    style diff fill:#64748b10,stroke:#94a3b8
+    style run fill:#64748b10,stroke:#94a3b8
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 - **Modules describe, operations act.** Each area (Shell, Icons, Fonts …) only
@@ -153,7 +166,11 @@ laid out the same way, so a `git pull` of the theme never overwrites it.
 
 ```mermaid
 flowchart LR
-    B["base profiles"] --> P["the profile<br/>(a git clone, say)"] --> O["your overlay<br/>switches, picks, additions"] --> R["what's applied"]
+    B["base profiles"]:::b1 --> P["the profile<br/>(a git clone, say)"]:::b2 --> O["your overlay<br/>switches, picks, additions"]:::b3 --> R["what's applied"]:::desk
+    classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
+    classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 - **Adding is dropping in:** put an extension folder, an icon pack, a wallpaper, a
@@ -306,6 +323,29 @@ Shell in an isolated home, proves removal leaves dconf and files byte-identical,
 and checks your real desktop wasn't touched. → [Testing](docs/testing.md)
 
 ## Docs
+
+<details>
+<summary>Reading the diagrams: what the colours mean</summary>
+
+```mermaid
+flowchart LR
+    A["the profile<br/>and its files"]:::src ~~~ B["you: your overlay,<br/>your choices"]:::you ~~~ C["themer<br/>doing something"]:::eng ~~~ D[("themer's<br/>records")]:::rec
+    E["your desktop<br/>and GNOME"]:::desk ~~~ F{"a question"}:::ask ~~~ G["a failure"]:::bad ~~~ H1[" "]:::b1 --> H2[" "]:::b2 --> H3["deeper shade:<br/>wins more"]:::b3
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef bad fill:#fecaca,stroke:#b91c1c,color:#450a0a
+    classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
+    classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
+```
+
+Where a diagram is about one thing (layers, an order, the package layers), it uses shades of one colour instead: the deeper the shade, the more it wins, or the deeper it sits. Graphite's own diagram uses Graphite's colours.
+
+</details>
 
 | I want to… | read |
 |---|---|

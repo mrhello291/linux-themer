@@ -32,19 +32,24 @@ That's why it's a profile and not a set of separate themes:
 
 ```mermaid
 flowchart TB
-    SL["slate #5d7186"]
-    SL --> SH["shell CSS<br/>top bar, quick settings, overview"]
-    SL --> G4["GTK 4 CSS<br/>libadwaita apps"]
-    SL --> G3["GTK 3 CSS<br/>Yaru-sage-dark's sage recoloured<br/>(dev/gen-gtk3-accent.py)"]
-    SL --> BA["graphite-bms-accent<br/>over Blur My Shell's accent"]
-    SL --> LS["graphite-lock-screen"]
-    GL["frosted glass"]
-    GL --> BP["Blur My Shell pipelines<br/>(dev/pipelines.py)"]
+    SL["slate #5d7186"]:::slate
+    SL --> SH["shell CSS<br/>top bar, quick settings, overview"]:::tinted
+    SL --> G4["GTK 4 CSS<br/>libadwaita apps"]:::tinted
+    SL --> G3["GTK 3 CSS<br/>Yaru-sage-dark's sage recoloured<br/>(dev/gen-gtk3-accent.py)"]:::tinted
+    SL --> BA["graphite-bms-accent<br/>over Blur My Shell's accent"]:::tinted
+    SL --> LS["graphite-lock-screen"]:::tinted
+    GL["frosted glass"]:::glass
+    GL --> BP["Blur My Shell pipelines<br/>(dev/pipelines.py)"]:::glass
     GL --> SH
-    GL --> DD["Dash to Dock: clear glass"]
-    WP["wallpaper: dark enough<br/>for the clear glass"] --> GL
-    DK["dark style<br/>(requires.settings: color-scheme)"] --> SH
+    GL --> DD["Dash to Dock: clear glass"]:::glass
+    WP["wallpaper: dark enough<br/>for the clear glass"]:::graphite --> GL
+    DK["dark style<br/>(requires.settings: color-scheme)"]:::dark --> SH
     DK --> G3
+    classDef slate fill:#5d7186,stroke:#3e4c5b,color:#ffffff
+    classDef tinted fill:#d5dce4,stroke:#5d7186,color:#1e2730
+    classDef glass fill:#f4f7fa,stroke:#9aa8b6,stroke-dasharray:5 3,color:#1e2730
+    classDef graphite fill:#3a4452,stroke:#9aa8b6,color:#f4f7fa
+    classDef dark fill:#1f2329,stroke:#9aa8b6,color:#e6e9ee
 ```
 
 - **Slate everywhere.** The accent is drawn by each part's own CSS, not taken from

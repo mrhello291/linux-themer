@@ -7,21 +7,27 @@ isolated home, then checks your real desktop wasn't touched.
 ```mermaid
 flowchart LR
     subgraph unit["Unit tests · a few seconds"]
-        U1["fake HOME in a temp folder"]
-        U2["in-memory dconf"]
-        U3["effects off: no process is<br/>started or signalled"]
+        U1["fake HOME in a temp folder"]:::c1
+        U2["in-memory dconf"]:::c1
+        U3["effects off: no process is<br/>started or signalled"]:::c1
     end
     subgraph sandbox["The sandbox · minutes"]
-        S1["HOME and every XDG folder<br/>in .sandbox/home"]
-        S2["a private D-Bus session,<br/>so a private dconf"]
-        S3["a real gnome-shell --headless"]
-        S4["themer installed with install.sh,<br/>run as a user would"]
+        S1["HOME and every XDG folder<br/>in .sandbox/home"]:::c3
+        S2["a private D-Bus session,<br/>so a private dconf"]:::c3
+        S3["a real gnome-shell --headless"]:::c3
+        S4["themer installed with install.sh,<br/>run as a user would"]:::c3
     end
     subgraph guard["After the sandbox"]
-        G1["your real dconf: no key<br/>themer wrote has changed"]
-        G2["your real files: nothing<br/>themer could own was modified"]
+        G1["your real dconf: no key<br/>themer wrote has changed"]:::desk
+        G2["your real files: nothing<br/>themer could own was modified"]:::desk
     end
     unit --> sandbox --> guard
+    style unit fill:#0e74900c,stroke:#67e8f9
+    style sandbox fill:#0e749026,stroke:#0e7490
+    style guard fill:#15803d14,stroke:#15803d
+    classDef c1 fill:#ecfeff,stroke:#0e7490,color:#083344
+    classDef c3 fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 - [Unit tests](#unit-tests)
@@ -67,11 +73,17 @@ $ tests/sandbox/run.sh graphite --only=F,J   # A (installs themer), just these, 
 
 ```mermaid
 sequenceDiagram
+    box rgba(100,116,139,0.10) the runner
     participant R as run.sh
+    end
+    box rgba(14,116,144,0.12) the sandbox
     participant E as env.sh
     participant B as dbus-run-session
     participant S as scenario.py
-    participant Real as your real desktop
+    end
+    box rgba(21,128,61,0.12) your real desktop
+    participant Real as dconf and files
+    end
     R->>Real: record your dconf and files (before)
     R->>E: HOME, XDG_* into .sandbox/home, unset DISPLAY and the session bus
     Note over E: XDG_CONFIG_HOME is set BEFORE the bus starts:<br/>its dconf-service reads it once, at start

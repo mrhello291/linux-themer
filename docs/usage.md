@@ -57,16 +57,20 @@ $ themer apply https://github.com/you/look     # a git repository (git+…@v1.2 
 
 ```mermaid
 flowchart LR
-    ID["an id"] --> SP["found on the search path"]
-    FO["a profile folder"] --> USE
-    FP["a folder of profiles"] --> ASK{"one profile?"}
+    ID["an id"]:::b1 --> SP["found on the search path"]:::eng
+    FO["a profile folder"]:::b1 --> USE
+    FP["a folder of profiles"]:::b1 --> ASK{"one profile?"}:::ask
     ASK -->|yes| USE
     ASK -->|"several: asks which<br/>(an error with no terminal)"| USE
-    AR["an archive"] --> COPY
-    URL["a download URL"] --> COPY
-    GIT["a git repository"] --> COPY
-    USE["used where it is:<br/>linked, edits show live"]
-    COPY["copied into<br/>~/.local/share/themer/profiles/id"] --> SP
+    AR["an archive"]:::b3 --> COPY
+    URL["a download URL"]:::b3 --> COPY
+    GIT["a git repository"]:::b3 --> COPY
+    USE["used where it is:<br/>linked, edits show live"]:::eng
+    COPY["copied into<br/>~/.local/share/themer/profiles/id"]:::eng --> SP
+    classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
+    classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
 ```
 
 - **A folder is used where it is.** themer links into it, so your edits show up
@@ -139,9 +143,15 @@ your own settings, not the first profile's:
 
 ```mermaid
 sequenceDiagram
+    box rgba(14,116,144,0.12) themer
     participant T as themer
+    end
+    box rgba(21,128,61,0.12) your desktop
     participant S as the accent setting
+    end
+    box rgba(180,83,9,0.12) themer's records
     participant L as ledger
+    end
     Note over S: blue (yours)
     T->>L: apply A: record the original, blue
     T->>S: slate
@@ -185,6 +195,10 @@ stateDiagram-v2
     Released --> Managed: themer reclaim
     Managed --> [*]: remove (your original back)
     Released --> [*]: remove (left as you set it)
+    classDef managed fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef yours fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    class Managed managed
+    class Released yours
 ```
 
 While it's managed, a re-apply keeps it, or repairs it if it went missing.
@@ -340,8 +354,11 @@ so a `git pull` of the theme never touches it.
 
 ```mermaid
 flowchart LR
-    B["base profiles (extends)"] --> P["the profile"] --> O["your overlay"]
-    O --> R["what's applied:<br/>for each file, the top layer wins;<br/>tables merge key by key"]
+    B["base profiles (extends)"]:::b1 --> P["the profile"]:::b2 --> O["your overlay"]:::b3 --> R["what's applied:<br/>for each file, the top layer wins;<br/>tables merge key by key"]:::desk
+    classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
+    classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
 ### Adding is dropping in
