@@ -9,6 +9,7 @@ from themer.commands.common import App, engine_root, summary
 from themer.core import proc
 from themer.core.errors import ThemerError
 from themer.core.fs import atomic_write, make_parents, remove_empty_dirs
+from themer.engine import effects, leaving
 from themer.platform import session
 
 UNIT = "themer-watch"
@@ -111,6 +112,12 @@ def run_self_uninstall(args) -> int:
             if not result.ok:
                 raise ThemerError("some changes couldn't be undone; fix them, then run this again")
         watch_disable(app)
+    if leaving.pending(app.paths):
+        # the store they point into goes with themer, so they can't wait for a logout
+        leaving.sweep(app.paths, None, force=True)
+        effects.run(app.ctx(), {"fonts"})
+        app.console.say("• Log out and back in: programs already running may draw boxes where they used "
+                        "the profile's fonts until then.")
     for p in (app.paths.bin / "themer", app.paths.state / "uninstall.sh"):
         if p.is_file() or p.is_symlink():
             p.unlink()

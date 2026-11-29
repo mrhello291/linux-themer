@@ -32,7 +32,9 @@ Phases
                     answered against the recommendation (plus the health check's
                     question that follows); three extensions switched on at once,
                     one failing and one breaking three running ones, each answered
-                    differently; "keep the old one" ends the questions; remove
+                    differently; "keep the old one" ends the questions; remove,
+                    whose fonts stay for the running shell (hidden from new
+                    programs) until the next themer command after it's gone
   J  shell themes : a theme added in the overlay (Ember) next to the profile's own,
                     and a decoy in ~/.themes that must not be listed; both linked;
                     on a live shell, `themer pick shell Ember --apply` switches the
@@ -434,6 +436,11 @@ def profile_wallpapers() -> list[str]:
 def unpicked(item: dict) -> bool:
     """One of several options, not the one picked: it rightly says nothing about being applied."""
     return item.get("pick") is not None and not item.get("on")
+
+
+KEPT_FONTS = HOME / ".local/share/fonts/themer-graphite"
+KEPT_RULE = HOME / ".config/fontconfig/conf.d/99-themer-leaving.conf"
+KEPT_LOGIN = HOME / ".config/autostart/themer-leaving-fonts.desktop"
 
 
 def show_json() -> dict:
@@ -925,6 +932,12 @@ def phase_i() -> None:
                                            f"({now_enabled() ^ set(start)})")
         check(shell_state(DOCK) == 1, "remove: Ubuntu Dock on")
         check({p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd, "remove: your Dash to Dock intact")
+        # GNOME Shell never reloads fonts: deleting them now would make it draw boxes
+        check(KEPT_FONTS.is_dir() and any(KEPT_FONTS.iterdir()) and KEPT_RULE.is_file() and KEPT_LOGIN.is_file(),
+              "remove: the fonts stay for the running shell, with a rule hiding them and a login entry")
+        listed = subprocess.run(["fc-list"], capture_output=True, text=True).stdout
+        check(str(KEPT_FONTS) not in listed and "Mona Sans" not in listed,
+              "remove: programs started from now on don't get them")
     finally:
         if proc.poll() is None:
             proc.terminate()
@@ -938,6 +951,9 @@ def phase_i() -> None:
         dconf_write("/org/gnome/shell/enabled-extensions", enabled)
         shutil.rmtree(overlay_file.parent, ignore_errors=True)
         (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
+    themer("status")                     # as after a login: the shell that drew with them is gone
+    check(not KEPT_FONTS.exists() and not KEPT_RULE.exists() and not KEPT_LOGIN.exists(),
+          "the shell gone, the next themer command deleted the kept fonts, the rule and the login entry")
 
 
 EMBER_CSS = """/* Ember: Graphite's dark base with warm top-bar text. A theme added in the sandbox. */

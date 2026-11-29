@@ -1,10 +1,12 @@
 """The executor: turns a plan into changes, keeping journal and ledger honest.
 
 Order of an apply:
-  1. recover   – finish or roll back an operation a crash interrupted
+  1. recover   – finish or roll back an operation a crash interrupted; fonts kept for
+                 the last session are deleted once it's over (engine/leaving.py)
   2. reconcile – entries the user took over are released (the user wins)
      (then extensions the shell runs whose files are gone are let go of first: engine/stale.py)
-  3. undo      – owned entries the new plan no longer wants, newest first
+  3. undo      – owned entries the new plan no longer wants, newest first (font files
+                 the shell may still draw with are kept until you log out: engine/leaving.py)
   4. apply     – wanted ops, in plan order; unchanged + healthy ones are kept
   5. effects   – fc-cache, shell reload … once each
 """
@@ -15,11 +17,14 @@ import time
 import traceback
 from dataclasses import dataclass, field
 
-from themer.engine import effects, stale
+from themer.engine import effects, leaving, stale
 from themer.platform import shell
 from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, Context, Op, op_class
 from themer.state.journal import Journal
 from themer.state.ledger import Ledger
+
+FONTS_KEPT = ("Its fonts stay readable for programs already running, which can't let go of them, "
+              "and are hidden from every program started from now on; they're deleted after you log out.")
 
 # ops that set a value; their entry state holds the original (baseline) value
 VALUE_KINDS = {"dconf-key", "dconf-list", "dconf-dict", "keyfile", "json"}
@@ -48,14 +53,25 @@ class Result:
 
 
 class Executor:
-    def __init__(self, ctx: Context, ledger: Ledger, journal: Journal, shell_states=None):
+    def __init__(self, ctx: Context, ledger: Ledger, journal: Journal, shell_states=None, shell_pid=None):
         self.ctx = ctx
         self.ledger = ledger
         self.journal = journal
         self.shell_states = shell_states or shell.list_extensions     # for engine/stale.py's wait
+        self._shell_pid = shell_pid or shell.pid                       # for engine/leaving.py
+        self._pid_known = False
+        self._pid = None
+
+    def shell_pid(self) -> int | None:
+        if not self._pid_known:
+            self._pid, self._pid_known = self._shell_pid(), True
+        return self._pid
 
     # 1 -------------------------------------------------------------------
     def recover(self) -> None:
+        if not self.ctx.dry_run and leaving.load(self.ctx.paths) \
+                and leaving.sweep(self.ctx.paths, self.shell_pid()):
+            effects.run(self.ctx, {"fonts"})        # the last session's fonts are gone now
         rec = self.journal.pending()
         if not rec:
             return
@@ -97,6 +113,8 @@ class Executor:
         self.recover()
         self.reconcile(result)
         wanted = {op.id: op for op in ops}
+        if not self.ctx.dry_run:
+            leaving.take_back(self.ctx.paths, {op.spec["dest"] for op in ops if op.kind == "link"})
         self._release_stale(set(wanted), live, result)
         for e in self.ledger.ordered(reverse=True):
             if e["id"] not in wanted:
@@ -147,6 +165,11 @@ class Executor:
         stale.clean(self.ctx.paths)
         result.notices += effects.run(self.ctx, result.effects)
         return result
+
+    def _keep_font(self, entry: dict) -> bool:
+        """A font link a running shell may still draw with (and nothing of yours to put back)."""
+        return (leaving.is_font_link(self.ctx.paths, entry) and not entry["state"].get("backup")
+                and self.shell_pid() is not None)
 
     def _release_stale(self, wanted: set[str], live: dict | None, result: Result) -> None:
         """Extensions the shell runs whose files are gone: let the shell go of them before
@@ -220,7 +243,12 @@ class Executor:
             return
         self.journal.begin("undo", entry)
         try:
-            cls.undo(self.ctx, entry)
+            if self._keep_font(entry):
+                leaving.keep(self.ctx.paths, entry, self.shell_pid())
+                if FONTS_KEPT not in result.notices:
+                    result.notices.append(FONTS_KEPT)
+            else:
+                cls.undo(self.ctx, entry)
         except Exception as e:
             self.journal.clear()
             result.failed.append((show, str(e)))
