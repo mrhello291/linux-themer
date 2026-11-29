@@ -61,6 +61,22 @@ class GroupsTest(ExtensionsBase):
         order = [i.group for i in self.area()[1].area("extensions").items]
         self.assertEqual(order, sorted(order, key=view.GROUP_ORDER.get))
 
+    def test_show_keeps_a_gap_after_a_state_that_fills_its_column(self):
+        # "kept off at the next apply" is exactly as wide as the state column used to be
+        import argparse
+        import io
+        from themer.core.console import Console
+        self.app.console = Console(stream=io.StringIO(), color=False)
+        args = argparse.Namespace(what="extensions", profile="alpha", json=False)
+        with mock.patch.object(inspect_cmd, "App", return_value=self.app):
+            inspect_cmd.run_show(args)
+        rows = [r for r in self.app.console.stream.getvalue().splitlines()
+                if "extensions/" in r and not r.startswith("      ")]      # item rows, not their details
+        clash = next(r for r in rows if CLASH in r)
+        self.assertIn("kept off at the next apply  " + CLASH, clash)
+        for r in rows:
+            self.assertRegex(r, r"\S  +extensions/", r)
+
     def test_installed_state_says_whether_it_is_on(self):
         self.dconf.write(ENABLED, "['caffeine@x']")
         items, _ = self.area()

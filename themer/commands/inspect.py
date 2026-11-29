@@ -39,6 +39,18 @@ GROUP_TITLES = {"conflicts": "Conflicts · needs your choice (`themer resolve`)"
                 "other": "Not part of any row above"}
 
 
+STATE_WIDTH = 26     # the state column is at least this wide
+
+
+def state_cell(c, state: str, width: int) -> str:
+    """A state padded to its column, with a gap after it even when it fills the column."""
+    return c.paint(f"{state:<{width}}", STATE_STYLE.get(state, "dim")) + "  "
+
+
+def state_width(items) -> int:
+    return max([STATE_WIDTH] + [len(i.state or "") for i in items])
+
+
 def item_mark(it) -> str:
     """[x] on · [ ] off · ' - ' part of its area · ' ✗ ' kept off / can't run · ' · ' a clash left alone
     · (•) the one in use · ( ) one that could be picked."""
@@ -122,6 +134,7 @@ def run_show(args) -> int:
         if area.error:
             c.say(c.paint(f"  ! couldn't work out its changes: {area.error}", "warn"))
         width = max(len(i.title) for i in area.items)
+        sw = state_width(area.items)
         group = None if "" in area.groups else ""      # areas that name their first group show it too
         for it in area.items:
             if it.group != group:
@@ -135,8 +148,7 @@ def run_show(args) -> int:
                     c.say(f"        `themer resolve {it.key.split('/', 1)[1].removeprefix('off:')} {v}`  "
                           f"{label}{rec}")
                 continue
-            state = c.paint(f"{it.state:<26}", STATE_STYLE.get(it.state, "dim"))
-            c.say(f"  {mark} {it.title:<{width}}  {state}" + c.paint(it.key, "dim")
+            c.say(f"  {mark} {it.title:<{width}}  {state_cell(c, it.state, sw)}" + c.paint(it.key, "dim")
                   + (c.paint(f"  · {it.summary}", "dim") if it.summary else ""))
             if args.what:
                 if it.description:
@@ -325,11 +337,10 @@ def run_pick(args) -> int:
             picks = [i for i in area.items if i.pick is not None and i.pick_group == group]
             default = (area.picks.get(group) or (None, None))[1]
             c.heading(f"{area.title} · {group} · {cat.profile_name}: one is used")
-            width = max(len(i.title) for i in picks)
+            width, sw = max(len(i.title) for i in picks), state_width(picks)
             for it in picks:
                 tag = "  (the profile's default)" if it.pick == default else ""
-                c.say(f"  {item_mark(it)} {it.title:<{width}}  "
-                      + c.paint(f"{it.state:<26}", STATE_STYLE.get(it.state, "dim"))
+                c.say(f"  {item_mark(it)} {it.title:<{width}}  " + state_cell(c, it.state, sw)
                       + c.paint(("in your overlay" if it.group == "added" else "") + tag, "dim"))
             c.say(c.paint(f"`themer pick {group} <name>` picks one.", "dim"))
         return 0
