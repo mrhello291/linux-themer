@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         p.print_help()
         return 2
     try:
+        locate_profile(args)
         return args.func(args)
     except ThemerError as e:
         print(f"themer: {e}", file=sys.stderr)
@@ -42,6 +43,21 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("themer: interrupted (state is consistent; run `themer status`)", file=sys.stderr)
         return 130
+
+
+def locate_profile(args) -> None:
+    """A profile named by a folder, an archive or a URL becomes a folder before the command
+    runs (commands/locate.py), so every command takes them alike."""
+    ref = getattr(args, "profile", None)
+    if not ref:
+        return
+    from themer.commands.common import App
+    from themer.commands import locate as profiles
+    app = App(args)
+    found = profiles.resolve(app, ref)
+    args.profile, args.found = found.ref, found
+    for note in found.notes:
+        app.console.say(app.console.paint(note, "dim"))
 
 
 if __name__ == "__main__":

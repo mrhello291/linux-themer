@@ -23,11 +23,14 @@ from themer.ui.state import State
 class Session(Protocol):
     """What the ui needs from the outside (commands/inspect.py provides it)."""
     ref: str
+    start: str                                  # the area to start on ("" for the profile's first)
 
     def catalog(self) -> Catalog: ...
     def save(self, st: State) -> str: ...       # returns where it saved, for the status line
     def apply(self) -> int: ...                 # in the normal terminal: preview, ask, apply
     def find(self, name: str) -> dict: ...      # an icon's lookup (modules/icons.py lookup)
+    def open(self, key: str) -> Catalog: ...    # show another profile (a Profiles row's key)
+    def add(self, text: str) -> tuple[Catalog, str]: ...   # get one from a folder, archive or URL
 
 
 def run(session: Session, snapshot_size: str | None = None, keys: str = "") -> int:
@@ -39,7 +42,7 @@ def run(session: Session, snapshot_size: str | None = None, keys: str = "") -> i
     locale.setlocale(locale.LC_ALL, "")
     os.environ.setdefault("ESCDELAY", "25")
     print(f"Reading {session.ref}…", flush=True)
-    st = State.new(session.catalog())
+    st = start(session)
     while True:
         action = curses.wrapper(_loop, st, session)
         if action != "apply":
@@ -59,12 +62,20 @@ def run(session: Session, snapshot_size: str | None = None, keys: str = "") -> i
         st.message = "Applied" if not st.dirty else ""
 
 
+def start(session: Session) -> State:
+    st = State.new(session.catalog())
+    names = [a.name for a in st.areas]
+    if getattr(session, "start", "") in names:
+        st.area_index = names.index(session.start)
+    return st
+
+
 def snapshot(session: Session, size: str, keys: str) -> int:
     try:
         cols, rows = (int(n) for n in size.lower().split("x"))
     except ValueError:
         raise ThemerError("--snapshot wants COLSxROWS, e.g. 110x34") from None
-    st = State.new(session.catalog())
+    st = start(session)
     for k in [k.strip() for k in keys.split(",") if k.strip()]:
         action = st.key(k)
         if action in ("save", "save-quit"):
@@ -73,6 +84,8 @@ def snapshot(session: Session, size: str, keys: str) -> int:
             st.message = "Saved"
         elif action == "find":
             _find(st, session)
+        elif action in ("open", "add"):
+            _open(st, session, action)
     scr = TextScreen(rows, cols)
     draw(scr, st)
     print(scr.text())
@@ -109,6 +122,10 @@ def _loop(win, st: State, session: Session) -> str:
             st.message = f"Looking up {st.query}…"
             scr.redraw(st)
             _find(st, session)
+        elif action in ("open", "add"):
+            st.message = f"Reading {st.opening}…" if action == "open" else f"Getting {st.opening}…"
+            scr.redraw(st)
+            _open(st, session, action)
         elif action == "play":
             st.message = play(st.item.preview) or f"Playing {st.item.title}"
         elif action == "refresh":
@@ -146,6 +163,24 @@ def play(files) -> str:
 
     threading.Thread(target=run, daemon=True).start()
     return ""
+
+
+def _open(st: State, session: Session, action: str) -> None:
+    """Show another profile in the other areas: a Profiles row, or one got from what was typed."""
+    try:
+        if action == "open":
+            st.reload(session.open(st.opening))
+            st.message = (f"Showing {st.catalog.profile_name}"
+                          + ("" if st.catalog.applied else " · a switches to it (shows what changes first)"))
+        else:
+            catalog, message = session.add(st.opening)
+            st.reload(catalog)
+            keys = [i.key for i in st.items]
+            here = f"profiles/{catalog.profile_id}"
+            st.item_index = keys.index(here) if here in keys else st.item_index
+            st.message = message
+    except ThemerError as e:
+        st.message = f"couldn't {'read' if action == 'open' else 'get'} it: {e}"
 
 
 def _find(st: State, session: Session) -> None:

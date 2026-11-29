@@ -1,7 +1,6 @@
 """Profile management: list, new, add, path."""
 from __future__ import annotations
 
-import shutil
 import textwrap
 from pathlib import Path
 
@@ -9,7 +8,7 @@ from themer.commands.common import App
 from themer.core import config as cfg
 from themer.core.errors import ThemerError
 from themer.manifest import loader
-from themer.sources import git
+from themer.commands import locate as sources
 
 
 def add_parsers(sub):
@@ -21,8 +20,9 @@ def add_parsers(sub):
     p.add_argument("--in", dest="where", help="parent folder (default: ~/.local/share/themer/profiles)")
     p.set_defaults(func=run_new)
 
-    p = sub.add_parser("add", help="add a profile from a git URL, or register a local folder of profiles")
-    p.add_argument("source", help="git URL (https://…[@ref]) or a folder")
+    p = sub.add_parser("add", help="get a profile (git URL, archive, download URL) without applying it, "
+                                   "or register a local folder of profiles")
+    p.add_argument("source", help="git URL (https://…[@ref]), an archive or its URL, or a folder")
     p.set_defaults(func=run_add)
 
     p = sub.add_parser("path", help="manage the folders themer searches for profiles")
@@ -34,20 +34,14 @@ def add_parsers(sub):
 def run_list(args) -> int:
     app = App(args)
     with app.locked() as ledger:
-        active = (ledger.profile or {}).get("id")
-    found = loader.available(app.paths, app.config)
+        active = ledger.profile
+    found = sources.known(app, active)
     if not found:
-        app.console.say("No profiles found. `themer path add <folder>` or `themer add <git-url>`.")
+        app.console.say("No profiles found. `themer apply <folder | archive | git-url>`, "
+                        "`themer path add <folder>` or `themer add <git-url>`.")
         return 0
-    rows = []
-    for pid, folder in found.items():
-        try:
-            p = loader.load(str(folder), app.paths, app.config, with_overlay=False)
-            desc = p.theme.get("description", "")
-            name = p.name
-        except ThemerError as e:
-            name, desc = "?", f"(broken: {e})"
-        rows.append(("*" if pid == active else " ", pid, name, app.paths.show(folder), desc[:60]))
+    rows = [("*" if k.applied else " ", k.id, k.name if not k.error else "?", app.paths.show(k.folder),
+             (f"(broken: {k.error})" if k.error else k.description)[:60]) for k in found]
     app.console.table(rows, header=(" ", "id", "name", "folder", "description"))
     return 0
 
@@ -115,26 +109,17 @@ def run_add(args) -> int:
         _add_path(app, src.resolve())
         app.console.ok(f"themer now also looks for profiles in {app.paths.show(src.resolve())}")
         return 0
-    url, ref = git.parse(args.source if args.source.startswith("git+") else "git+" + args.source)
-    name = url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
-    dest = app.paths.profiles / name
-    if dest.exists():
-        raise ThemerError(f"{app.paths.show(dest)} already exists")
-    dest.mkdir(parents=True)
-    try:
-        commit = git.checkout(url, ref, dest)
-    except Exception:
-        shutil.rmtree(dest, ignore_errors=True)
-        raise
-    if not (dest / loader.MANIFEST).is_file():
-        found = [p.parent.name for p in dest.glob("*/" + loader.MANIFEST)]
-        if not found:
-            shutil.rmtree(dest)
-            raise ThemerError(f"{url} has no theme.toml (at the top or one folder down)")
-        _add_path(app, dest)
-        app.console.ok(f"added {len(found)} profile(s) from {url}: {', '.join(found)}")
+    if sources.kind_of(args.source) == "id":      # host/repo: a git URL without https://
+        found = sources.git_import(app, args.source, choose=False)
     else:
-        app.console.ok(f"added profile {name} from {url} at {commit[:10]}")
+        found = sources.resolve(app, args.source, choose=False)
+    for note in found.notes:
+        app.console.say(app.console.paint(note, "dim"))
+    if (found.folder / loader.MANIFEST).is_file():
+        pid = sources.profile_id(found.folder)
+        app.console.ok(f"added {pid}: `themer apply {pid}` puts it in place")
+    else:
+        app.console.ok(f"added {app.paths.show(found.folder)}")
     return 0
 
 

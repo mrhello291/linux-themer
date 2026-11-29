@@ -32,7 +32,8 @@ DISCLAIMER = ("Extensions you add are other people's code. themer switches them 
 
 def add_parser(sub):
     p = sub.add_parser("apply", help="apply a profile (switching from the active one if needed)")
-    p.add_argument("profile", nargs="?", help="profile id or folder (default: the active one)")
+    p.add_argument("profile", nargs="?", help="profile id, folder, folder of profiles, archive, or a git or "
+                                              "download URL (default: the active one)")
     p.add_argument("-n", "--dry-run", action="store_true", help="show what would change")
     p.add_argument("--allow-scripts", "--allow-hooks", dest="allow_hooks", action="store_true",
                    help="run the profile's scripts without asking")
@@ -49,6 +50,7 @@ def run(args) -> int:
         profile = decide_first(app, args, profile, args.profile)
         active = ledger.profile
         switching = active and active["id"] != profile.id
+        was_root = (active or {}).get("root")
         verb = "would apply" if args.dry_run else "applying"
         app.console.heading(f"{verb} {profile.name} ({profile.id})"
                             + (f", replacing {active['id']}" if switching else ""))
@@ -74,6 +76,12 @@ def run(args) -> int:
             if shell.running():
                 result.notices = exact_notices(app, profile, ops, result.notices)
         summary(app.console, result, profile.id)
+        found = getattr(args, "found", None)
+        if found and found.loose and not args.dry_run and was_root != str(found.folder):
+            app.console.say(app.console.paint(
+                f"• {profile.name} is used where it is, in {app.paths.show(found.folder)}: moving or deleting "
+                "that folder takes it away (`themer watch enable` then removes it cleanly). `themer path add "
+                f"{app.paths.show(found.folder.parent)}` lists it in `themer list` and `themer ui`.", "dim"))
         for rid, key, why in requires.changed_needs(profile.info(), ledger.released):
             app.console.warn(requires.changed_need_text(profile.info(), key, why)
                              + f" (`themer reclaim '{rid}'` puts it back)")

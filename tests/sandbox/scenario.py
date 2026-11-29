@@ -64,6 +64,12 @@ Phases
                     that has a stylesheet while the shell runs it; the next apply lets
                     the shell go of it first, so User Themes (started after it) keeps
                     working instead of tripping over the missing stylesheet
+  P  profiles from anywhere: run from another folder, `themer apply` takes a folder of
+                    profiles (used where it is), an archive (unpacked into themer's profiles,
+                    still there once the download is deleted) and a git URL (`themer add`);
+                    several profiles in one folder and nobody to ask is an error naming them;
+                    `themer ui` shows another profile from its Profiles area and switches to
+                    it in a pseudo-terminal, and adds a folder typed in; remove → identical
   D  uninstall    : self-uninstall --purge leaves no themer files behind
 """
 from __future__ import annotations
@@ -1592,6 +1598,140 @@ def phase_o() -> None:
     check(not t, "files identical after remove (renamed extension)" + ("" if not t else f": {t[:6]}"))
 
 
+def look(folder: Path, name: str, key: str) -> Path:
+    """A small hand-made profile: one shell theme, one setting."""
+    theme = name.replace(" ", "")
+    (folder / "shell" / theme / "gnome-shell").mkdir(parents=True)
+    (folder / "shell" / theme / "gnome-shell" / "gnome-shell.css").write_text(f"/* {name} */ stage {{ }}\n")
+    (folder / "theme.toml").write_text(f'[theme]\nname = "{name}"\nversion = "1"\n'
+                                       f'description = "{name}, for phase P"\n\n[settings]\n"{key}" = "true"\n')
+    return folder
+
+
+def themer_in(cwd: Path, *args, rc=0):
+    log(f"$ (cd {cwd}) themer {' '.join(args)}")
+    res = subprocess.run(["themer", *args], capture_output=True, text=True, cwd=cwd, stdin=subprocess.DEVNULL)
+    for line in (res.stdout + res.stderr).rstrip().splitlines():
+        log("    | " + line)
+    if rc is not None and res.returncode != rc:
+        FAILS.append(f"themer {' '.join(args)} exited {res.returncode}")
+        log(f"  FAIL themer {' '.join(args)} exited {res.returncode}")
+    return res
+
+
+def phase_p() -> None:
+    log("\n== P: profiles from anywhere: a folder, an archive, a git URL; switching in the ui")
+    seconds, weekday, date = ("/org/gnome/desktop/interface/clock-show-seconds",
+                              "/org/gnome/desktop/interface/clock-show-weekday",
+                              "/org/gnome/desktop/calendar/show-weekdate")
+    themer("status", rc=None, quiet=True)     # deletes fonts an earlier live phase kept until its shell went
+    before_dconf, before_tree = dconf_dump(), tree()
+    paths_before = (HOME / ".config/themer/config.toml").read_text()
+    work = HOME / "phase-p"
+    elsewhere = work / "elsewhere"
+    look(elsewhere / "look-a", "Look A", seconds)
+    look(work / "src" / "look-b", "Look B", weekday)
+    downloads = work / "Downloads"
+    downloads.mkdir()
+    sh(["tar", "-czf", str(downloads / "look-b.tar.gz"), "-C", str(work / "src"), "look-b"])
+    repo = look(work / "repos" / "look-c", "Look C", date)
+    g = ["git", "-C", str(repo), "-c", "user.name=sandbox", "-c", "user.email=sandbox@invalid"]
+    sh(["git", "init", "-q", str(repo)]), sh(g + ["add", "."]), sh(g + ["commit", "-qm", "Look C"])
+    two = work / "two"
+    look(two / "x", "X", seconds), look(two / "y", "Y", seconds)
+    nowhere = Path("/")
+    data = HOME / ".local/share/themer/profiles"
+
+    res = themer_in(nowhere, "apply", str(elsewhere), "-y")
+    check(os.readlink(HOME / ".themes/LookA") == str(elsewhere / "look-a" / "shell" / "LookA"),
+          "folder of profiles, from /: its only profile applied where it is (linked)")
+    check("used where it is" in res.stdout, "apply: says a folder outside the search path is used where it is")
+    check(dconf_read(seconds) == "true", "apply: Look A's setting")
+    res = themer_in(nowhere, "list")
+    check(any(l.startswith("*") and "look-a" in l for l in res.stdout.splitlines()),
+          "list: the applied profile is listed though it's on no search path")
+
+    res = themer_in(nowhere, "apply", str(two), rc=1)
+    check("has 2 profiles" in res.stderr and str(two / "x").replace(str(HOME), "~") in res.stderr,
+          "two profiles in one folder and no terminal to ask: an error naming them")
+
+    res = themer_in(downloads, "apply", "look-b.tar.gz", "-y")
+    check("unpacked into" in res.stdout and (data / "look-b" / "theme.toml").is_file(),
+          "archive, relative to the folder it's run in: unpacked into themer's profiles")
+    check(os.readlink(HOME / ".themes/LookB") == str(data / "look-b" / "shell" / "LookB")
+          and not os.path.lexists(HOME / ".themes/LookA"), "archive: Look B replaced Look A")
+    check(dconf_read(seconds) in ("", "false") and dconf_read(weekday) == "true",
+          "archive: Look A's setting undone, Look B's set")
+    (downloads / "look-b.tar.gz").unlink()
+    res = themer_in(nowhere, "apply", "look-b", "-y")
+    check("unchanged" in res.stdout and "applied" not in res.stdout.split("look-b:")[-1],
+          "the download deleted: look-b still applies by its id, nothing to change")
+
+    res = themer_in(nowhere, "add", f"git+file://{repo}")
+    check((data / "look-c" / "theme.toml").is_file() and not (data / "look-c" / ".git").exists(),
+          "add git+file://…: cloned into themer's profiles, no .git kept")
+    check(dconf_read(date) in ("", "false"), "add: nothing applied")
+    res = themer_in(nowhere, "add", f"git+file://{repo}")
+    check("already this commit" in res.stdout, "add again: the same commit, left as it is")
+
+    sys.path.insert(0, str(REPO / "tests" / "sandbox"))
+    from terminal import Tty
+    log("$ themer ui   (Profiles: show Look C, switch to it, in a 120x36 pseudo-terminal)")
+    t = Tty(["themer", "ui"], 120, 36)
+    try:
+        check(t.wait("Areas", 90), "ui: drawn")
+        t.send("k")                                         # up to Profiles
+        check(t.wait("(•) Look B", 20), "ui: Profiles lists Look B as applied")
+        check(t.wait("( ) Look C", 5) and "Add a folder, archive or URL" in t.text, "ui: Look C, and Add")
+        t.send("l")
+        t.send("G")                                         # to the Add row …
+        t.send("k")                                         # … and up one: Look C (sorted after Look B)
+        t.send(" ")
+        check(t.wait("Showing Look C", 30), "ui: Space shows Look C in the other areas")
+        check(t.wait("not applied · look-b is", 5), "ui: the title says Look C isn't applied, Look B is")
+        t.send("a")
+        check(t.wait("replacing look-b", 120) and t.wait("Apply these changes?", 60),
+              "ui: a shows the switch (replacing look-b) and asks")
+        t.send("y\r")
+        check(t.wait("Press Enter to go back", 300), "ui: applied in the terminal")
+        t.send("\r")
+        check(t.wait(lambda: t.text.count("Areas") >= 2, 90), "ui: back in the full-screen view")
+        t.send("q")
+        check(t.close() == 0, "ui: quit cleanly")
+    finally:
+        if not t.exited():
+            t.close(1)
+        (OUT / "ui-profiles-session.txt").write_text(t.text)
+    check(dconf_read(date) == "true" and dconf_read(weekday) in ("", "false"),
+          "ui: switched to Look C (its setting set, Look B's undone)")
+    check(os.readlink(HOME / ".themes/LookC") == str(data / "look-c" / "shell" / "LookC")
+          and not os.path.lexists(HOME / ".themes/LookB"), "ui: ~/.themes/LookC linked, LookB gone")
+
+    keys = ",".join(["up", "right", "end", "enter", *("space" if c == " " else c for c in str(elsewhere / "look-a")),
+                     "enter"])
+    snap = subprocess.run(["themer", "ui", "--snapshot", "120x36", "--keys", keys], capture_output=True,
+                          text=True, cwd=nowhere).stdout
+    (OUT / "ui-profiles-add.txt").write_text(snap)
+    check("showing look-a" in snap and "( ) Look A" in snap and "Look A (look-a) · not applied" in snap,
+          "ui: a folder typed into Add is listed and shown")
+
+    themer("remove")
+    check(dconf_read(date) in ("", "false"), "remove: Look C's setting undone")
+    snap = subprocess.run(["themer", "ui", "--snapshot", "120x36"], capture_output=True, text=True).stdout
+    check("┌─ Profiles · the looks themer can find" in snap and "( ) Look C" in snap,
+          "ui with nothing applied and nothing named: starts on Profiles")
+    shutil.rmtree(work)
+    for pid in ("look-b", "look-c"):
+        shutil.rmtree(data / pid)
+    (HOME / ".local/state/themer/imported.json").unlink()
+    check((HOME / ".config/themer/config.toml").read_text() == paths_before,
+          "the search path is as it was (nothing here added a folder to it)")
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove (profiles phase)" + ("" if not t else f": {t[:6]}"))
+    d = diff_dconf(before_dconf, dconf_dump())
+    check(not d, "dconf byte-identical after remove (profiles phase)" + ("" if not d else f": {d[:6]}"))
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -1611,7 +1751,7 @@ def main() -> int:
         phases = {"B": lambda: phase_b(before_tree), "C": lambda: phase_c(before_tree, before_dconf),
                   "E": lambda: phase_e(before_tree, before_dconf), "F": phase_f, "G": phase_g,
                   "H": phase_h, "I": phase_i, "J": phase_j, "K": phase_k, "L": phase_l, "M": phase_m,
-                  "N": phase_n, "O": phase_o}
+                  "N": phase_n, "O": phase_o, "P": phase_p}
         for p in only.split(","):
             phases[p]()
     elif "--quick" not in sys.argv:
@@ -1624,6 +1764,7 @@ def main() -> int:
         phase_l()
         phase_m()
         phase_n()
+        phase_p()
         if "--quick" not in sys.argv:
             phase_g()
             phase_h()

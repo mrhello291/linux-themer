@@ -17,8 +17,11 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
+from pathlib import Path
 
 from themer.commands import apply as apply_cmd
+from themer.commands import locate
 from themer.commands.common import App
 from themer.core.console import Console
 from themer.core.errors import ThemerError
@@ -26,6 +29,8 @@ from themer.inspect import view
 from themer.manifest import loader, overlay
 from themer.modules import BY_NAME
 from themer.state import extensions as records
+from themer.state.ledger import Ledger
+from themer.ui.state import ADD_KEY, PROFILES
 
 MARK = {True: "[x]", False: "[ ]"}
 GROUP_TITLES = {"conflicts": "Conflicts · needs your choice (`themer resolve`)",
@@ -342,17 +347,88 @@ def run_pick(args) -> int:
 
 # --- ui ------------------------------------------------------------------------------
 class Session:
-    """Loading, saving and applying for `themer ui` (ui/app.py only draws and reads keys)."""
+    """Loading, saving and applying for `themer ui` (ui/app.py only draws and reads keys).
+    The catalog it hands the ui starts with the Profiles area: every profile themer can
+    find, one of them shown in the other areas."""
 
     def __init__(self, args):
         self.args = args
         app = App(args)
-        self.profile_id = load(app, args.profile or app.active_ref()).id
-        self.ref = args.profile or self.profile_id
+        self.extra: list[Path] = []          # folders opened by path in this session
+        self.start = ""                      # nothing named, nothing applied: start on Profiles
+        ref = args.profile
+        if not ref and not Ledger.load(app.paths.ledger).profile:
+            first = next((k for k in locate.known(app) if not k.error), None)
+            if first is None:
+                raise ThemerError("no profile is applied and none was found: `themer ui <folder | archive | "
+                                  "git-url>` opens one")
+            ref, self.start = str(first.folder), PROFILES
+        self.profile_id = load(app, ref or app.active_ref()).id
+        self.ref = ref or self.profile_id
+        if getattr(args, "found", None) and args.found.folder and args.found.loose:
+            self.extra.append(args.found.folder)
 
     def catalog(self) -> view.Catalog:
         app = App(self.args)            # fresh ledger and config every time
-        return view.build(app, load(app, self.ref))
+        cat = view.build(app, load(app, self.ref))
+        cat.areas.insert(0, self.profiles_area(app, cat))
+        return cat
+
+    def profiles_area(self, app: App, cat: view.Catalog) -> view.AreaView:
+        active = Ledger.load(app.paths.ledger).profile
+        self.known = {k.id: k for k in locate.known(app, active, self.extra)}
+        items = []
+        for k in self.known.values():
+            notes = ([f"fetched from {k.source}; getting it again (Add) updates it"] if k.source else []) + \
+                    ([f"! can't be read: {k.error}"] if k.error else []) + \
+                    ([] if k.applied or not locate.is_loose(app, k.folder) else
+                     ["outside the folders themer searches: listed while it's open here"])
+            items.append(view.ItemView(
+                key=f"{PROFILES}/{k.id}", title=k.name, description=k.description, source=app.paths.show(k.folder),
+                locked=False, on=k.applied, state="applied" if k.applied else "can't be read" if k.error
+                else "not applied", pick=k.id, pick_group=PROFILES, notes=notes,
+                summary="shown here" if k.id == cat.profile_id else ""))
+        items.append(view.ItemView(
+            key=ADD_KEY, title="Add a folder, archive or URL…", group="add", locked=False, on=True, state="",
+            source="", description="A profile folder (used where it is), a folder of profiles (added to the "
+            "folders themer searches), an archive (.zip, .tar.*) or a git or download URL (copied into "
+            f"{app.paths.show(app.paths.profiles)})."))
+        return view.AreaView(PROFILES, "Profiles", "the looks themer can find · Space shows one, a switches to it",
+                             True, items, picks={PROFILES: [(active or {}).get("id"), None]},
+                             groups={"": "Profiles themer can find", "add": "Get another"})
+
+    def open(self, key: str) -> view.Catalog:
+        """Show another profile in the other areas (nothing is applied)."""
+        k = self.known[key.split("/", 1)[1]]
+        self.ref, self.profile_id = str(k.folder), k.id
+        return self.catalog()
+
+    def add(self, text: str) -> tuple[view.Catalog, str]:
+        """Get a profile from what was typed, list it, and show it. Returns the message to show."""
+        app = App(self.args)
+        app.console = quiet_console()
+        os.environ.setdefault("GIT_TERMINAL_PROMPT", "0")         # never ask for a password under curses
+        text = text.strip()
+        kind = locate.kind_of(text)
+        if kind == "id":
+            raise ThemerError(f"{text!r} isn't a folder, an archive or a URL")
+        if kind == "profiles":
+            folder = Path(text).expanduser().resolve()
+            found = locate.profiles_in(folder)
+            if not found:
+                raise ThemerError(f"{app.paths.show(folder)} has no profile in it")
+            locate.add_paths(app, sorted({p.parent for p in found}))
+            first, msg = found[0], (f"{len(found)} profiles from {app.paths.show(folder)} listed; "
+                                    "themer searches there from now on")
+        else:
+            f = locate.resolve(app, text, ask=False, choose=False)
+            inside = [f.folder] if (f.folder / loader.MANIFEST).is_file() else locate.profiles_in(f.folder)
+            first = inside[0]
+            if f.loose:
+                self.extra.append(f.folder)
+            msg = "; ".join(f.notes) or f"opened {app.paths.show(f.folder)}"
+        self.ref, self.profile_id = str(first), locate.profile_id(first)
+        return self.catalog(), f"{msg} · showing {self.profile_id} · a switches to it"
 
     def save(self, st) -> str:
         app = App(self.args)

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import textwrap
 
-from themer.ui.state import AREAS, DETAILS, ITEMS, State
+from themer.ui.state import ADD_KEY, AREAS, DETAILS, ITEMS, PROFILES, State
 
 MIN_ROWS, MIN_COLS = 16, 64
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
@@ -25,6 +25,7 @@ STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error
                "off, still applied": "warn", "partly applied": "warn", "not applied": "info",
                "out of date": "info", "undone at the next apply": "warn", "in use": "ok", "in use, set outside themer": "warn",
                "in use until the next apply": "info",
+               "can't be read": "error",
                "the theme reaches them": "ok", "partly reaches them": "warn", "not installed here": "dim"}
 STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
                 "unknown": "dim"}
@@ -33,12 +34,12 @@ HELP = [
     ("↑ ↓  j k", "move"),
     ("→ ← Tab", "areas · items · details"),
     ("Enter", "show what the item changes"),
-    ("Space  x", "switch the area or item off / on, or pick it"),
+    ("Space  x", "switch the area or item off / on, or pick it; in Profiles, show that profile here"),
     ("[  ]", "move an icon pack or a fallback font up / down: the first that has it wins"),
     ("/", "find an icon: which packs have it, which wins; 1-9 takes it from one"),
     ("p", "play a sound (Sounds), without picking it"),
     ("s", "save the switches to your overlay"),
-    ("a", "save, then apply the profile (asks first)"),
+    ("a", "save, then apply the profile shown (switching to it; asks first)"),
     ("u", "drop unsaved switches"),
     ("r", "re-read the profile and its state"),
     ("q  Esc", "quit"),
@@ -148,6 +149,8 @@ def item_mark(st: State, item, area=None) -> str:
         return "[+]" if on else " · "
     if item.check:
         return " i "
+    if item.key == ADD_KEY:
+        return " + "
     return " - " if item.locked else ("[x]" if on else "[ ]")
 
 
@@ -183,6 +186,8 @@ def area_tag(st: State, area) -> str:
     """What the sidebar shows after an area's name: how many parts the profile (and you) have
     in it, not everything installed, the clashes it keeps off, its checks, or what themer builds.
     A group of picks of its own (the pointer, a font role) is one part, whatever it offers."""
+    if area.name == PROFILES:
+        return str(sum(1 for i in area.items if i.pick is not None))
     n, groups = 0, set()
     for i in area.items:
         if (i.group in ("installed", "incompatible") or i.check or i.locked
@@ -259,6 +264,8 @@ def _items(scr, st, y, x, h, w):
 def _details(scr, st, y, x, h, w):
     if st.search is not None or (st.found and st.focus == DETAILS):
         return _lookup(scr, st, y, x, h, w)
+    if st.entry is not None:
+        return _entry(scr, st, y, x, h, w)
     item = st.item
     box(scr, y, x, h, w, item.title if item else "Details", st.focus == DETAILS)
     if not item:
@@ -291,14 +298,18 @@ def _details(scr, st, y, x, h, w):
             lines.append((f"  {k}  {label}" + (f"  ({', '.join(tags)})" if tags else ""),
                           "title" if v == now else ""))
         lines.append(("", ""))
-    if item.pick is not None and st.area and not st.item_on(item):
+    if st.in_profiles:
+        lines += _profile_lines(st, item)
+    elif item.pick is not None and st.area and not st.item_on(item):
         lines.append(("Space picks it: GNOME switches to it as soon as it's applied, no logout.", "info"))
         lines.append(("", ""))
     if item.preview:
         lines.append(("p plays it" + (f" ({len(item.preview)} sounds, one after the other)"
                                       if len(item.preview) > 1 else "") + ".", "info"))
         lines.append(("", ""))
-    if item.changes:
+    if st.in_profiles:
+        pass
+    elif item.changes:
         lines.append((f"What it changes ({len(item.changes)}):", "title"))
         for ch in item.changes:
             lines.append((f"{ch.status:<10} {ch.text}", STATUS_STYLE.get(ch.status, "error")))
@@ -312,6 +323,31 @@ def _details(scr, st, y, x, h, w):
     if len(lines) > rows:
         more = f" {st.scroll + 1}-{min(st.scroll + rows, len(lines))}/{len(lines)} "
         scr.put(y + h - 1, x + w - len(more) - 2, more, "dim")
+
+
+def _profile_lines(st, item) -> list[tuple[str, str]]:
+    if item.key == ADD_KEY:
+        return [("Space or Enter: type a folder, an archive or a URL.", "info")]
+    shown = item.pick == st.catalog.profile_id
+    if shown and item.on:
+        return [("Shown in the other areas, and applied.", "info")]
+    if shown:
+        return [(f"Shown in the other areas · a switches to it"
+                 + (f" (undoing {st.catalog.active_id} first)" if st.catalog.active_id else "")
+                 + ", after showing what changes.", "info")]
+    return [("Space shows it in the other areas; nothing changes until you apply it with a.", "info")]
+
+
+def _entry(scr, st, y, x, h, w):
+    box(scr, y, x, h, w, "Add a profile", True)
+    lines = [(f"Folder, archive or URL: {st.entry}▏", "title"), ("", ""),
+             ("Enter gets it and shows it · Esc cancels", "dim"),
+             ("~/themes/my-look              a profile folder, used where it is (edits show up live)", "dim"),
+             ("~/themes                      a folder of profiles: themer searches it from now on", "dim"),
+             ("~/Downloads/look.tar.gz       an archive, unpacked into themer's profiles folder", "dim"),
+             ("https://github.com/you/look   a git repository (…@tag for one release), cloned there", "dim")]
+    for n, (ln, style) in enumerate(lines[:h - 2]):
+        scr.put(y + 1 + n, x + 2, clip(ln, w - 4), style)
 
 
 def _lookup(scr, st, y, x, h, w):
@@ -364,6 +400,8 @@ def _status(scr, st, y, cols):
                 ([f"{len(st.prefers_changed())} exception{'s' if len(st.prefers_changed()) != 1 else ''}"]
                  if st.prefers_changed() else [])
         text, style = f"Unsaved: {', '.join(parts)} · s save · a save & apply · u undo", "warn"
+    elif st.in_profiles:
+        text, style = "Space show a profile here · a switch to the one shown · ? keys and marks · q quit", "dim"
     else:
         text, style = "Space switch · Enter details · a apply · ? keys and marks · q quit", "dim"
     scr.put(y, 0, clip(" " + text, cols).ljust(cols)[:cols - 1], style)

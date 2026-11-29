@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from themer.inspect.view import AreaView, Catalog, ItemView
 
 AREAS, ITEMS, DETAILS = "areas", "items", "details"
+PROFILES = "profiles"                    # the area listing the profiles (commands/inspect.py Session)
+ADD_KEY = "profiles/+add"                # its last row: get another one
 
 
 def _copy(d: dict) -> dict:
@@ -42,6 +44,8 @@ class State:
     saved_prefer: dict = field(default_factory=dict)        # [prefer]: {icon: pack}, as saved
     wanted_prefer: dict = field(default_factory=dict)       # … as taken here
     search: str | None = None              # what's typed after / (None: not typing)
+    entry: str | None = None               # a folder, archive or URL being typed (Profiles · Add)
+    opening: str = ""                      # the profile row to show ("open"), or what was typed ("add")
     query: str = ""                        # the icon name last looked up
     found: dict | None = None              # its lookup (modules/icons.py lookup), shown in details
     focus: str = AREAS
@@ -54,10 +58,17 @@ class State:
 
     @classmethod
     def new(cls, catalog: Catalog) -> "State":
-        return cls(catalog, list(catalog.disabled), list(catalog.disabled),
-                   list(catalog.added), list(catalog.added), dict(catalog.resolve), dict(catalog.resolve),
-                   dict(catalog.chosen), dict(catalog.chosen), _copy(catalog.order), _copy(catalog.order),
-                   dict(catalog.prefer), dict(catalog.prefer))
+        st = cls(catalog, list(catalog.disabled), list(catalog.disabled),
+                 list(catalog.added), list(catalog.added), dict(catalog.resolve), dict(catalog.resolve),
+                 dict(catalog.chosen), dict(catalog.chosen), _copy(catalog.order), _copy(catalog.order),
+                 dict(catalog.prefer), dict(catalog.prefer))
+        if catalog.areas and catalog.areas[0].name == PROFILES:
+            st.area_index = min(1, len(catalog.areas) - 1)   # the profile's own areas first
+        return st
+
+    @property
+    def in_profiles(self) -> bool:
+        return bool(self.area) and self.area.name == PROFILES
 
     def reload(self, catalog: Catalog) -> None:
         """A fresh catalog (after saving or applying); keeps the cursor where it was."""
@@ -272,13 +283,15 @@ class State:
         return bool(off or on or self.decided() or self.picks_changed() or self.orders_changed()
                     or self.prefers_changed())
 
-    def toggle(self) -> None:
+    def toggle(self) -> str | None:
+        if self.in_profiles:
+            return self._profile()
         if self.focus == AREAS and self.area:
             key, what = self.area.name, self.area.title
         elif self.focus in (ITEMS, DETAILS) and self.item:
             if self.item.pick is not None:
                 self.pick(self.item)
-                return
+                return None
             if self.item.addable and not self.item.choices:
                 self._toggle_added(self.item)
                 return
@@ -311,6 +324,42 @@ class State:
             self.wanted.append(key)
             self.message = f"{what}: off (not saved yet)" if key not in self.saved else ""
 
+    def _profile(self) -> str | None:
+        """Space in Profiles: show the profile in the other areas, or start typing one to add."""
+        item = self.item
+        if self.focus == AREAS or not item:
+            self.message = "→ goes to the profiles; Space on one shows it here, a then switches to it"
+            return None
+        if item.key == ADD_KEY:
+            self.entry = ""
+            return None
+        if item.pick == self.catalog.profile_id:
+            self.message = (f"{item.title} is shown here" + ("" if item.on else " · a switches to it"))
+            return None
+        if self.dirty:
+            self.message = (f"Unsaved switches for {self.catalog.profile_name}: s saves them, u drops them, "
+                            "then Space shows another profile")
+            return None
+        self.opening = item.key
+        return "open"
+
+    def _entry_typing(self, k: str) -> str | None:
+        """Keys while typing a folder, archive or URL to add."""
+        if k == "enter":
+            text, self.entry = self.entry.strip(), None
+            if text:
+                self.opening = text
+                return "add"
+        elif k == "esc":
+            self.entry = None
+        elif k == "backspace":
+            self.entry = self.entry[:-1]
+        elif k == "space":
+            self.entry += " "
+        elif len(k) == 1 and k.isprintable():
+            self.entry += k
+        return None
+
     def _toggle_added(self, item: ItemView) -> None:
         uuid = uuid_of(item)
         if uuid in self.wanted_added:
@@ -328,6 +377,8 @@ class State:
             return None
         if self.search is not None:
             return self._typing(k)
+        if self.entry is not None:
+            return self._entry_typing(k)
         if self.confirm_quit:
             self.confirm_quit = False
             if k in ("y", "q"):
@@ -357,12 +408,15 @@ class State:
             self._move(-10_000)
         elif k in ("end", "G"):
             self._move(10_000)
+        elif k == "enter" and self.in_profiles and self.focus == ITEMS and self.item \
+                and self.item.key == ADD_KEY:
+            self.entry = ""
         elif k in ("right", "l", "tab", "enter"):
             self._right(k)
         elif k in ("left", "h", "btab", "esc", "backspace"):
             self._left()
         elif k in (" ", "space", "x"):
-            self.toggle()
+            return self.toggle()
         elif k in ("[", "]"):
             self.move(-1 if k == "[" else 1)
         elif k == "/":
