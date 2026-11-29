@@ -1,5 +1,12 @@
 """requires: things a profile needs but doesn't ship (system GTK themes, cursors,
-commands). Nothing is installed; missing pieces are reported with a hint."""
+commands). Nothing is installed; missing pieces are reported with a hint.
+
+    [requires.settings]
+    "/org/gnome/desktop/interface/color-scheme" = "why the look depends on it"
+
+names settings the profile sets (in dconf/ or [settings]) that its look depends
+on. Changing one yourself works like changing any setting (it's yours now), but
+apply, status and doctor then say what it breaks, and how to hand it back."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -18,6 +25,20 @@ def theme_dirs(pc: PlanContext, kind: str) -> list[Path]:
 
 def has_theme(pc, kind: str, name: str) -> bool:
     return any((d / name).is_dir() for d in theme_dirs(pc, kind))
+
+
+def short(key: str) -> str:
+    return key.rsplit("/", 1)[1]
+
+
+def changed_needs(info: dict | None, released) -> list[tuple[str, str, str]]:
+    """(ledger id, key, why) for each setting the applied profile depends on that you changed."""
+    needs = (info or {}).get("needs") or {}
+    return [(f"dconf-key:{k}", k, why) for k, why in needs.items() if f"dconf-key:{k}" in released]
+
+
+def changed_need_text(info: dict, key: str, why: str) -> str:
+    return f"you changed {short(key)}, which {info.get('name') or 'the profile'} depends on: {why}"
 
 
 def has_font(family: str) -> bool:

@@ -5,6 +5,7 @@ import time
 from collections import Counter
 
 from themer.commands.common import App
+from themer.modules import requires
 from themer.ops.base import op_class
 
 
@@ -38,4 +39,6 @@ def run(args) -> int:
             app.console.say(f"  {len(released)} item(s) you changed were just released")
         if ledger.released:
             app.console.say(f"  {len(ledger.released)} released item(s) (yours now; `themer reclaim`)")
+        for rid, key, why in requires.changed_needs(prof, ledger.released):
+            app.console.warn(requires.changed_need_text(prof, key, why) + f" (`themer reclaim '{rid}'`)")
         return 0

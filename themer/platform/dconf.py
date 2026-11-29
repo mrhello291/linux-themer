@@ -21,6 +21,10 @@ class DconfBackend:
         v = self.read(key)
         return v if v is not None else self.default(key)
 
+    def summary(self, key: str) -> str | None:
+        """The schema's one-line summary of a key ("Color scheme"), if a schema is known for it."""
+        return None
+
 
 def split(key: str) -> tuple[str, str]:
     path, _, name = key.rpartition("/")
@@ -52,11 +56,18 @@ class DconfCLI(DconfBackend):
 
     def default(self, key):
         """The schema's default (vendor overrides included), read from the schema itself.
+        Not `gsettings get`: that returns the current value once the key is set."""
+        schema_key = self._schema_key(key)
+        return schema_key.get_default_value().print_(True) if schema_key else None
 
-        Not `gsettings get`: that returns the current value once the key is set.
-        The schema id is guessed from the path, which is how non-relocatable
-        schemas (org.gnome.shell, extension schemas …) are laid out.
-        """
+    def summary(self, key):
+        schema_key = self._schema_key(key)
+        return (schema_key.get_summary() or None) if schema_key else None
+
+    def _schema_key(self, key):
+        """The schema key for a dconf path (Gio.SettingsSchemaKey), or None. The schema
+        id is guessed from the path, which is how non-relocatable schemas
+        (org.gnome.shell, extension schemas …) are laid out."""
         from gi.repository import Gio
         path, name = split(key)
         schema_id = path.strip("/").replace("/", ".")
@@ -69,16 +80,18 @@ class DconfCLI(DconfBackend):
         for src in sources:
             schema = src.lookup(schema_id, True) if src else None
             if schema and schema.get_path() == path and schema.has_key(name):
-                return schema.get_key(name).get_default_value().print_(True)
+                return schema.get_key(name)
         return None
 
 
 class MemoryDconf(DconfBackend):
     """dconf in a dict, for tests. `defaults` plays the role of schemas."""
 
-    def __init__(self, values: dict | None = None, defaults: dict | None = None):
+    def __init__(self, values: dict | None = None, defaults: dict | None = None,
+                 summaries: dict | None = None):
         self.values = dict(values or {})
         self.defaults = dict(defaults or {})
+        self.summaries = dict(summaries or {})
 
     def read(self, key):
         return self.values.get(key)
@@ -91,3 +104,6 @@ class MemoryDconf(DconfBackend):
 
     def default(self, key):
         return self.defaults.get(key)
+
+    def summary(self, key):
+        return self.summaries.get(key)

@@ -9,6 +9,10 @@
 
 Keys and values may use {placeholders} (see platform/placeholders.py). Every
 key is owned on its own; nothing else in dconf is touched.
+
+`themer show` lists each file's keys with what they do: a # comment right above
+a key says it in the profile's words, else GNOME's own summary of the key is used.
+Keys named in [requires] settings say that the profile's look depends on them.
 """
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ from pathlib import Path
 from themer.core.errors import ManifestError
 from themer.manifest.loader import read_toml
 from themer.manifest.toggles import Switch
-from themer.modules.base import Item, Module
+from themer.modules.base import Finding, Item, Module, Status
 from themer.modules.common import file_summary, settings_owner, tag
 from themer.ops.dconf import DconfDictOp, DconfKeyOp, DconfListOp
 from themer.platform.placeholders import Unresolved
@@ -44,6 +48,24 @@ def read_ini(path: Path) -> dict[str, str]:
         base = "/" + section.strip("/") + "/"
         for k, v in cp[section].items():
             out[base + k] = v.strip()
+    return out
+
+
+def ini_comments(path: Path) -> dict[str, str]:
+    """{full key: the # comment right above it} in a dconf-dump style file."""
+    out, section, words = {}, "", []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if s.startswith(("#", ";")):
+            words.append(s.lstrip("#; ").strip())
+        elif s.startswith("[") and s.endswith("]"):
+            section, words = "/" + s[1:-1].strip("/") + "/", []
+        elif "=" in s and section:
+            if words:
+                out[section + s.split("=", 1)[0].strip()] = " ".join(w for w in words if w)
+            words = []
+        else:
+            words = []
     return out
 
 
@@ -106,17 +128,50 @@ class Dconf(Module):
                             "theme.toml", (Switch("key", "dconf"),)))
         return out
 
-    def plan(self, pc):
-        keys: dict[str, tuple[str, str, str]] = {}      # key -> (value, where, item)
-        tomls = []
-        for item, where, f in self._files(pc.profile):
-            if f.suffix == ".toml":
-                tomls.append((item, f))
-                continue
-            for k, v in read_ini(f).items():
-                keys[k] = (v, str(f), item)
-        for k, v in pc.profile.section("settings").items():
+    def _keys(self, profile) -> dict[str, tuple[str, str, str]]:
+        """{key: (value, where, item)} for every single key the profile sets; a later file wins."""
+        keys = {}
+        for item, where, f in self._files(profile):
+            if f.suffix == ".ini":
+                for k, v in read_ini(f).items():
+                    keys[k] = (v, str(f), item)
+        for k, v in profile.section("settings").items():
             keys[k if k.startswith("/") else "/" + k] = (str(v), "[settings]", "dconf/settings")
+        return keys
+
+    def status(self, pc, item, profile):
+        """Each key the item sets, with what it does, and whether the look depends on it."""
+        if not item.key.startswith("dconf/"):
+            return None
+        keys = {k: v for k, (v, _, owner) in self._keys(profile).items() if owner == item.key}
+        if not keys:
+            return None
+        comments = {}
+        for key, where, f in self._files(profile):
+            if key == item.key and f.suffix == ".ini":
+                comments.update(ini_comments(f))
+        needs = profile.needs()
+        notes = []
+        for k, v in keys.items():
+            why = comments.get(k) or pc.dconf.summary(k) or ""
+            line = f"{k.rsplit('/', 1)[1]} = {v}" + (f": {why}" if why else "")
+            if k in needs:
+                line += f" · {profile.name} depends on it: {needs[k]}"
+                if f"dconf-key:{k}" in pc.ledger.released:
+                    line = f"! you changed it to {pc.dconf.effective(k)}. {line}"
+            notes.append(line)
+        return Status(notes=notes)
+
+    def checks(self, pc):
+        keys = self._keys(pc.profile)
+        return [Finding(self.name, "warn", k.rsplit("/", 1)[1],
+                        f"{pc.profile.name} depends on it ({why}), but nothing in the profile sets it now: a "
+                        "settings file switched off, or a typo in [requires] settings")
+                for k, why in pc.profile.needs().items() if k not in keys]
+
+    def plan(self, pc):
+        keys = self._keys(pc.profile)
+        tomls = [(item, f) for item, _, f in self._files(pc.profile) if f.suffix == ".toml"]
         ops = []
         for k, (v, where, item) in keys.items():
             op = make_op(pc, where, lambda k=k, v=v: DconfKeyOp(pc.resolver.fill(k), pc.resolver.fill(v),

@@ -17,6 +17,7 @@ from themer.commands.common import App, summary
 from themer.engine import effects, health, planner
 from themer.manifest import loader, overlay
 from themer.modules.common import ENABLED
+from themer.modules import requires
 from themer.modules.extensions import installed_folder, load_problem, metadata
 from themer.platform import gvariant as gv
 from themer.platform import shell
@@ -73,6 +74,9 @@ def run(args) -> int:
             if shell.running():
                 result.notices = exact_notices(app, profile, ops, result.notices)
         summary(app.console, result, profile.id)
+        for rid, key, why in requires.changed_needs(profile.info(), ledger.released):
+            app.console.warn(requires.changed_need_text(profile.info(), key, why)
+                             + f" (`themer reclaim '{rid}'` puts it back)")
         if before is not None:
             check(app, args, profile, before, [u for u in turning_on if u in enabled(app)], started)
             records.clear_note(app.paths)

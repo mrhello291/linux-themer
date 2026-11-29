@@ -250,9 +250,26 @@ def phase_a() -> tuple[str, dict]:
     themer("apply", "-y")
     check(dconf_read("/org/gnome/desktop/wm/preferences/button-layout") == "'appmenu:close'",
           "user's value survives a re-apply")
+    check("depends on" not in res.stdout, "a setting the look doesn't depend on is only released")
     themer("reclaim", "-y")
     check(dconf_read("/org/gnome/desktop/wm/preferences/button-layout") == "'close,minimize,maximize:'",
           "reclaim hands it back to the profile")
+
+    log("-- the user switches to light style, which Graphite depends on ([requires] settings)")
+    dconf_write("/org/gnome/desktop/interface/color-scheme", "'prefer-light'")
+    res = themer("status")
+    check("you changed color-scheme, which Graphite depends on" in res.stdout + res.stderr,
+          "status says what changing it breaks")
+    res = themer("apply", "-y")
+    check("you changed color-scheme" in res.stdout + res.stderr and "themer reclaim" in res.stdout + res.stderr,
+          "apply says it too, and how to hand it back")
+    check(dconf_read("/org/gnome/desktop/interface/color-scheme") == "'prefer-light'", "left as the user set it")
+    res = themer("doctor")
+    check("depends on" in res.stdout + res.stderr, "doctor warns about it")
+    res = themer("show", "dconf")
+    check("! you changed it to 'prefer-light'. color-scheme" in res.stdout, "the Settings area marks the key")
+    themer("reclaim", "-y")
+    check(dconf_read("/org/gnome/desktop/interface/color-scheme") == "'prefer-dark'", "reclaim puts dark back")
 
     themer("remove")
     d = diff_dconf(before_dconf, dconf_dump())
@@ -404,6 +421,21 @@ def phase_e(before_tree: dict, before_dconf: str) -> None:
     shutil.rmtree(HOME / ".config/themer/overlay")
 
 
+def profile_wallpapers() -> list[str]:
+    """The profile's own wallpapers in the order themer lists them: folders, then pictures straight
+    in wallpapers/ (so the checks hold whatever is dropped into the profile)."""
+    base = REPO / "profiles" / PROFILE / "wallpapers"
+    pics = (".jpg", ".jpeg", ".png", ".webp", ".svg", ".jxl", ".avif", ".heic", ".tif", ".tiff")
+    dirs = sorted(p.name for p in base.iterdir() if p.is_dir())
+    return dirs + sorted({p.stem for p in base.iterdir()
+                          if p.is_file() and p.suffix.lower() in pics and p.stem not in dirs})
+
+
+def unpicked(item: dict) -> bool:
+    """One of several options, not the one picked: it rightly says nothing about being applied."""
+    return item.get("pick") is not None and not item.get("on")
+
+
 def show_json() -> dict:
     res = subprocess.run(["themer", "show", "--json"], capture_output=True, text=True)
     try:
@@ -433,7 +465,7 @@ def phase_f() -> None:
     items = show_json()
     check(items.get(bms_key, {}).get("state") == "applied", f"show: {bms_key} applied")
     bad = {k: i["state"] for k, i in items.items()
-           if not i.get("group") and i["state"] not in ("applied", "nothing to do", "in use")}
+           if not i.get("group") and not unpicked(i) and i["state"] not in ("applied", "nothing to do", "in use")}
     check(not bad, "show: every item applied" + (f" (not: {bad})" if bad else ""))
     bms_applied = bms_dump()
 
@@ -491,7 +523,8 @@ def phase_f() -> None:
     check("disable" not in left and "choose" not in left, "enable: the overlay's [disable] and [choose] are gone")
     check((HOME / ".local/share/icons/Bibata-Modern-Ice/cursors").is_dir(), "enable: cursor files back")
     items = show_json()
-    check(all(i["state"] in ("applied", "nothing to do", "in use") for i in items.values() if not i.get("group")),
+    check(all(i["state"] in ("applied", "nothing to do", "in use") for i in items.values()
+              if not i.get("group") and not unpicked(i)),
           "show: all applied again")
     themer("remove")
     d = diff_dconf(before_dconf, dconf_dump())
@@ -1422,7 +1455,7 @@ def phase_n() -> None:
           "each event from the set its default names; the rest from Ocean")
     lst = HOME / ".local/share/gnome-background-properties/themer-graphite.xml"
     names = [w.findtext("name") for w in ET.parse(lst).getroot()] if lst.is_file() else []
-    check(names == ["Graphite"], f"GNOME Settings is offered Graphite's wallpaper ({names})")
+    check(names == profile_wallpapers() and "Graphite" in names, f"GNOME Settings is offered Graphite's wallpapers ({names})")
 
     log("-- yours added in the overlay")
     ov = HOME / ".config/themer/overlay" / PROFILE
@@ -1441,7 +1474,7 @@ def phase_n() -> None:
     check(dconf_read("/org/gnome/desktop/background/primary-color") == "",
           "Pair sets no colour: the one Graphite's wallpaper set is unset again")
     names = [w.findtext("name") for w in ET.parse(lst).getroot()]
-    check(names == ["Graphite", "Pair"], f"GNOME Settings is offered both ({names})")
+    check(names == profile_wallpapers() + ["Pair"], f"GNOME Settings is offered Graphite's and yours ({names})")
     themer("pick", "sounds/alert", "Chime", "--apply", "-y", quiet=True)
     check(os.readlink(snd / "bell.oga") == str(ov / "sounds/Chime/stereo/bell.oga")
           and os.readlink(snd / "bell-terminal.oga") == str(ov / "sounds/Chime/stereo/bell.oga"),

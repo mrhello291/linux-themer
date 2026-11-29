@@ -138,6 +138,8 @@ def run_show(args) -> int:
                     c.say(f"      {it.description}")
                 if it.source:
                     c.say(c.paint(f"      from {it.source}", "dim"))
+                for note in it.notes:
+                    c.say(c.paint(f"      ! {note[2:]}", "warn") if note.startswith("! ") else f"      · {note}")
     for key in cat.unknown:
         c.warn(f"switched off, but not in the profile any more: {key} (`themer enable {key}` forgets it)")
     for note in cat.notes:

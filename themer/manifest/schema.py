@@ -15,7 +15,8 @@ SECTIONS: dict[str, dict | type] = {
     "theme": {"name": str, "id": str, "version": str, "description": str, "authors": list,
               "license": str, "homepage": str, "gnome-shell": list, "extends": list},
     "requires": {"gtk-themes": list, "icon-themes": list, "cursor-themes": list,
-                 "commands": list, "fonts": list, "packages": list},
+                 "commands": list, "fonts": list, "packages": list,
+                 "settings": dict},   # settings the look depends on: {dconf key: why}
     "shell": {"default": str},   # shell/<Name>/ are the themes; default = the one used until you pick
     "gtk": {"theme": str, "mode": str, "settings": dict},   # theme: moved to gtk-3.0/settings.ini (an error says so)
     "icons": {"theme": str, "inherits": list, "pack": list, "cursor": str, "cursor-size": int,

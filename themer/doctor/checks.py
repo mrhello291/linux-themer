@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from themer.core.errors import ThemerError
 from themer.engine import planner
-from themer.modules import MODULES
+from themer.modules import MODULES, requires
 from themer.modules.base import Finding
 from themer.ops.base import OK, REPAIRABLE, UNKNOWN, op_class
 from themer.platform import shell
@@ -34,9 +34,18 @@ def ledger_findings(app, ctx) -> list[Finding]:
 
 
 def released_findings(app) -> list[Finding]:
-    return [Finding(r.get("module") or "?", "info", app.paths.show(rid.split(":", 1)[1]),
-                    f"yours now ({r.get('reason', 'changed')})", f"themer reclaim '{rid}'")
-            for rid, r in app.ledger.released.items()]
+    """Items you took over; a setting the profile depends on is a warning that says what it breaks."""
+    prof = app.ledger.profile
+    needed = {rid: (key, why) for rid, key, why in requires.changed_needs(prof, app.ledger.released)}
+    out = []
+    for rid, r in app.ledger.released.items():
+        if rid in needed:
+            out.append(Finding("requires", "warn", app.paths.show(rid.split(":", 1)[1]),
+                               requires.changed_need_text(prof, *needed[rid]), f"themer reclaim '{rid}'"))
+        else:
+            out.append(Finding(r.get("module") or "?", "info", app.paths.show(rid.split(":", 1)[1]),
+                               f"yours now ({r.get('reason', 'changed')})", f"themer reclaim '{rid}'"))
+    return out
 
 
 def drift_findings(app, pc) -> list[Finding]:

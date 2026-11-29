@@ -14,6 +14,11 @@ homepage = "https://github.com/mrhello291/linux-themer"
 gtk-themes = ["Yaru-sage-dark"]
 packages = ["yaru-theme-gtk", "gnome-shell-extensions"]
 
+# Settings the look depends on. Change one and themer leaves it as you set it,
+# but says what it breaks (`themer reclaim` hands it back).
+[requires.settings]
+"/org/gnome/desktop/interface/color-scheme" = "its shell and GTK 3 themes are dark only, so in light style they stay dark while libadwaita apps mix light parts into its dark glass"
+
 # One font per role (each a pick in `themer ui`); apps that ask for sans-serif or
 # monospace get them too. Emoji come from Noto Color Emoji (Ubuntu's own).
 [fonts]

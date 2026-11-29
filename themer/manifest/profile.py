@@ -104,7 +104,13 @@ class Profile:
                         out[p.name] = p
         return out
 
+    def needs(self) -> dict[str, str]:
+        """[requires] settings: {full dconf key: why the profile's look depends on it}."""
+        return {"/" + str(k).lstrip("/"): str(v) for k, v in self.section("requires").get("settings", {}).items()}
+
     def info(self) -> dict:
-        """What the ledger remembers about the active profile."""
+        """What the ledger remembers about the active profile (needs: so status and doctor can
+        explain a changed setting without loading the profile)."""
         return {"id": self.id, "name": self.name, "root": str(self.root),
-                "layers": [str(p) for p in self.layers], "version": self.theme.get("version")}
+                "layers": [str(p) for p in self.layers], "version": self.theme.get("version"),
+                "needs": self.needs()}
