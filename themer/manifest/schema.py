@@ -18,7 +18,8 @@ SECTIONS: dict[str, dict | type] = {
                  "commands": list, "fonts": list, "packages": list},
     "shell": {"default": str},   # shell/<Name>/ are the themes; default = the one used until you pick
     "gtk": {"theme": str, "mode": str, "settings": dict},   # theme: moved to gtk-3.0/settings.ini (an error says so)
-    "icons": {"theme": str, "inherits": list, "pack": list, "cursor": str, "cursor-size": int},
+    "icons": {"theme": str, "inherits": list, "pack": list, "cursor": str, "cursor-size": int,
+              "prefer": dict},       # prefer: {icon name: pack} exceptions to "the first that has it wins"
     "fonts": {"interface": str, "document": str, "monospace": str, "titlebar": str,
               "hinting": str, "antialiasing": str, "scaling": ANY},
     "font": list,
@@ -36,10 +37,12 @@ SECTIONS: dict[str, dict | type] = {
     "disable": {"items": list},   # overlay.toml only: items the user switched off
     "add": {"extensions": list},  # overlay.toml only: installed extensions the user added
     "resolve": dict,              # overlay.toml only: {uuid: choice} answers to extension conflicts
-    "choose": dict,               # overlay.toml only: {area: name}, the one picked where one of several is used
+    "choose": dict,               # overlay.toml only: {group: name}, the one picked where one of several is used
+    "order": dict,                # overlay.toml only: {area: [names]}, your order (icon packs, first first)
+    "prefer": dict,               # overlay.toml only: {icon name: pack}, an icon from a pack that wouldn't win
 }
 
-OVERLAY_ONLY = ("disable", "add", "resolve", "choose")
+OVERLAY_ONLY = ("disable", "add", "resolve", "choose", "order", "prefer")
 RENAMED_SECTIONS = {"hooks": "scripts"}     # hooks/ became scripts/<name>/
 RESOLVE_CHOICES = ("mine", "profile", "off", "keep")
 
@@ -49,7 +52,7 @@ ITEM_KEYS = {
     "extension": {"uuid": str, "source": str, "version": ANY, "enable": bool, "build": str,
                   "subdir": str, "prefer": str, "remove": bool, "description": str},
     "icons.pack": {"name": str, "source": str, "sha256": str, "strip": int, "steps": list,
-                   "kind": str, "remove": bool, "description": str},
+                   "kind": str, "remove": bool, "description": str, "variants": list},
 }
 
 
@@ -82,6 +85,14 @@ def validate(data: dict, file: Path, overlay: bool = False) -> None:
             for area, picked in value.items():
                 if not isinstance(picked, str):
                     raise ManifestError(f"{file}: [choose] {area} should be a name in quotes")
+        if section == "order":
+            for area, names in value.items():
+                if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+                    raise ManifestError(f"{file}: [order] {area} should be a list of names in quotes")
+        if section == "prefer":
+            for icon, pack in value.items():
+                if not isinstance(pack, str):
+                    raise ManifestError(f"{file}: [prefer] {icon} should be a pack's name in quotes")
         spec = SECTIONS.get(section)
         if section in RENAMED_SECTIONS:
             raise ManifestError(f"{file}: [{section}] is now [{RENAMED_SECTIONS[section]}]")

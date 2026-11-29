@@ -45,8 +45,10 @@ class Item:
                machine, not part of the profile: switching it on adds it to the
                overlay's [add]), "incompatible" (clashes, can't run here)
     addable    switching it on/off adds it to / takes it out of the overlay's [add]
-    pick       in an area that uses one of several (the shell theme): the name this item
-               is picked by, stored in the overlay's [choose] <area> = "<name>"
+    pick       one of several of which one is used (a shell theme, a pointer): the name it's
+               picked by, stored in the overlay's [choose] <pick_group> = "<name>"
+    pick_group which group of picks it belongs to, its [choose] key; "" means the area's
+               name. An area can have several groups (Icons: the pointer, each pack's variant)
     check      a row that reports how far the theme reaches something (snap apps) and
                changes nothing itself; its state comes from Module.status()
     """
@@ -60,10 +62,15 @@ class Item:
     addable: bool = False
     pick: str | None = None
     check: bool = False
+    pick_group: str = ""
 
     @property
     def module(self) -> str:
         return self.key.split("/", 1)[0]
+
+    @property
+    def choose_key(self) -> str:
+        return self.pick_group or self.module
 
 
 @dataclass
@@ -71,6 +78,7 @@ class Status:
     """What a module can say about one item beyond its changes (Module.status)."""
     state: str | None = None     # shown when the item changes nothing: "not installed here", a check's result
     notes: list[str] = field(default_factory=list)    # facts for its details; "! …" ones are warnings
+    summary: str = ""            # one short fact shown after the state: "supplies 11,679 of 16,328"
 
 
 @dataclass
@@ -120,19 +128,24 @@ class Module:
         no desktop state, so it's cheap and works offline."""
         return []
 
-    def picked(self, profile: Profile, paths: Paths) -> str | None:
-        """For an area that uses one of several items: the name in use (the overlay's
-        [choose] pick, or the profile's default). None for every other area."""
-        return None
+    def picks(self, profile: Profile, paths: Paths) -> dict[str, tuple[str | None, str | None]]:
+        """For each group of "one of several" in the area: {its [choose] key: (the name in
+        use, the one used when nothing is picked)}. Empty for areas without picks."""
+        return {}
 
-    def pick_default(self, profile: Profile, paths: Paths) -> str | None:
-        """What's used when nothing is picked (None for areas without picks)."""
-        return None
-
-    def running(self, dconf: DconfBackend) -> str | None:
-        """For an area of picks: the one the desktop uses right now, whoever set it
+    def running(self, dconf: DconfBackend, group: str) -> str | None:
+        """For a group of picks: the one the desktop uses right now, whoever set it
         (None when that can't be told)."""
         return None
+
+    def group_titles(self, profile: Profile, paths: Paths) -> dict[str, str]:
+        """Headings for the item groups this area uses besides the shared ones."""
+        return dict(self.groups)
+
+    def movable(self, profile: Profile, paths: Paths) -> list[str]:
+        """Keys of the items whose order the person can change (`[` `]` in themer ui), in
+        the order in effect. Empty for areas where order doesn't matter."""
+        return []
 
     def status(self, pc: PlanContext, item: Item, profile: Profile) -> Status | None:
         """Facts about an item that its changes don't show: which copies of an app are

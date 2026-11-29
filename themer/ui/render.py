@@ -33,6 +33,8 @@ HELP = [
     ("→ ← Tab", "areas · items · details"),
     ("Enter", "show what the item changes"),
     ("Space  x", "switch the area or item off / on, or pick it"),
+    ("[  ]", "move an icon pack up / down: the first that has an icon wins"),
+    ("/", "find an icon: which packs have it, which wins; 1-9 takes it from one"),
     ("s", "save the switches to your overlay"),
     ("a", "save, then apply the profile (asks first)"),
     ("u", "drop unsaved switches"),
@@ -176,10 +178,12 @@ def draw(scr, st: State) -> None:
 
 def area_tag(st: State, area) -> str:
     """What the sidebar shows after an area's name: how many parts the profile (and you) have
-    in it, not everything installed, the clashes it keeps off or its checks."""
+    in it, not everything installed, the clashes it keeps off, its checks, or what themer builds."""
     return str(sum(1 for i in area.items
-                   if i.group not in ("installed", "incompatible") and not i.check
-                   and not i.key.startswith("extensions/off:")))
+                   if i.group not in ("installed", "incompatible") and not i.check and not i.locked
+                   and not i.key.startswith("extensions/off:")
+                   and not i.group.startswith("variants:")      # a pack's variants: it's counted once
+                   and i.pick != "yours"))                       # "leave the pointer as it is"
 
 
 def _areas(scr, st, y, x, h, w):
@@ -208,11 +212,12 @@ def _items(scr, st, y, x, h, w):
         scr.put(y + h - 2, x + 2, clip(f"! couldn't work out its changes: {area.error}", inner - 2), "warn")
     rows = h - 2 - (1 if area.error else 0)
     state_w = 20
-    title_w = max(min(max(len(i.title) for i in area.items) + 2, inner - state_w - 6), 8)
+    items = st.items
+    title_w = max(min(max(len(i.title) for i in items) + 2, inner - state_w - 6), 8)
     lines: list[tuple[str, int]] = []          # ("group", -1) headings and ("item", index) rows
-    grouped = any(i.group for i in area.items)
+    grouped = any(i.group for i in items) or "" in area.groups
     group = None if grouped else ""
-    for i, item in enumerate(area.items):
+    for i, item in enumerate(items):
         if item.group != group:
             group = item.group
             lines.append((area.groups.get(group) or GROUP_TITLES.get(group) or
@@ -227,7 +232,7 @@ def _items(scr, st, y, x, h, w):
         if i < 0:
             scr.put(y + 1 + n, x + 2, clip(heading, inner - 2), "title")
             continue
-        item = area.items[i]
+        item = items[i]
         on = st.item_on(item, area)
         text, style = item_state(st, item)
         line = f" {item_mark(st, item, area)} {clip(item.title, title_w).ljust(title_w)} "
@@ -236,9 +241,15 @@ def _items(scr, st, y, x, h, w):
         scr.put(y + 1 + n, x + 1, line.ljust(inner)[:inner], row_style)
         scr.put(y + 1 + n, x + 1 + len(line), clip(text, inner - len(line) - 1),
                 row_style if row_style == "sel" else style)
+        if item.summary and len(line) + max(len(text), state_w) + 3 < inner:
+            at = len(line) + max(len(text), state_w) + 2
+            scr.put(y + 1 + n, x + 1 + at, clip(item.summary, inner - at - 1),
+                    row_style if row_style == "sel" else "dim")
 
 
 def _details(scr, st, y, x, h, w):
+    if st.search is not None or (st.found and st.focus == DETAILS):
+        return _lookup(scr, st, y, x, h, w)
     item = st.item
     box(scr, y, x, h, w, item.title if item else "Details", st.focus == DETAILS)
     if not item:
@@ -255,6 +266,8 @@ def _details(scr, st, y, x, h, w):
         warn = note.startswith("! ")
         for n, ln in enumerate(textwrap.wrap(note.removeprefix("! "), inner - 2)):
             lines.append((("! " if warn else "· ") + ln if n == 0 else "  " + ln, "warn" if warn else ""))
+    if item.summary:
+        lines.append((item.summary, ""))
     text, style = item_state(st, item)
     lines.append((f"state: {text}" + ("   (a check: it changes nothing)" if item.check else
                                        "   (always part of its area)" if item.locked else ""), style))
@@ -287,14 +300,55 @@ def _details(scr, st, y, x, h, w):
         scr.put(y + h - 1, x + w - len(more) - 2, more, "dim")
 
 
+def _lookup(scr, st, y, x, h, w):
+    """Typing an icon name after /, or what the lookup found: who has it, who wins."""
+    box(scr, y, x, h, w, "Find an icon", True)
+    inner = w - 4
+    if st.search is not None:
+        lines = [(f"Icon name: {st.search}▏", "title"), ("", ""),
+                 ("Enter looks it up · Esc cancels", "dim"),
+                 ("Names are what apps ask for: firefox, org.gnome.Nautilus, folder-symbolic …", "dim")]
+    else:
+        f = st.found
+        name = f["name"]
+        lines = [(f"{name}: the first that has it wins" if f["found"] else
+                  f"{name}: none of the profile's icons or packs has it", "title"), ("", "")]
+        mine = st.wanted_prefer.get(name)
+        n = 0
+        for r in f["rows"]:
+            if not r["has"]:
+                lines.append((f"     {r['source']:<26} doesn't have it", "dim"))
+                continue
+            n += 1
+            wins = (r["pack"] == mine) if name in st.wanted_prefer else r["wins"]
+            note = []
+            if wins:
+                note.append("wins" + (" (your exception)" if name in st.wanted_prefer or r["exception"] else ""))
+            if mine is not None and mine != st.saved_prefer.get(name) and r["pack"] == mine:
+                note.append("not saved yet")
+            sizes = r.get("sizes") or ", ".join(r["files"][:1])
+            lines.append((f"  {n}  {'✓' if wins else ' '} {r['source']:<24} {sizes:<20} {' · '.join(note)}",
+                          "ok" if wins else ""))
+        lines.append((f"     then {', '.join(f['fallbacks'])} (fallbacks)", "dim"))
+        lines += [("", ""), ("1-9 takes it from that one (an exception) · 0 drops your exception · "
+                             "/ finds another · ← back", "dim")]
+        if st.wanted_prefer != st.saved_prefer:
+            lines.append(("Shown as saved, with your unsaved exception marked", "dim"))
+    for n, (ln, style) in enumerate(lines[:h - 2]):
+        scr.put(y + 1 + n, x + 2, clip(ln, inner), style)
+
+
 def _status(scr, st, y, cols):
     off, on = st.pending()
     if st.message:
         text, style = st.message, "warn" if st.confirm_quit else "info"
-    elif off or on or st.decided() or st.picks_changed():
+    elif st.dirty:
         parts = ([f"{len(off)} off"] if off else []) + ([f"{len(on)} back on"] if on else []) + \
                 ([f"{len(st.decided())} decided"] if st.decided() else []) + \
-                ([f"{len(st.picks_changed())} picked"] if st.picks_changed() else [])
+                ([f"{len(st.picks_changed())} picked"] if st.picks_changed() else []) + \
+                (["order changed"] if st.orders_changed() else []) + \
+                ([f"{len(st.prefers_changed())} exception{'s' if len(st.prefers_changed()) != 1 else ''}"]
+                 if st.prefers_changed() else [])
         text, style = f"Unsaved: {', '.join(parts)} · s save · a save & apply · u undo", "warn"
     else:
         text, style = "Space switch · Enter details · a apply · ? keys and marks · q quit", "dim"

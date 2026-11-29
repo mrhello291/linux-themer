@@ -10,7 +10,9 @@ an item the user switched off disappears from planning (see manifest/toggles.py)
 `disabled` holds the item keys from the overlay's [disable] table, as written;
 `added` the extension uuids from its [add] table (each also becomes an
 [[extension]] with source = "installed" in the manifest); `chosen` its [choose]
-table: in an area that uses one of several (the shell theme), the one picked.
+table: where one of several is used (the shell theme, the pointer), the one
+picked; `order` its [order] table (icon packs, first first) and `prefer` its
+[prefer] table (one icon taken from a pack other than the one that would win).
 """
 from __future__ import annotations
 
@@ -31,7 +33,10 @@ class Profile:
     disabled: tuple[str, ...] = ()
     added: tuple[str, ...] = ()
     resolve: dict = field(default_factory=dict)     # the overlay's [resolve]: {uuid: choice}
-    chosen: dict = field(default_factory=dict)      # the overlay's [choose]: {area: name}
+    chosen: dict = field(default_factory=dict)      # the overlay's [choose]: {group: name}
+    order: dict = field(default_factory=dict)       # the overlay's [order]: {area: [names, first first]}
+    prefer: dict = field(default_factory=dict)      # the overlay's [prefer]: {icon name: pack}
+    added_packs: tuple[str, ...] = ()               # [[icons.pack]] names only the overlay has
 
     # --- metadata ---------------------------------------------------------
     @property

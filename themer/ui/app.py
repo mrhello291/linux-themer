@@ -27,6 +27,7 @@ class Session(Protocol):
     def catalog(self) -> Catalog: ...
     def save(self, st: State) -> str: ...       # returns where it saved, for the status line
     def apply(self) -> int: ...                 # in the normal terminal: preview, ask, apply
+    def find(self, name: str) -> dict: ...      # an icon's lookup (modules/icons.py lookup)
 
 
 def run(session: Session, snapshot_size: str | None = None, keys: str = "") -> int:
@@ -70,6 +71,8 @@ def snapshot(session: Session, size: str, keys: str) -> int:
             session.save(st)
             st.reload(session.catalog())
             st.message = "Saved"
+        elif action == "find":
+            _find(st, session)
     scr = TextScreen(rows, cols)
     draw(scr, st)
     print(scr.text())
@@ -102,12 +105,24 @@ def _loop(win, st: State, session: Session) -> str:
             st.message = f"Saved in {where} · a applies it"
             if action == "save-quit":
                 return "quit"
+        elif action == "find":
+            st.message = f"Looking up {st.query}…"
+            scr.redraw(st)
+            _find(st, session)
         elif action == "refresh":
             st.message = "Reading…"
             scr.redraw(st)
             st.reload(session.catalog())
         elif action in ("quit", "apply"):
             return action
+
+
+def _find(st: State, session: Session) -> None:
+    try:
+        st.found = session.find(st.query)
+        st.message = ""
+    except ThemerError as e:
+        st.found, st.message = None, f"couldn't look it up: {e}"
 
 
 def key_name(ch) -> str:

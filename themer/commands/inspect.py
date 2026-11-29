@@ -14,10 +14,12 @@ Switching only edits ~/.config/themer/overlay/<profile>/overlay.toml; the next
 from __future__ import annotations
 
 import argparse
+import io
 import json
 
 from themer.commands import apply as apply_cmd
 from themer.commands.common import App
+from themer.core.console import Console
 from themer.core.errors import ThemerError
 from themer.inspect import view
 from themer.manifest import loader, overlay
@@ -66,8 +68,9 @@ def add_parsers(sub):
         p.add_argument("--apply", action="store_true", help="apply the profile right away")
         p.add_argument("-y", "--yes", action="store_true", help="answer yes to questions")
         p.set_defaults(func=run_switch, on=on)
-    p = sub.add_parser("pick", help="pick the one in use where the profile has several (a shell theme)")
-    p.add_argument("area", help="the area: shell")
+    p = sub.add_parser("pick", help="pick the one in use where the profile has several (a shell theme, "
+                                    "the pointer, a pack's variant)")
+    p.add_argument("area", help="what to pick: shell, cursor, icons/<pack>, or an area to list its picks")
     p.add_argument("name", nargs="?", help="what to pick; leave out to list the choices")
     p.add_argument("-p", "--profile", help="profile (default: the applied one)")
     p.add_argument("--apply", action="store_true", help="apply the profile right away")
@@ -125,7 +128,8 @@ def run_show(args) -> int:
                           f"{label}{rec}")
                 continue
             state = c.paint(f"{it.state:<26}", STATE_STYLE.get(it.state, "dim"))
-            c.say(f"  {mark} {it.title:<{width}}  {state}" + c.paint(it.key, "dim"))
+            c.say(f"  {mark} {it.title:<{width}}  {state}" + c.paint(it.key, "dim")
+                  + (c.paint(f"  · {it.summary}", "dim") if it.summary else ""))
             if args.what:
                 if it.description:
                     c.say(f"      {it.description}")
@@ -154,6 +158,8 @@ def _show_item(app, cat, key: str) -> int:
         c.say(c.paint(f"  from {it.source}", "dim"))
     for note in it.notes:
         c.say(c.paint(f"  ! {note[2:]}", "warn") if note.startswith("! ") else f"  · {note}")
+    if it.summary:
+        c.say(f"  {it.summary}")
     c.say(f"  state: {c.paint(it.state, STATE_STYLE.get(it.state, 'dim'))}"
           + ("  (a check: it changes nothing)" if it.check else "  (always part of its area)" if it.locked else ""))
     if it.changes:
@@ -163,6 +169,10 @@ def _show_item(app, cat, key: str) -> int:
     elif not it.check:
         c.say("  changes: none" + (" (switched off)" if not it.on else ""))
     return 0
+
+
+def quiet_console() -> Console:
+    return Console(stream=io.StringIO(), color=False)
 
 
 # --- enable / disable ------------------------------------------------------------
@@ -189,7 +199,7 @@ def switch(app: App, ref: str | None, keys: list[str], on: bool) -> tuple[str, l
                               f"switch the area off instead: themer disable {key.split('/', 1)[0]}")
         if it and it.pick is not None:
             raise ThemerError(f"{it.title} is one of several, of which one is used: "
-                              f"`themer pick {it.module} {it.pick}` picks it")
+                              f"`themer pick {it.choose_key} {it.pick}` picks it")
         if it and it.group == "installed" and not on:
             raise ThemerError(f"{it.title} isn't part of {profile.name}, so themer leaves it as you have it")
         if not it and key not in BY_NAME and not (on and key in disabled):
@@ -243,21 +253,44 @@ def apply_args(args, profile: str) -> argparse.Namespace:
 
 
 # --- pick ----------------------------------------------------------------------------
+def pick_groups(app: App, profile) -> dict[str, tuple]:
+    """{[choose] key: (module, [items])} for every group of picks the profile has."""
+    out: dict[str, tuple] = {}
+    for module in BY_NAME.values():
+        for it in module.items(profile, app.paths):
+            if it.pick is not None:
+                out.setdefault(it.choose_key, (module, []))[1].append(it)
+    return out
+
+
+def _group_of(groups: dict, what: str) -> str:
+    """The group `what` names: its [choose] key, or an area with exactly one group."""
+    if what in groups:
+        return what
+    in_area = [g for g, (m, _) in groups.items() if m.name == what]
+    if len(in_area) == 1:
+        return in_area[0]
+    if in_area:
+        raise ThemerError(f"{what} has several things to pick: {', '.join(in_area)} (`themer pick <one> <name>`)")
+    raise ThemerError(f"nothing to pick called {what!r} (there is: {', '.join(groups) or 'nothing'})")
+
+
 def pick(app: App, ref: str | None, area: str, name: str) -> tuple[str, bool]:
-    """Pick name in area (the overlay's [choose]). Returns (profile id, whether it changed)."""
+    """Pick name in a group of picks, named by its [choose] key or its area (the overlay's
+    [choose]). Returns (profile id, whether it changed)."""
     profile = load(app, ref)
-    module = BY_NAME.get(area)
-    names = [i.pick for i in module.items(profile, app.paths) if i.pick is not None] if module else []
-    if not names:
-        raise ThemerError(f"{area!r} has nothing to pick in {profile.id} (`themer pick shell` lists themes)")
+    groups = pick_groups(app, profile)
+    group = _group_of(groups, area)
+    module, items = groups[group]
+    names = [i.pick for i in items]
     match = name if name in names else next((n for n in names if n.lower() == name.lower()), None)
     if match is None:
-        raise ThemerError(f"no {module.title.lower()} {name!r} in {profile.id} (choices: {', '.join(names)})")
+        raise ThemerError(f"no {name!r} to pick for {group} in {profile.id} (choices: {', '.join(names)})")
     chosen = dict(profile.chosen)
-    if match == module.pick_default(profile, app.paths):
-        chosen.pop(area, None)          # the default: nothing to keep in the overlay
+    if match == module.picks(profile, app.paths).get(group, (None, None))[1]:
+        chosen.pop(group, None)         # the default: nothing to keep in the overlay
     else:
-        chosen[area] = match
+        chosen[group] = match
     if chosen == profile.chosen:
         return profile.id, False
     f = app.paths.overlay(profile.id) / loader.OVERLAY_MANIFEST
@@ -269,20 +302,24 @@ def run_pick(args) -> int:
     app = App(args)
     c = app.console
     if not args.name:
-        cat = view.build(app, load(app, args.profile))
-        area = cat.area(args.area)
-        if not area or area.picked is None:
-            raise ThemerError(f"{args.area!r} has nothing to pick (areas with picks: "
-                              f"{', '.join(a.name for a in cat.areas if a.picked is not None) or 'none'})")
-        c.heading(f"{area.title} · {cat.profile_name}: one is used")
-        picks = [i for i in area.items if i.pick is not None]
-        width = max(len(i.title) for i in picks)
-        for it in picks:
-            tag = "  (the profile's default)" if it.pick == area.pick_default else ""
-            c.say(f"  {item_mark(it)} {it.title:<{width}}  "
-                  + c.paint(f"{it.state:<26}", STATE_STYLE.get(it.state, "dim"))
-                  + c.paint(("in your overlay" if it.group == "added" else "") + tag, "dim"))
-        c.say(c.paint(f"\n`themer pick {args.area} <name>` picks one.", "dim"))
+        profile = load(app, args.profile)
+        groups = pick_groups(app, profile)
+        wanted = [args.area] if args.area in groups else [g for g, (m, _) in groups.items() if m.name == args.area]
+        if not wanted:
+            raise ThemerError(f"nothing to pick called {args.area!r} (there is: {', '.join(groups) or 'nothing'})")
+        cat = view.build(app, profile)
+        for group in wanted:
+            area = cat.area(groups[group][0].name)
+            picks = [i for i in area.items if i.pick is not None and i.pick_group == group]
+            default = (area.picks.get(group) or (None, None))[1]
+            c.heading(f"{area.title} · {group} · {cat.profile_name}: one is used")
+            width = max(len(i.title) for i in picks)
+            for it in picks:
+                tag = "  (the profile's default)" if it.pick == default else ""
+                c.say(f"  {item_mark(it)} {it.title:<{width}}  "
+                      + c.paint(f"{it.state:<26}", STATE_STYLE.get(it.state, "dim"))
+                      + c.paint(("in your overlay" if it.group == "added" else "") + tag, "dim"))
+            c.say(c.paint(f"`themer pick {group} <name>` picks one.", "dim"))
         return 0
     pid, changed = pick(app, args.profile, args.area, args.name)
     if not changed:
@@ -314,11 +351,19 @@ class Session:
         app = App(self.args)
         f = app.paths.overlay(self.profile_id) / loader.OVERLAY_MANIFEST
         f.parent.mkdir(parents=True, exist_ok=True)
-        overlay.write(f, st.wanted, st.wanted_added, st.wanted_resolve, st.wanted_chosen)
+        overlay.write(f, st.wanted, st.wanted_added, st.wanted_resolve, st.wanted_chosen,
+                      st.wanted_order, st.wanted_prefer)
         for uuid in st.wanted_added:
             if uuid not in st.saved_added:
                 records.forget_failure(app.paths, uuid)
         return app.paths.show(f)
+
+    def find(self, name: str) -> dict:
+        from themer.modules import icons
+        app = App(self.args)
+        app.offline = True                  # a lookup never downloads; packs not built yet are skipped
+        profile = app.load_profile(self.ref)
+        return icons.lookup(app.plan_context(profile, console=quiet_console()), name)
 
     def apply(self) -> int:
         a = apply_args(self.args, self.ref)

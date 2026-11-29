@@ -27,6 +27,10 @@ RENAMED_KEYS = {
 }
 
 
+# switches that became picks: the [disable] key, and the [choose] it means now
+SWITCHES_NOW_PICKS = {"icons/cursor": ("cursor", "yours")}    # the pointer off = leave yours alone
+
+
 def renamed(keys) -> list[str]:
     out = []
     for k in keys:
@@ -101,6 +105,9 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
     added: list[str] = []
     resolve: dict[str, str] = {}
     chosen: dict[str, str] = {}
+    order: dict[str, list[str]] = {}
+    prefer: dict[str, str] = {}
+    added_packs: list[str] = []
     if with_overlay:
         ov = paths.overlay(pid)
         if ov.is_dir():
@@ -113,13 +120,22 @@ def load(ref: str, paths: Paths, config: dict, with_overlay: bool = True) -> Pro
                 added = [str(u) for u in top.pop("add", {}).get("extensions", [])]
                 resolve = {str(k): str(v) for k, v in top.pop("resolve", {}).items()}
                 chosen = {str(k): str(v) for k, v in top.pop("choose", {}).items()}
+                order = {str(k): [str(n) for n in v] for k, v in top.pop("order", {}).items()}
+                prefer = {str(k): str(v) for k, v in top.pop("prefer", {}).items()}
+                for k in [k for k in disabled if k in SWITCHES_NOW_PICKS]:
+                    disabled.remove(k)
+                    group, value = SWITCHES_NOW_PICKS[k]
+                    chosen.setdefault(group, value)
+                had = {p.get("name") for p in manifest.get("icons", {}).get("pack", [])}
+                added_packs = [p["name"] for p in top.get("icons", {}).get("pack", [])
+                               if p.get("name") and p["name"] not in had and not p.get("remove")]
                 manifest = merge(manifest, top)
     added = list(dict.fromkeys(added))
     if added:
         manifest = add_extensions(manifest, added)
     return Profile(id=pid, root=root, manifest=manifest, layers=layers, lock=lock,
                    disabled=tuple(dict.fromkeys(disabled)), added=tuple(added), resolve=resolve,
-                   chosen=chosen)
+                   chosen=chosen, order=order, prefer=prefer, added_packs=tuple(added_packs))
 
 
 def add_extensions(manifest: dict, uuids: list[str]) -> dict:

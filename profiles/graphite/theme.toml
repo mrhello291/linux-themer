@@ -49,19 +49,22 @@ theme = "Graphite"           # combined: icons/overrides + aliases, then the pac
 inherits = ["Adwaita", "hicolor"]
 cursor = "Bibata-Modern-Ice"
 
-# Colloid's "-Grey" + "-Dark" variant, made with the same edits Colloid's install.sh
-# makes, written as build steps (its script is never run). Not named "Colloid-…" on
-# purpose: snapd prefix-matches theme names and would keep offering a Colloid snap.
+# Colloid's "-Grey" variant, made with the same edits Colloid's install.sh makes,
+# written as build steps (its script is never run). Dark (the default) adds its
+# "-Dark" edits: dark-theme folders and light symbolic icons; Light leaves them out.
+# Not named "Colloid-…" on purpose: snapd prefix-matches theme names and would keep
+# offering a Colloid snap.
 [[icons.pack]]
 name = "Graphite-Colloid"
-description = "Colloid icons in grey, with dark-theme folders; built from source, its install script is never run"
+description = "Colloid icons in grey; built from source, its install script is never run"
+variants = ["Dark", "Light"]
 source = "https://api.github.com/repos/vinceliuice/Colloid-icon-theme/tarball/ceac6608ecd0"
 sha256 = "dde53f5486a2ce888e40daccd026b342f0d2227643f7dc4d96ac47ec1c0b9640"
 strip = 1
 steps = [
   { copy = "src", to = "." },
   { copy = "links", to = "." },
-  { copy = "dark/*.svg", to = "places/scalable" },          # dark-theme place icons
+  { copy = "dark/*.svg", to = "places/scalable", variant = "Dark" },   # dark-theme place icons
   { copy = "notint/*.svg", to = "places/scalable" },        # untinted folders…
   { replace = ["#60c0f0", "#888888"], in = "places/scalable/*.svg", follow = true },   # …in grey
   { replace = ["#363636", "#dedede"], in = [
@@ -73,13 +76,14 @@ steps = [
       "actions/symbolic/**/*.svg", "apps/symbolic/**/*.svg", "categories/symbolic/**/*.svg",
       "devices/symbolic/**/*.svg", "emblems/symbolic/**/*.svg", "mimetypes/symbolic/**/*.svg",
       "places/symbolic/**/*.svg", "status/symbolic/**/*.svg",
-  ] },                                                       # light symbolic icons on dark
+  ], variant = "Dark" },                                     # light symbolic icons on dark
   { index = { Name = "Graphite-Colloid", Inherits = "Adwaita,hicolor" } },
 ]
 
-# The cursor: Bibata's prebuilt release, used as-is.
+# The pointer: Bibata's prebuilt release, used as-is.
 [[icons.pack]]
 name = "Bibata-Modern-Ice"
+kind = "cursor"
 description = "The Bibata Modern Ice cursor, prebuilt release used as-is"
 source = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Ice.tar.xz"
 strip = 1

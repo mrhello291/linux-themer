@@ -19,6 +19,14 @@
 
     [choose]                            # where the profile has several and one is used: your pick
     shell = "Graphite-Solid"            # one of the profile's shell themes (shell/<Name>/)
+    cursor = "Bibata-Modern-Classic"    # the pointer ("yours": leave it as you have it)
+    "icons/Graphite-Colloid" = "Light"  # a pack's variant
+
+    [order]                             # your order, first first: the first that has an icon wins
+    icons = ["Numix-Circle", "Graphite-Colloid"]
+
+    [prefer]                            # one icon from a pack that wouldn't win it
+    firefox = "Graphite-Colloid"
 
 The file may hold anything else an overlay can (extra [[extension]] tables,
 settings, comments). Writing touches only these tables and keeps the rest
@@ -66,6 +74,14 @@ def read_chosen(path: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in _load(path).get("choose", {}).items()}
 
 
+def read_order(path: Path) -> dict[str, list[str]]:
+    return {str(k): [str(n) for n in v] for k, v in _load(path).get("order", {}).items()}
+
+
+def read_prefer(path: Path) -> dict[str, str]:
+    return {str(k): str(v) for k, v in _load(path).get("prefer", {}).items()}
+
+
 def read_resolve(path: Path) -> dict[str, str]:
     """The [resolve] answers: {uuid: choice}."""
     return {str(k): str(v) for k, v in _load(path).get("resolve", {}).items()}
@@ -106,8 +122,10 @@ def _set(text: str, name: str, values) -> str:
 
 
 def render(text: str, keys: list[str], added: list[str] | None = None,
-           resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None) -> str:
-    """text with its [disable] table listing keys ([add], [resolve], [choose] too, when given)."""
+           resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None,
+           order: dict | None = None, prefer: dict | None = None) -> str:
+    """text with its [disable] table listing keys ([add], [resolve], [choose], [order],
+    [prefer] too, when given)."""
     out = _set(text, "disable", keys)
     if added is not None:
         out = _set(out, "add", added)
@@ -115,6 +133,10 @@ def render(text: str, keys: list[str], added: list[str] | None = None,
         out = _set(out, "resolve", resolve)
     if chosen is not None:
         out = _set(out, "choose", chosen)
+    if order is not None:
+        out = _set(out, "order", {k: v for k, v in order.items() if v})
+    if prefer is not None:
+        out = _set(out, "prefer", prefer)
     out = re.sub(r"\n{3,}", "\n\n", out)
     try:
         tomllib.loads(out)
@@ -124,16 +146,18 @@ def render(text: str, keys: list[str], added: list[str] | None = None,
 
 
 def write(path: Path, keys: list[str], added: list[str] | None = None,
-          resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None) -> None:
-    """Save the [disable] keys, and [add] / [resolve] / [choose] when given (None keeps them)."""
+          resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None,
+          order: dict | None = None, prefer: dict | None = None) -> None:
+    """Save the [disable] keys, and the other tables when given (None keeps them)."""
     text = path.read_text() if path.is_file() else ""
-    if not keys and not added and not resolve and not chosen and not text:
+    if not keys and not added and not resolve and not chosen and not order and not prefer and not text:
         return
-    atomic_write(path, render(text, keys, added, resolve, chosen))
+    atomic_write(path, render(text, keys, added, resolve, chosen, order, prefer))
 
 
 def update(path: Path, disabled: list[str] | None = None, added: list[str] | None = None,
-           resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None) -> None:
+           resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None,
+           order: dict | None = None, prefer: dict | None = None) -> None:
     """Change some tables, keep the others as they are."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    write(path, read(path) if disabled is None else disabled, added, resolve, chosen)
+    write(path, read(path) if disabled is None else disabled, added, resolve, chosen, order, prefer)

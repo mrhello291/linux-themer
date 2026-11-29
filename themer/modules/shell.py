@@ -102,13 +102,14 @@ class Shell(Module):
                             pick=t.name))
         return out
 
-    def picked(self, profile, paths):
-        return pick_of(profile, themes(profile, paths))
+    def picks(self, profile, paths):
+        found = themes(profile, paths)
+        return {AREA: (pick_of(profile, found), default_of(profile, found))}
 
     def pick_default(self, profile, paths):
         return default_of(profile, themes(profile, paths))
 
-    def running(self, dconf):
+    def running(self, dconf, group):
         text = dconf.effective(NAME_KEY)
         try:
             return gv.parse(text).get_string() if text else ""

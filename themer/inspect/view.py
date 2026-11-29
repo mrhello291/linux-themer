@@ -65,9 +65,11 @@ class ItemView:
     recommended: str = ""
     question: str = ""
     why: str = ""
-    pick: str | None = None    # in an area that uses one of several: the name it's picked by
+    pick: str | None = None    # one of several of which one is used: the name it's picked by
+    pick_group: str = ""       # … and its group's [choose] key ("shell", "cursor" …)
     check: bool = False        # a row that reports how far the theme reaches something; changes nothing
     notes: list = field(default_factory=list)       # facts from its module ("found as a Flatpak"); "! …" warns
+    summary: str = ""          # a short fact shown after its state ("supplies 11,679 of 16,328")
 
     @property
     def area(self) -> str:
@@ -82,9 +84,18 @@ class AreaView:
     on: bool
     items: list[ItemView]
     error: str = ""
-    picked: str | None = None          # areas that use one of several: the one in use (saved pick or default)
-    pick_default: str | None = None    # … and the one used when nothing is picked
+    picks: dict = field(default_factory=dict)      # {[choose] key: [the one in use, the default]}
     groups: dict = field(default_factory=dict)     # headings for groups only this area has
+    order: list = field(default_factory=list)      # keys of the items that can be moved, in order
+
+    @property
+    def picked(self) -> str | None:
+        """The pick in use in the group named after the area (the shell theme)."""
+        return (self.picks.get(self.name) or (None, None))[0]
+
+    @property
+    def pick_default(self) -> str | None:
+        return (self.picks.get(self.name) or (None, None))[1]
 
 
 @dataclass
@@ -100,6 +111,8 @@ class Catalog:
     added: list[str] = field(default_factory=list)     # the overlay's [add] extensions
     resolve: dict = field(default_factory=dict)        # the overlay's [resolve] answers
     chosen: dict = field(default_factory=dict)         # the overlay's [choose] picks
+    order: dict = field(default_factory=dict)          # the overlay's [order]: {area: [names]}
+    prefer: dict = field(default_factory=dict)         # the overlay's [prefer]: {icon: pack}
 
     def item(self, key: str) -> ItemView | None:
         for area in self.areas:
@@ -226,14 +239,19 @@ def build(app, profile: Profile | None = None) -> Catalog:
         area_on = (name not in disabled and module_enabled(app.config, name)
                    and full.section("modules").get(name) is not False)
         views = []
-        picked = area.module.picked(full, paths)
-        running = area.module.running(ctx.dconf) if applied and picked is not None else None
+        picks = area.module.picks(full, paths)
+        running = {g: area.module.running(ctx.dconf, g) for g in picks} if applied else {}
         for item in area.items:
             status = area.module.status(pc, item, full)
             if item.pick is not None:
+                group = item.choose_key
+                picked = (picks.get(group) or (None, None))[0]
                 on = area_on and item.pick == picked
                 ch = changes_for(item.key, area_on)
-                views.append(_pick_view(item, area_on, on, ch, errors.get(name, ""), running, picked))
+                v = _pick_view(item, area_on, on, ch, errors.get(name, ""), running.get(group), picked)
+                v.notes = list(status.notes) if status else []
+                v.summary = status.summary if status and on else ""
+                views.append(v)
                 continue
             if item.group in ("installed", "incompatible") or item.addable:
                 # extensions: added ones (group "") are part of the profile; merely installed ones aren't on
@@ -247,6 +265,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
                 state = status.state            # not installed here; what a check found
             v = _view(item, on, state, ch)
             v.check, v.notes = item.check, list(status.notes) if status else []
+            v.summary = status.summary if status and on else ""
             views.append(v)
         for v in views:
             if v.key.startswith("extensions/off:") and v.key not in decided:
@@ -277,8 +296,8 @@ def build(app, profile: Profile | None = None) -> Catalog:
                          locked=True)
             views.append(_view(other, area_on, _state(area_on, rest, ""), rest))
         areas_out.append(AreaView(name, area.module.title or name, area.module.summary, area_on, views,
-                                  errors.get(name, ""), picked, area.module.pick_default(full, paths),
-                                  dict(area.module.groups)))
+                                  errors.get(name, ""), {g: list(p) for g, p in picks.items()},
+                                  area.module.group_titles(full, paths), area.module.movable(full, paths)))
     stray = [e for entries in leftovers.values() for e in entries]
     if stray:
         ch = [Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO) for e in stray]
@@ -289,7 +308,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
     return Catalog(full.id, full.name, applied, active["id"] if active else None, sorted(disabled),
                    catalog.unknown(full.disabled, area_list), areas_out,
                    list(dict.fromkeys(quiet.warnings + pc.notices)), list(full.added), dict(full.resolve),
-                   dict(full.chosen))
+                   dict(full.chosen), dict(full.order), dict(full.prefer))
 
 
 GROUP_ORDER = {"conflicts": -1, "": 0, "sandboxed": 0.4, "single": 0.6, "added": 1, "installed": 1,
@@ -301,7 +320,9 @@ def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str
                picked: str | None) -> ItemView:
     """One of several, of which one is used (a shell theme)."""
     state = _state(area_on, ch, error)
-    if area_on and on:
+    if state == "nothing to do":            # a pick that changes nothing itself (a pack's variant)
+        state = "picked" if area_on and on else ""
+    elif area_on and on:
         if any(c.status == RELEASED for c in ch):      # switched in Tweaks, say: not themer's to repair
             state = "changed by you"
         state = "in use" if state == "applied" else state
@@ -310,7 +331,7 @@ def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str
         if running is not None and running == item.pick and running != picked:
             state = "in use, set outside themer"
     v = _view(item, on, state, ch)
-    v.pick = item.pick
+    v.pick, v.pick_group = item.pick, item.choose_key
     return v
 CLASH_STATES = {"applied": "kept off", "not applied": "kept off at the next apply",
                 "nothing to do": "kept off", "off": "left as you have it",

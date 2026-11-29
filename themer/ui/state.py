@@ -14,6 +14,10 @@ from themer.inspect.view import AreaView, Catalog, ItemView
 AREAS, ITEMS, DETAILS = "areas", "items", "details"
 
 
+def _copy(d: dict) -> dict:
+    return {k: list(v) for k, v in d.items()}
+
+
 def uuid_of(item: ItemView) -> str:
     return item.key.split("/", 1)[1]
 
@@ -33,6 +37,13 @@ class State:
     wanted_resolve: dict = field(default_factory=dict)      # … as chosen here
     saved_chosen: dict = field(default_factory=dict)        # [choose] picks, as saved
     wanted_chosen: dict = field(default_factory=dict)       # … as picked here
+    saved_order: dict = field(default_factory=dict)         # [order]: {area: [names]}, as saved
+    wanted_order: dict = field(default_factory=dict)        # … as moved here
+    saved_prefer: dict = field(default_factory=dict)        # [prefer]: {icon: pack}, as saved
+    wanted_prefer: dict = field(default_factory=dict)       # … as taken here
+    search: str | None = None              # what's typed after / (None: not typing)
+    query: str = ""                        # the icon name last looked up
+    found: dict | None = None              # its lookup (modules/icons.py lookup), shown in details
     focus: str = AREAS
     area_index: int = 0
     item_index: int = 0
@@ -45,7 +56,8 @@ class State:
     def new(cls, catalog: Catalog) -> "State":
         return cls(catalog, list(catalog.disabled), list(catalog.disabled),
                    list(catalog.added), list(catalog.added), dict(catalog.resolve), dict(catalog.resolve),
-                   dict(catalog.chosen), dict(catalog.chosen))
+                   dict(catalog.chosen), dict(catalog.chosen), _copy(catalog.order), _copy(catalog.order),
+                   dict(catalog.prefer), dict(catalog.prefer))
 
     def reload(self, catalog: Catalog) -> None:
         """A fresh catalog (after saving or applying); keeps the cursor where it was."""
@@ -60,6 +72,9 @@ class State:
         self.wanted_resolve = dict(catalog.resolve)
         self.saved_chosen = dict(catalog.chosen)
         self.wanted_chosen = dict(catalog.chosen)
+        self.saved_order, self.wanted_order = _copy(catalog.order), _copy(catalog.order)
+        self.saved_prefer, self.wanted_prefer = dict(catalog.prefer), dict(catalog.prefer)
+        self.found = None
         names = [a.name for a in catalog.areas]
         self.area_index = names.index(area) if area in names else min(self.area_index, len(names) - 1)
         keys = [i.key for i in self.items]
@@ -77,7 +92,24 @@ class State:
 
     @property
     def items(self) -> list[ItemView]:
-        return self.area.items if self.area else []
+        """The area's items, with the ones that can be moved in the order as moved here."""
+        area = self.area
+        if not area:
+            return []
+        if not area.order:
+            return area.items
+        order = self.order_of(area)
+        movable = {i.key: i for i in area.items if i.key in order}
+        seq = iter([movable[k] for k in order if k in movable])
+        return [next(seq) if i.key in movable else i for i in area.items]
+
+    def order_of(self, area: AreaView) -> list[str]:
+        """Keys of the area's movable items, in the order as moved here."""
+        want = self.wanted_order.get(area.name)
+        if want is None or want == self.saved_order.get(area.name):
+            return list(area.order)
+        keys = [k for k in (f"{area.name}/{n}" for n in want) if k in area.order]
+        return keys + [k for k in area.order if k not in keys]
 
     @property
     def item(self) -> ItemView | None:
@@ -95,7 +127,7 @@ class State:
         if area and not self.area_on(area):
             return False
         if item.pick is not None:
-            return area is not None and item.pick == self.pick_of(area)
+            return area is not None and item.pick == self.pick_of(area, item.pick_group)
         if item.addable:
             return uuid_of(item) in self.wanted_added
         if item.group == "incompatible" and item.locked:
@@ -114,15 +146,18 @@ class State:
         off += [f"extensions/{u}" for u in self.saved_added if u not in self.wanted_added]
         return off, on
 
-    def pick_of(self, area: AreaView) -> str | None:
-        """The one in use in an area of picks, with the pick made here (unsaved) counted."""
-        want, saved = self.wanted_chosen.get(area.name), self.saved_chosen.get(area.name)
+    def pick_of(self, area: AreaView, group: str = "") -> str | None:
+        """The one in use in a group of picks ("" = the area's own), with the pick made
+        here (unsaved) counted."""
+        group = group or area.name
+        picked, default = area.picks.get(group) or (None, None)
+        want, saved = self.wanted_chosen.get(group), self.saved_chosen.get(group)
         if want == saved:
-            return area.picked
-        return want or area.pick_default
+            return picked
+        return want or default
 
     def picks_changed(self) -> list[str]:
-        """Areas whose pick changed here and isn't saved."""
+        """Groups whose pick changed here and isn't saved."""
         keys = set(self.wanted_chosen) | set(self.saved_chosen)
         return sorted(a for a in keys if self.wanted_chosen.get(a) != self.saved_chosen.get(a))
 
@@ -133,17 +168,84 @@ class State:
         if not self.area_on(area):
             self.message = f"{area.title} is switched off as a whole: switch it on first"
             return
-        if item.pick == self.pick_of(area):
+        group = item.pick_group or area.name
+        if item.pick == self.pick_of(area, group):
             self.message = f"{item.title} is the one in use"
             return
-        if item.pick == area.pick_default:
-            self.wanted_chosen.pop(area.name, None)     # back to the default: nothing to keep
+        if item.pick == (area.picks.get(group) or (None, None))[1]:
+            self.wanted_chosen.pop(group, None)     # back to the default: nothing to keep
         else:
-            self.wanted_chosen[area.name] = item.pick
+            self.wanted_chosen[group] = item.pick
         if self.picks_changed():
-            self.message = f"{item.title}: picked (not saved yet) · a applies it, straight away, no logout"
+            live = " · a applies it, straight away, no logout" if area.name == "shell" else " · a applies it"
+            self.message = f"{item.title}: picked (not saved yet){live}"
         else:
             self.message = f"{item.title}: back to what's saved"
+
+    def orders_changed(self) -> list[str]:
+        keys = set(self.wanted_order) | set(self.saved_order)
+        return sorted(a for a in keys if self.wanted_order.get(a) != self.saved_order.get(a))
+
+    def prefers_changed(self) -> list[str]:
+        keys = set(self.wanted_prefer) | set(self.saved_prefer)
+        return sorted(i for i in keys if self.wanted_prefer.get(i) != self.saved_prefer.get(i))
+
+    def move(self, d: int) -> None:
+        """Move the selected item up (-1) or down (1) among the ones whose order counts."""
+        area, item = self.area, self.item
+        if not area or not item or self.focus == AREAS:
+            return
+        order = self.order_of(area)
+        if item.key not in order:
+            self.message = ("Only icon packs move: their order decides which icon wins" if area.order
+                            else f"Nothing in {area.title} has an order")
+            return
+        i = order.index(item.key)
+        j = i + d
+        if not 0 <= j < len(order):
+            self.message = f"{item.title} is already {'first' if d < 0 else 'last'}"
+            return
+        order[i], order[j] = order[j], order[i]
+        if order == list(area.order):           # back to what's saved
+            if area.name in self.saved_order:
+                self.wanted_order[area.name] = list(self.saved_order[area.name])
+            else:
+                self.wanted_order.pop(area.name, None)
+        else:
+            self.wanted_order[area.name] = [k.split("/", 1)[1] for k in order]
+        self.item_index = [x.key for x in self.items].index(item.key)
+        self.found = None
+        self.message = f"{item.title}: moved {'up' if d < 0 else 'down'}" + \
+            (" (not saved yet) · its icons win over the ones below it" if area.name in self.orders_changed()
+             else ", back to what's saved")
+
+    def prefer(self, n: int) -> None:
+        """With a lookup shown: take the icon from its n-th candidate (0: drop your exception)."""
+        f = self.found
+        if not f:
+            return
+        name = f["name"]
+        rows = [r for r in f["rows"] if r["has"]]
+        natural = next((r["pack"] for r in rows), None)
+        if n == 0:
+            if name in self.wanted_prefer:
+                self.wanted_prefer.pop(name)
+                self.message = f"{name}: your exception dropped (not saved yet)"
+            else:
+                self.message = f"{name}: you have no exception for it"
+            return
+        if n > len(rows):
+            return
+        row = rows[n - 1]
+        if not row["pack"]:
+            self.message = f"{name}: the profile's own icon wins anyway; 0 drops an exception"
+            return
+        if row["pack"] == natural and not any(r["exception"] for r in f["rows"]):
+            self.wanted_prefer.pop(name, None)
+            self.message = f"{name}: {row['pack']} has it first anyway, no exception needed"
+        else:
+            self.wanted_prefer[name] = row["pack"]
+            self.message = f"{name}: taken from {row['pack']} (not saved yet) · s saves, a applies"
 
     def decided(self) -> list[str]:
         """uuids whose [resolve] answer changed here and isn't saved."""
@@ -163,7 +265,8 @@ class State:
     @property
     def dirty(self) -> bool:
         off, on = self.pending()
-        return bool(off or on or self.decided() or self.picks_changed())
+        return bool(off or on or self.decided() or self.picks_changed() or self.orders_changed()
+                    or self.prefers_changed())
 
     def toggle(self) -> None:
         if self.focus == AREAS and self.area:
@@ -219,6 +322,8 @@ class State:
         if self.help:
             self.help = False
             return None
+        if self.search is not None:
+            return self._typing(k)
         if self.confirm_quit:
             self.confirm_quit = False
             if k in ("y", "q"):
@@ -254,6 +359,16 @@ class State:
             self._left()
         elif k in (" ", "space", "x"):
             self.toggle()
+        elif k in ("[", "]"):
+            self.move(-1 if k == "[" else 1)
+        elif k == "/":
+            icons = next((n for n, a in enumerate(self.areas) if a.name == "icons"), None)
+            if icons is None:
+                self.message = "/ finds an icon, and this profile has no icons"
+            else:
+                self.area_index, self.focus, self.search, self.found = icons, DETAILS, "", None
+        elif k.isdigit() and len(k) == 1 and self.found and self.focus == DETAILS:
+            self.prefer(int(k))
         elif k in ("1", "2", "3") and self.focus in (ITEMS, DETAILS) and self.item and self.item.choices:
             if int(k) <= len(self.item.choices):
                 self.choose(self.item, self.item.choices[int(k) - 1][0])
@@ -262,6 +377,8 @@ class State:
             self.wanted_added = list(self.saved_added)
             self.wanted_resolve = dict(self.saved_resolve)
             self.wanted_chosen = dict(self.saved_chosen)
+            self.wanted_order = _copy(self.saved_order)
+            self.wanted_prefer = dict(self.saved_prefer)
             self.message = "Unsaved switches dropped"
         elif k == "s":
             return "save" if self.dirty else self._nothing()
@@ -269,6 +386,23 @@ class State:
             return "apply"
         elif k == "r":
             return "refresh"
+        return None
+
+    def _typing(self, k: str) -> str | None:
+        """Keys while typing an icon name after /."""
+        if k == "enter":
+            query, self.search = self.search.strip(), None
+            if query:
+                self.query = query
+                return "find"
+        elif k == "esc":
+            self.search = None
+        elif k == "backspace":
+            self.search = self.search[:-1]
+        elif k == "space":
+            pass                                    # icon names have no spaces
+        elif len(k) == 1 and k.isprintable():
+            self.search += k
         return None
 
     def _nothing(self) -> None:
@@ -299,6 +433,6 @@ class State:
 
     def _left(self) -> None:
         if self.focus == DETAILS:
-            self.focus, self.scroll = ITEMS, 0
+            self.focus, self.scroll, self.found = ITEMS, 0, None
         elif self.focus == ITEMS:
             self.focus = AREAS

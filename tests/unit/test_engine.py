@@ -72,7 +72,8 @@ def make_profiles(root: Path):
     write(a / "dconf" / "main.ini", "[org/gnome/desktop/wm/preferences]\nbutton-layout='close:'\n")
     write(a / "icons" / "overrides" / "scalable" / "apps" / "myapp.svg", "<svg/>")
     write(a / "icons" / "aliases.txt", "otherapp  red\n")
-    write(a / "packs" / "alpha-pack" / "index.theme", "[Icon Theme]\nName=x\nDirectories=scalable/apps\n")
+    write(a / "packs" / "alpha-pack" / "index.theme",
+          "[Icon Theme]\nName=x\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=48\nType=Scalable\nContext=Applications\n")
     write(a / "packs" / "alpha-pack" / "scalable" / "apps" / "red.svg", "<svg fill='#ff0000'/>")
     write(a / "fontconfig" / "emoji.conf", "<fontconfig/>\n")
     write(a / "home" / ".config" / "someapp" / "theme.conf", "dark=1\n")
@@ -141,12 +142,14 @@ class EngineTest(unittest.TestCase):
         self.assertIn("ubuntu-dock@ubuntu.com", self.dconf.read(DISABLED))
         self.assertEqual(self.dconf.read("/org/gnome/shell/extensions/hello/greeting"), "'hi'")
         self.assertIn("pipeline_alpha", self.dconf.read("/org/gnome/shell/extensions/blur-my-shell/pipelines"))
-        # icons: pack built with steps, combined theme inherits it, aliases resolved
+        # icons: pack built with steps, its icons linked into the combined theme, aliases resolved
         pack = h / ".local/share/icons/Alpha-Pack"
         self.assertIn("#00ff00", (pack / "scalable/apps/red.svg").read_text())
         combined = h / ".local/share/icons/Alpha-Icons"
         idx = (combined / "index.theme").read_text()
-        self.assertIn("Inherits=Alpha-Pack,Adwaita,hicolor", idx)
+        self.assertIn("Inherits=Adwaita,hicolor", idx)
+        self.assertIn("[Alpha-Pack/scalable/apps]", idx)
+        self.assertTrue((combined / "Alpha-Pack/scalable/apps/red.svg").is_symlink())
         self.assertTrue((combined / "scalable/apps/myapp.svg").exists())
         self.assertTrue((combined / "scalable/apps/otherapp.svg").exists())
         self.assertEqual(self.dconf.read("/org/gnome/desktop/interface/icon-theme"), "'Alpha-Icons'")
@@ -216,7 +219,7 @@ class EngineTest(unittest.TestCase):
             [desktop-entries]
             fix-icons = true
         """)
-        write(g / "packs" / "gamma" / "index.theme", "[Icon Theme]\nName=x\nDirectories=scalable/apps\n")
+        write(g / "packs" / "gamma" / "index.theme", "[Icon Theme]\nName=x\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=48\nType=Scalable\nContext=Applications\n")
         write(g / "packs" / "gamma" / "scalable" / "apps" / "redapp.svg", "<svg/>")
         write(g / "packs" / "cursy" / "index.theme", "[Icon Theme]\nName=Cursy\n")
         write(g / "packs" / "cursy" / "cursors" / "left_ptr", "x")
@@ -228,9 +231,10 @@ class EngineTest(unittest.TestCase):
         self.assertIn("Icon=redapp", own.read_text())
         # the cursor's files go with the cursor, and the icon theme doesn't inherit a cursor theme
         tags = {op.id: op.item_key for op in ops}
-        self.assertEqual(tags[f"link:{self.paths.icons / 'Cursy'}"], "icons/cursor")
+        self.assertEqual(tags[f"link:{self.paths.icons / 'Cursy'}"], "icons/cursor/Cursy")
         idx = (self.home / ".local/share/icons/Gamma-Icons/index.theme").read_text()
-        self.assertIn("Inherits=Gamma-Pack,Adwaita,hicolor", idx)
+        self.assertIn("Inherits=Adwaita,hicolor", idx)
+        self.assertNotIn("Cursy", idx)
 
         # applying again must neither undo the launcher change nor redo it
         res, ops = self.run_apply("gamma")

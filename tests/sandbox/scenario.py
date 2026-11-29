@@ -38,6 +38,11 @@ Phases
                     on a live shell, `themer pick shell Ember --apply` switches the
                     loaded stylesheet with no restart; a switch made outside themer
                     shows as yours; `themer ui` picks Graphite again; remove
+  L  icons        : a pack dropped into the overlay comes first; for each icon the first
+                    that has it wins, the same in GTK 3 and on a live shell (St); the
+                    counts and the small-bitmap note; `themer icons order / prefer / which`;
+                    a variant (Light) built and picked; the pointer left as yours; the
+                    ui moves a pack and finds an icon; remove → identical
   K  apps         : the Apps area: GTK 3's theme from settings.ini, Qt; single apps
                     in your overlay, installed with the system, as a Flatpak, and not
                     at all; an app's script with its check (repaired when it fails);
@@ -408,7 +413,8 @@ def phase_f() -> None:
     check(not bad, "show: every item applied" + (f" (not: {bad})" if bad else ""))
     bms_applied = bms_dump()
 
-    themer("disable", bms_key, "dconf/desktop.ini", "icons/cursor", "--apply", "-y")
+    themer("pick", "cursor", "yours")                     # the pointer: leave it as you have it
+    themer("disable", bms_key, "dconf/desktop.ini", "--apply", "-y")
     check(not os.path.lexists(linked), "disable: Blur My Shell unlinked")
     check(bms not in dconf_read("/org/gnome/shell/enabled-extensions"), "disable: and no longer enabled")
     check(bms_applied != bms_before and bms_dump() == bms_before,
@@ -420,8 +426,10 @@ def phase_f() -> None:
     check(dconf_read("/org/gnome/desktop/interface/icon-theme") == "'Graphite'", "disable: the rest stays")
     check(overlay.exists() and bms_key in overlay.read_text(), "disable: written to the overlay")
     items = show_json()
-    check(all(items.get(k, {}).get("state") == "off" for k in (bms_key, "dconf/desktop.ini", "icons/cursor")),
-          "show: the three items are off")
+    check(all(items.get(k, {}).get("state") == "off" for k in (bms_key, "dconf/desktop.ini")),
+          "show: the two items are off")
+    check(items.get("icons/cursor/yours", {}).get("on") and not items.get("icons/cursor/Bibata-Modern-Ice", {}).get("on"),
+          "show: the pointer is left as yours")
 
     log("$ themer ui   (in a 120x36 pseudo-terminal)")
     snap = subprocess.run(["themer", "ui", "--snapshot", "120x36"], capture_output=True, text=True).stdout
@@ -452,9 +460,11 @@ def phase_f() -> None:
     check(linked.exists() and bms in dconf_read("/org/gnome/shell/enabled-extensions"),
           "ui: Blur My Shell installed and enabled again")
 
-    themer("enable", "dconf/desktop.ini", "icons/cursor", "--apply", "-y")
+    themer("pick", "cursor", "Bibata-Modern-Ice")
+    themer("enable", "dconf/desktop.ini", "--apply", "-y")
     import tomllib
-    check("disable" not in tomllib.loads(overlay.read_text()), "enable: the overlay's [disable] table is gone")
+    left = tomllib.loads(overlay.read_text())
+    check("disable" not in left and "choose" not in left, "enable: the overlay's [disable] and [choose] are gone")
     check((HOME / ".local/share/icons/Bibata-Modern-Ice/cursors").is_dir(), "enable: cursor files back")
     items = show_json()
     check(all(i["state"] in ("applied", "nothing to do", "in use") for i in items.values() if not i.get("group")),
@@ -1100,6 +1110,168 @@ def phase_k() -> None:
     check(not t, "files identical after remove (apps phase)" + ("" if not t else f": {t[:6]}"))
 
 
+GTK_PROBE = """
+import json, sys, gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+t = Gtk.IconTheme.new()
+t.set_custom_theme(sys.argv[1])
+out = {}
+for name in sys.argv[2:]:
+    info = t.lookup_icon(name, 48, 0)
+    out[name] = info.get_filename() if info else None
+print(json.dumps(out))
+"""
+
+
+def gtk_icons(theme: str, names: list[str]) -> dict:
+    """Which file GTK 3 picks for each icon name, at 48px."""
+    res = subprocess.run([sys.executable, "-I", "-c", GTK_PROBE, theme, *names], capture_output=True, text=True)
+    try:
+        return {k: os.path.realpath(v) if v else None for k, v in json.loads(res.stdout).items()}
+    except ValueError:
+        log(res.stdout + res.stderr)
+        return {}
+
+
+def shell_icons(names: list[str], run: str) -> dict:
+    """Which file a live GNOME Shell (St.IconTheme) picks for each icon name."""
+    out = OUT / f"icons-{run}"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    env = dict(os.environ, THEMER_SELFTEST_OUT=str(out), THEMER_SELFTEST_WAIT="6", THEMER_SELFTEST_QUICK="1",
+               THEMER_SELFTEST_ICONS=",".join(names), XDG_SESSION_TYPE="wayland",
+               XDG_CURRENT_DESKTOP="ubuntu:GNOME", GNOME_SHELL_SESSION_MODE="ubuntu")
+    with open(OUT / f"gnome-shell-icons-{run}.log", "w") as logf:
+        proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
+                                 "--mode=ubuntu", f"--wayland-display=themer-sbx-icons-{run}"],
+                                env=env, stdout=logf, stderr=subprocess.STDOUT)
+        try:
+            proc.wait(120)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    try:
+        rep = json.loads((out / "report.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    if rep.get("iconsError"):
+        log(f"    | St.IconTheme: {rep['iconsError']}")
+    return {k: os.path.realpath(v) if v else None for k, v in rep.get("icons", {}).items()}
+
+
+SANDBOX_PACK_INDEX = """[Icon Theme]
+Name=Sandbox-Pack
+Comment=Two icons, to see who wins
+Inherits=hicolor
+Directories=scalable/apps,16x16/apps
+
+[scalable/apps]
+Size=48
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[16x16/apps]
+Size=16
+Type=Fixed
+Context=Applications
+"""
+
+
+def phase_l() -> None:
+    log("\n== L: icons: themer decides every icon, the same in GTK and the shell")
+    # a shell's first start, and the extensions running in it, write keys of their own (app folders,
+    # Blur My Shell's defaults) that aren't themer's to remove: let them, before the baseline
+    themer("apply", PROFILE, "-y", "--offline", quiet=True)
+    shell_icons([], "first")
+    themer("remove", quiet=True)
+    before_dconf, before_tree = dconf_dump(), tree()
+    ov = HOME / ".config/themer/overlay" / PROFILE
+    pack = ov / "icons" / "packs" / "Sandbox-Pack"       # a downloaded theme, dropped into the overlay
+    (pack / "scalable/apps").mkdir(parents=True)
+    (pack / "16x16/apps").mkdir(parents=True)
+    (pack / "index.theme").write_text(SANDBOX_PACK_INDEX)
+    (pack / "scalable/apps/firefox.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><!-- sandbox --></svg>")
+    (pack / "16x16/apps/org.gnome.Settings.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\0" * 32)
+    mine = {"firefox": str(pack / "scalable/apps/firefox.svg"),
+            "org.gnome.Settings": str(pack / "16x16/apps/org.gnome.Settings.png")}
+    names = ["firefox", "org.gnome.Settings", "org.gnome.Nautilus", "claude-desktop"]
+
+    themer("apply", PROFILE, "-y", "--offline", quiet=True)
+    res = themer("icons", "order")
+    check("1. Sandbox-Pack  (yours)" in res.stdout and "2. Graphite-Colloid" in res.stdout,
+          "order: the pack you dropped in comes first")
+    items = show_json()
+    colloid, sbx = items.get("icons/Graphite-Colloid", {}), items.get("icons/Sandbox-Pack", {})
+    check(sbx.get("summary") == "supplies 2 of 2", f"show: Sandbox-Pack supplies both its icons ({sbx.get('summary')})")
+    check(any("taken by ones above it: Sandbox-Pack 2" in n for n in colloid.get("notes", [])),
+          "show: Graphite-Colloid says Sandbox-Pack took 2 of its icons")
+    check(any("small bitmap" in n and "org.gnome.Settings" in n for n in sbx.get("notes", [])),
+          "show: the 16px-only org.gnome.Settings is reported, with the way to take Colloid's")
+    res = themer("icons", "which", "firefox")
+    check("✓ Sandbox-Pack" in res.stdout and "Graphite-Colloid" in res.stdout, "which: firefox comes from Sandbox-Pack")
+
+    colloid_dir = os.path.realpath(HOME / ".local/share/icons/Graphite-Colloid")
+    own = str(REPO / "profiles" / PROFILE / "icons/overrides/scalable/apps/claude-desktop.svg")
+    for who, found in (("GTK 3", gtk_icons("Graphite", names)), ("the shell (St)", shell_icons(names, "1"))):
+        check(found.get("firefox") == mine["firefox"], f"{who}: firefox from Sandbox-Pack ({found.get('firefox')})")
+        check(found.get("org.gnome.Settings") == mine["org.gnome.Settings"],
+              f"{who}: org.gnome.Settings from Sandbox-Pack, first in order ({found.get('org.gnome.Settings')})")
+        check(str(found.get("org.gnome.Nautilus")).startswith(colloid_dir + "/"),
+              f"{who}: org.gnome.Nautilus from Graphite-Colloid ({found.get('org.gnome.Nautilus')})")
+        check(found.get("claude-desktop") == own, f"{who}: claude-desktop from the profile's own icons")
+
+    themer("icons", "order", "Graphite-Colloid", "--apply", "-y")
+    found = gtk_icons("Graphite", names)
+    check(str(found.get("firefox")).startswith(colloid_dir + "/"), "order changed: firefox from Graphite-Colloid now")
+    themer("icons", "prefer", "firefox", "Sandbox-Pack", "--apply", "-y")
+    check('firefox = "Sandbox-Pack"' in (ov / "overlay.toml").read_text(), "prefer: saved in the overlay's [prefer]")
+    for who, found in (("GTK 3", gtk_icons("Graphite", names)), ("the shell (St)", shell_icons(names, "2"))):
+        check(found.get("firefox") == mine["firefox"], f"{who}: the exception takes firefox from Sandbox-Pack")
+        check(str(found.get("org.gnome.Settings")).startswith(colloid_dir + "/"),
+              f"{who}: org.gnome.Settings from Graphite-Colloid, first now ({found.get('org.gnome.Settings')})")
+
+    log("-- a variant: Light, built from the same download")
+    linked = HOME / ".local/share/icons/Graphite-Colloid"
+    symbolic = next((f for f in sorted((linked / "actions/symbolic").glob("*.svg"))
+                     if "#dedede" in f.read_text(errors="replace")), None)
+    check(symbolic is not None, "Dark: light symbolic icons (#dedede)")
+    rel = symbolic.relative_to(linked) if symbolic else None
+    themer("pick", "icons/Graphite-Colloid", "Light", "--apply", "-y")
+    check(rel is not None and "#363636" in (linked / rel).read_text(errors="replace"),
+          "Light: the same icon is dark (#363636), built from the same download")
+    check(show_json().get("icons/Graphite-Colloid", {}).get("title") == "Graphite-Colloid · Light",
+          "show: Graphite-Colloid · Light")
+    themer("pick", "icons/Graphite-Colloid", "Dark", "--apply", "-y")
+    check(rel is not None and "#dedede" in (linked / rel).read_text(errors="replace"), "Dark again")
+
+    themer("pick", "cursor", "yours", "--apply", "-y")
+    check(dconf_read("/org/gnome/desktop/interface/cursor-theme") == "", "pointer: left as yours (not set)")
+    check(not os.path.lexists(HOME / ".local/share/icons/Bibata-Modern-Ice"), "pointer: its files unlinked")
+    themer("pick", "cursor", "Bibata-Modern-Ice", "--apply", "-y")
+    check(dconf_read("/org/gnome/desktop/interface/cursor-theme") == "'Bibata-Modern-Ice'", "pointer: back")
+
+    log("$ themer ui --snapshot   (find firefox; move a pack and save)")
+    snap = subprocess.run(["themer", "ui", "--snapshot", "120x40", "--keys", "/,f,i,r,e,f,o,x,enter"],
+                          capture_output=True, text=True).stdout
+    (OUT / "ui-icons-find.txt").write_text(snap)
+    check("firefox: the first that has it wins" in snap and "Sandbox-Pack" in snap and "your exception" in snap,
+          "ui: / finds firefox, from Sandbox-Pack by your exception")
+    keys = "left,down,down,down,right,down,down,down,],s"     # Icons; theme, exceptions, own, Colloid ↓
+    snap = subprocess.run(["themer", "ui", "--snapshot", "120x40", "--keys", keys], capture_output=True, text=True).stdout
+    (OUT / "ui-icons-move.txt").write_text(snap)
+    check('icons = ["Sandbox-Pack", "Graphite-Colloid"]' in (ov / "overlay.toml").read_text(),
+          "ui: ] moved Graphite-Colloid below Sandbox-Pack, s saved the order")
+
+    themer("remove")
+    shutil.rmtree(ov)
+    d = diff_dconf(before_dconf, dconf_dump())
+    check(not d, "dconf byte-identical after remove (icons phase)" + ("" if not d else f": {d[:6]}"))
+    t = diff_tree(before_tree, tree())
+    check(not t, "files identical after remove (icons phase)" + ("" if not t else f": {t[:6]}"))
+
+
 def phase_d() -> None:
     log("\n== D: self-uninstall")
     themer("self-uninstall", "--yes", "--purge")
@@ -1118,7 +1290,7 @@ def main() -> int:
     if only:                    # e.g. --only=F,J: A first (it installs themer), then those, then D
         phases = {"B": lambda: phase_b(before_tree), "C": lambda: phase_c(before_tree, before_dconf),
                   "E": lambda: phase_e(before_tree, before_dconf), "F": phase_f, "G": phase_g,
-                  "H": phase_h, "I": phase_i, "J": phase_j, "K": phase_k}
+                  "H": phase_h, "I": phase_i, "J": phase_j, "K": phase_k, "L": phase_l}
         for p in only.split(","):
             phases[p]()
     elif "--quick" not in sys.argv:
@@ -1128,6 +1300,7 @@ def main() -> int:
         phase_e(before_tree, before_dconf)
         phase_f()
         phase_k()
+        phase_l()
         if "--quick" not in sys.argv:
             phase_g()
             phase_h()
