@@ -45,6 +45,11 @@ $ themer remove                       # back to exactly how it was
 
 ## Why themer
 
+
+https://github.com/user-attachments/assets/9cd6c9ec-43b1-4196-bf1b-72e61e411c2a
+
+
+
 Theming GNOME by hand means copying files into half a dozen folders, setting dozens
 of keys, installing extensions, and then never quite knowing how to undo it.
 themer turns that into one folder and three promises:
