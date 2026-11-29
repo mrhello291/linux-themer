@@ -53,6 +53,10 @@ ones a decision says to keep off.
 
 ## Adding your own extensions
 
+An extension you have as a folder (one you wrote, or unpacked from a zip):
+put it in your overlay's `extensions/<uuid>/` and run `themer apply`. It's
+linked and switched on like the profile's own, and listed under "Added by you".
+
 Any installed extension can become part of your version of the profile,
 whether it's on already or not:
 
@@ -249,6 +253,22 @@ for one, instead of a blanket "log out":
 Some extensions only fully set themselves up at login. If one doesn't look
 right after switching it on, log out and back in once.
 
+### An extension whose files went away
+
+A profile update can rename or delete an extension the shell is running (a
+`git pull` that moves `extensions/old@x` to `extensions/new@x`). The shell keeps
+the old one, and its stylesheet, loaded. Switching it off makes GNOME switch
+off and back on every extension started after it. User Themes reloads the
+theme when that happens, re-reads every loaded stylesheet, and fails on the
+missing one. GNOME then marks User Themes as failed until the next login.
+
+So before `apply` or `remove` undoes anything, themer points such an
+extension's link at a placeholder with empty stylesheets, switches it off, and
+waits until the shell has let go of it. Only then does the link go. If the
+mark appears anyway (a shell slower than the wait), the check after applying
+names the real cause instead of offering to switch extensions off. Logging out
+clears it.
+
 ## Settings a version doesn't have
 
 A profile's settings for an extension (`extensions.d/`) are written for a
@@ -324,4 +344,7 @@ sandbox phases G, H and I (a real headless GNOME Shell, see
   by the stale state
 - an extension GNOME can't load (bad `metadata.json`), or that's out of date
 - a crash note from an earlier shell
+- an extension with a stylesheet renamed in the profile while the shell runs it,
+  started before User Themes (sandbox phase O, which reproduces the failure
+  without the fix)
 - versions reported as `78.0` by the shell and `78` in metadata

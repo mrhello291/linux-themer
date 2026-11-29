@@ -155,7 +155,7 @@ changed a value) · `stale` (generated output is older than its inputs) ·
 
 ## Desktop areas (modules)
 
-In planning order: extensions come before dconf, because settings need the extension's schema installed. Icons come before launchers, which need the icon names. Scripts run last. `themer show` lists them in another order (`AREAS` in `themer/modules/__init__.py`), with Apps after Shell.
+In planning order: extensions come before dconf, because settings need the extension's schema installed. Icons come before launchers, which need the icon names. Scripts run last. `themer show` lists them in another order (`AREAS` in `themer/modules/__init__.py`), with Apps after Shell, and Wallpaper and Sounds after Fonts.
 
 | module | profile input | output |
 |---|---|---|
@@ -167,7 +167,8 @@ In planning order: extensions come before dconf, because settings need the exten
 | `env` | `env/*.conf` | `~/.config/environment.d/60-themer-*.conf` (takes effect after logging out) |
 | `home` | `home/**` | mirrors `$HOME`: each file linked to the same path (an app's config is better in `apps/<name>/config/`) |
 | `launchers` | `launchers/*.desktop`, `launchers/autostart/`, `[launchers]` | the profile's launchers linked into `~/.local/share/applications` (a copy when `{profile}` is filled in), autostart ones into `~/.config/autostart`; hidden ones and ones with a hard-coded image get a marked copy of the system launcher (`NoDisplay=true`, the theme's `Icon=`) or a key edit of the user's own; `favorite-apps` for the dock |
-| `wallpaper` | `[wallpaper]` | `picture-uri(-dark)` keys |
+| `wallpaper` | `wallpapers/<picture>`, `wallpapers/<Name>/` (+ `wallpaper.toml`), `[wallpaper]`; the overlay's `[choose] wallpaper` | the pick's pictures where they are: `picture-uri`, `picture-uri-dark`, `picture-options` (`primary-color` when it has one), nothing for "yours"; `~/.local/share/gnome-background-properties/themer-<id>.xml` so GNOME Settings offers them |
+| `sounds` | `sounds/<Name>/` (a freedesktop sound theme), `[sounds]`; the overlay's `[choose] sounds` | a `~/.local/share/sounds/<Name>` link per theme, `theme-name` (the pick), nothing for "yours" |
 | `apps` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]` (`gtk.py`); `qt/`; `[flatpak]` (`flatpak.py`); `apps/<name>/` | GTK: `gtk.css` link (or an inlined block if the user has their own), other assets linked, `settings.ini` keys, and `gtk-theme` from `gtk-3.0/settings.ini`'s `gtk-theme-name`. Flatpak: `~/.local/share/flatpak/overrides/global`, read-only access to the theme folders so symlinks resolve inside the sandbox. App folders (`qt/`, `apps/<name>/`): settings, an environment.d file, `config/` files linked (installed with the system) or copied (into a Flatpak's `~/.var/app/<id>/` or a snap's `~/snap/<name>/current/`), then the app's script; an app that isn't installed is skipped. The snap row is a check (`Module.status`), with no ops |
 | `scripts` | `scripts/<name>/apply`, `remove`, `check` | `run` op, needs `--allow-scripts` or a confirmation |
 | `requires` | `[requires]` | checks only: GTK/icon/cursor themes, commands, fonts, GNOME version (runs last, so it knows what the icons module builds) |

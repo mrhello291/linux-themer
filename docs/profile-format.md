@@ -19,7 +19,8 @@ my-theme/
   icons/packs/<Name>/   an icon pack as a folder (a downloaded theme, as it is), or one
                         folder per variant in it
   icons/cursors/<Name>/ a pointer as a folder
-  extensions/<uuid>/    shell extensions shipped with the profile
+  extensions/<uuid>/    shell extensions shipped with the profile; a folder with a
+                        metadata.json is enough (an [[extension]] only to set it up)
   extensions.d/         settings for extensions: <name>.ini (dconf dump format) or
                         <name>-anything.toml (like dconf/*.toml); <name> is the uuid
                         or the part before '@', and the settings belong to that extension
@@ -31,7 +32,9 @@ my-theme/
   launchers/autostart/*.desktop   started when you log in → ~/.config/autostart
   env/*.conf            → ~/.config/environment.d/ (read at login), not about one app
   home/                 mirrors $HOME: home/.foo → ~/.foo (an app's config is better in apps/)
-  wallpapers/           referenced from [wallpaper]
+  wallpapers/           wallpapers: a picture straight in it (named after the file), or a
+                        <Name>/ folder for a light/dark pair or a wallpaper.toml
+  sounds/<Name>/        a sound theme, laid out as a freedesktop one (index.theme + sounds)
   scripts/<name>/       a script for anything else: apply, remove, check (run only with consent)
   dev/                  your own authoring tools; themer ignores it
 ```
@@ -293,7 +296,90 @@ they have it). The text size (`"fonts/size"`) and smoothing
   another; `themer show`, `themer ui` and `themer doctor` say which. A `[[font]]`
   no role or fallback uses is marked "used by nothing".
 
+### Wallpaper
+
+```toml
+[wallpaper]
+default = "Graphite"              # used until the person picks another; default: the first
+options = "zoom"                  # how pictures are fitted (zoom, centered, scaled, spanned …)
+in-settings = true                # list them in GNOME Settings → Appearance (the default)
+```
+
+A profile can ship several wallpapers, one folder each, named by the folder.
+The section is optional; a `wallpapers/` folder is enough.
+
+```
+wallpapers/
+  comet-night.jpg                   a picture straight in it: the wallpaper comet-night
+  Graphite/graphite.jpg             a folder with one picture: the wallpaper Graphite
+  Dusk/light.jpg                    a pair: GNOME shows the one for the style in use
+  Dusk/dark.jpg
+  Dusk/wallpaper.toml               optional, below
+```
+
+```toml
+# wallpapers/Dusk/wallpaper.toml
+description = "Dusk over the hills"     # shown by themer show / themer ui
+options = "spanned"                     # this one's fit, over [wallpaper] options
+color = "#101012"                       # the colour around a picture that doesn't fill the screen
+light = "hills-day.jpg"                 # other file names than light.* and dark.*
+dark = "hills-night.jpg"
+```
+
+A folder with several pictures and no `light.*`/`dark.*` (or `light`/`dark` in
+`wallpaper.toml`) isn't listed: themer can't tell which to use, and `doctor`
+says so. Pictures are used where they are, in the profile or the overlay, so an
+edit shows at once. GNOME 50's lock screen draws the same picture, blurred;
+there's no separate lock-screen picture to set.
+
+GNOME uses one at a time: the person's pick (`themer pick wallpaper <Name>`,
+Space in `themer ui`, `[choose] wallpaper = "<Name>"` in their overlay), else
+`[wallpaper] default`. "Leave the wallpaper as you have it" (`themer pick
+wallpaper yours`) keeps theirs. Wallpapers they add for the profile go in their
+overlay's `wallpapers/`, the same way, and are listed as added. When a picture
+and a folder have the same name, the folder is used. Pictures elsewhere on
+the computer aren't the profile's and aren't listed.
+
+The profile's wallpapers are also offered in GNOME Settings → Appearance
+(`~/.local/share/gnome-background-properties/themer-<id>.xml`, removed with the
+profile). Picking one there counts as changing the setting yourself, like
+any setting changed outside themer.
+
+The older form, `[wallpaper] file = …` and `dark = …`, is an error that says
+how to move the pictures into a folder.
+
+### Sounds
+
+```toml
+[sounds]
+default = "Chime"                 # used until the person picks another; default: the first
+```
+
+A profile can ship several sound themes, one folder each, laid out as a
+freedesktop sound theme (a downloaded one can be dropped in as it is):
+
+```
+sounds/
+  Chime/index.theme                 [Sound Theme] Name=, Comment=, Inherits=, Directories=stereo
+  Chime/stereo/bell.oga …
+```
+
+Each is linked into `~/.local/share/sounds/<Name>`, and GNOME's sound theme
+(`org.gnome.desktop.sound theme-name`) is set to the picked one. Sounds a
+theme doesn't have come from the one it `Inherits=`, then freedesktop. The pick
+works like the wallpaper's (`themer pick sounds <Name>` or `yours`, `[choose]
+sounds`), and added ones go in the overlay's `sounds/<Name>/`. "Yours" matters
+for an alert sound chosen in GNOME Settings: Settings makes a theme of its own
+for it (`__custom`), so picking the profile's replaces that alert sound while
+the profile is applied. `__custom` and `yours` can't be used as folder names.
+
 ### Extensions
+
+An `extensions/<uuid>/` folder with a `metadata.json`, in the profile or the
+overlay, is an extension of the profile: dropping one in and applying is
+enough to link it and switch it on. An `[[extension]]` entry is only needed for
+one that comes from elsewhere (extensions.gnome.org, git, the system), or to set
+one up (`enable = false`, a `description`):
 
 ```toml
 [[extension]]
@@ -391,11 +477,6 @@ enable = "auto"                   # let flatpak apps see the theme (when flatpak
 expose = ["~/Pictures:ro"]        # extra paths
 env = { }                         # [Environment] for every flatpak app
 
-[wallpaper]
-file = "wallpapers/day.jpg"
-dark = "wallpapers/night.jpg"
-options = "zoom"
-
 [scripts]
 enable = true                     # false: never run this profile's scripts (yours or its apps')
 
@@ -458,10 +539,14 @@ profile:
 | `[settings]`, `[dconf]`, `[env]` | `dconf/settings`, `dconf/table`, `env/variables` |
 | a `launchers/` file; one in `launchers/autostart/` | `launchers/<name>.desktop`; `launchers/autostart/<name>.desktop` |
 | `[launchers]` dock, fix-icons, a hidden one | `launchers/dock`, `launchers/fix-icons`, `launchers/hidden/<name>.desktop` |
-| `[wallpaper]`, a `scripts/<name>/` | `wallpaper/picture`, `scripts/<name>` |
+| a wallpaper (picked, `[choose] wallpaper`); leaving yours | `wallpaper/<Name>`; `wallpaper/yours` |
+| the wallpapers listed in GNOME Settings | `wallpaper/in-settings` |
+| a sound theme (picked, `[choose] sounds`); leaving yours | `sounds/<Name>`; `sounds/yours` |
+| a `scripts/<name>/` | `scripts/<name>` |
 | a whole area | its module name: `extensions`, `apps`, `icons` … |
 | every item of a kind in an area | the start of their keys: `fonts/rules`, `fonts/fallback` |
 
+An overlay's old `wallpaper/picture` switch is read as the Wallpaper area.
 An overlay's old `icons/cursor` switch is read as `[choose] cursor = "yours"`,
 and `fonts/choices` as "Leave mine" for every font pick. `desktop/…` keys
 (App launchers) are read as `launchers/…`, and `fontconfig/…` (Font rendering)

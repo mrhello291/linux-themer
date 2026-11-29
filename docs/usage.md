@@ -297,6 +297,35 @@ Font files · installed for this profile only
 - **Your own rules:** fontconfig `.conf` files in the overlay's `fontconfig/`
   are listed under Fonts too, and switch off one by one.
 
+## Wallpaper and sounds
+
+Both are picks: the profile's options, yours added for it, or yours left alone.
+
+```
+In Graphite · Space picks one
+(•) Graphite                         in use
+Added by you · in your overlay
+( ) Dusk
+Or keep your own
+( ) Leave the wallpaper as you have it
+GNOME Settings
+[x] Listed in Settings → Appearance  applied
+```
+
+- **Keep your own:** `themer pick wallpaper yours` (or `sounds yours`). themer
+  then doesn't set it at all, and puts back what you had if it set it before.
+  For sounds this keeps an alert sound you chose in GNOME Settings.
+- **Add your own:** drop pictures into your overlay's `wallpapers/`; each is
+  a wallpaper named after its file. A folder `wallpapers/<Name>/` is for a pair
+  (`light.jpg` and `dark.jpg`) or a `wallpaper.toml`. A sound theme is a folder
+  `sounds/<Name>/` with its `index.theme` and sounds. They're listed under
+  "Added by you".
+- **The lock screen** shows the wallpaper, blurred; there's no separate
+  lock-screen picture in GNOME 50.
+- **GNOME Settings** offers the profile's wallpapers too (switch that row off
+  to stop it). Picking one there is like changing any setting yourself: the
+  area shows "in use, set outside themer", and `themer reclaim` hands it back.
+
 ## Launchers
 
 ```
@@ -329,8 +358,25 @@ System launchers are never edited: they get a marked copy in
 
 `~/.config/themer/overlay/<profile>/` is a layer on top of the profile, laid
 out the same way (`shell/`, `gtk-4.0/`, `extensions/`, `icons/overrides/`,
-`dconf/` …). For each file, the overlay's copy wins. An `overlay.toml` there
-can add to the profile's `theme.toml`, for example more extensions or
+`dconf/` …). For each file, the overlay's copy wins.
+
+**Adding is dropping in.** Put the thing in the folder for its area and run
+`themer apply`; it's listed under "Added by you" and switched on:
+
+| Drop in | What it becomes |
+|---|---|
+| `extensions/<uuid>/` (with its `metadata.json`) | an extension, linked and switched on |
+| `apps/<name>/` | an app's settings and files |
+| `icons/packs/<Name>/` | an icon pack, at the top of the order |
+| `fontconfig/*.conf` | your own font rules |
+| `dconf/*.ini` | settings |
+| `launchers/*.desktop`, `launchers/autostart/*.desktop` | launchers, ones started at login |
+| `shell/<Name>/`, `wallpapers/<picture>`, `sounds/<Name>/` | an option to pick (one is used at a time): `themer pick shell <Name> --apply` |
+
+To take one out, delete it (or switch it off, which keeps it) and apply again.
+
+An `overlay.toml` there can add to the profile's `theme.toml`, for things
+that aren't files, for example an extension from extensions.gnome.org or
 settings:
 
 ```toml

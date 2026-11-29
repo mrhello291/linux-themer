@@ -3,8 +3,8 @@
 Theme a GNOME desktop from one folder, and take it all back off again.
 
 A **profile** is a folder that holds everything a look needs: GNOME Shell CSS,
-GTK 3/4 CSS, icon packs, cursors, fonts, shell extensions and their settings,
-and per-app tweaks. `themer apply <profile>` puts it in place, mostly as
+GTK 3/4 CSS, icon packs, cursors, fonts, wallpapers, sounds, shell extensions
+and their settings, and per-app tweaks. `themer apply <profile>` puts it in place, mostly as
 symlinks into the folder, so edits show up live. `themer remove` undoes every
 change and restores whatever was there before, even after the profile folder
 has been deleted.
@@ -43,7 +43,7 @@ $ themer remove                       # back to exactly how it was
   apps, icons, fonts, settings, scripts …) and each item in it, with a short
   description, everything it changes, and whether that's still in place.
   Switch any item or area off and the next apply undoes exactly what it did.
-- **Your own layer.** Put extra extensions, icons, CSS, shell themes or settings
+- **Your own layer.** Put extra extensions, icons, CSS, shell themes, wallpapers or settings
   in `~/.config/themer/overlay/<profile>/`. They win over the profile and
   survive `git pull`.
 - **Apps in one place.** GTK 3 and 4, Qt, Flatpak and snap apps, and single
@@ -54,6 +54,10 @@ $ themer remove                       # back to exactly how it was
 - **Several shell themes, one in use.** A profile ships each in its own
   `shell/<Name>/` folder; add yours beside them and `themer pick shell` switches
   between them, live, no logout.
+- **Wallpapers and sounds, or yours.** Drop pictures into `wallpapers/` (a
+  folder for a light and dark pair) and sound themes into `sounds/`. Pick one,
+  add your own, or keep what you have with `themer pick wallpaper yours`. The profile's
+  wallpapers show up in GNOME Settings too.
 - **Clean when the clone disappears.** The engine is installed outside the
   clone. `themer watch enable` even removes the theme automatically if its
   folder is deleted.
@@ -68,7 +72,7 @@ $ themer remove                       # back to exactly how it was
 | `themer ui [profile]` | browse a profile's areas and items full-screen, switch them off and on, apply |
 | `themer show [area \| item]` | the same as text (`--json`) |
 | `themer disable\|enable <key>…` | switch items or whole areas off / back on, or add an installed extension (`--apply`) |
-| `themer pick <what> [name]` | the one in use where there are several: `shell`, `cursor`, `icons/<pack>` (a variant); lists them without a name (`--apply`) |
+| `themer pick <what> [name]` | the one in use where there are several: `shell`, `cursor`, `icons/<pack>` (a variant), `wallpaper`, `sounds`, `fonts/<role>`; `yours` leaves yours; lists them without a name (`--apply`) |
 | `themer icons which\|prefer\|order` | which pack an icon comes from; take one from another pack; the packs' order (`--apply`) |
 | `themer resolve [uuid choice]` | the extension conflicts to decide: two versions, a clash that's running (`--forget`, `--apply`) |
 | `themer doctor` | a full health report (`--fix`, `--json`, `--online` for extension updates) |

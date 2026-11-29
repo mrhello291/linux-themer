@@ -63,8 +63,8 @@ something showed the plan was wrong.
   Blur My Shell painted Graphite's toggles with the system accent, which on
   Ubuntu is a Yaru colour (slate → sage) that no setting can make Graphite's.
   Only another extension stylesheet can win, so the profile ships one
-  (`graphite-overrides`). It's tested by resolving the widgets under several
-  accents, which needs no reference colours.
+  (`graphite-overrides`, now `graphite-bms-accent`). It's tested by resolving
+  the widgets under several accents, which needs no reference colours.
 
 ## Direction: profiles first, your choices within them
 
@@ -75,7 +75,7 @@ a saved set of picks.
 **A profile is an authored, complete look, and everything it uses lives in
 its folder.** Outside the folder themer only makes links to it and writes
 settings. Its parts are tuned to each other. In Graphite, Blur My Shell's
-pipelines match the shell CSS, `graphite-overrides` beats Blur My Shell's accent
+pipelines match the shell CSS, `graphite-bms-accent` beats Blur My Shell's accent
 colours, and slate is set for the shell, GTK 3 and GTK 4. That's why a profile
 can be shared, and removed as one recorded bundle. themer doesn't list or
 switch to themes that belong to no profile; Tweaks already does that.
@@ -216,12 +216,67 @@ pinned apps, and the icon fix. System launchers are never edited.
 Not now: default apps for file types (an Apps thing), keyboard shortcuts that
 start commands.
 
+## Wallpaper, Sounds, and Graphite's extensions named for what they do (done)
+
+Looking for areas a profile was missing turned up two that fit the one-folder
+pattern exactly, and one naming problem.
+
+**Wallpaper** was a single on/off setting (`[wallpaper] file`, `dark`) that
+Graphite didn't use, though its clear glass is tuned against a dark picture.
+Now it's a pick like the shell theme: `wallpapers/<Name>/`, one picture or a
+light/dark pair (`wallpaper.toml` for a description, fit, colour or other file
+names), `[wallpaper] default`, `[choose] wallpaper`, and "yours" to keep your
+own. Pictures are used where they are. The profile's wallpapers are also listed
+in GNOME Settings → Appearance (`gnome-background-properties/themer-<id>.xml`).
+The old keys are an error that says how to move them. Graphite ships one, made
+by `dev/gen-wallpaper.py`.
+
+**Adding is dropping in.** Checking every area by dropping one thing into an
+overlay and applying found two that needed more: an `extensions/<uuid>/` folder
+was ignored unless an `[[extension]]` listed it, and a wallpaper had to be a
+folder even for one picture. Now a folder with a `metadata.json` is an
+extension of the profile, and a picture straight in `wallpapers/` is a
+wallpaper named after its file. Extensions and launchers from the overlay are
+listed under "Added by you" like the other areas'.
+
+- **There's no lock-screen wallpaper to set.** GNOME 50's unlock dialog makes
+  its background with no settings schema, so it draws the desktop's picture,
+  blurred; `org.gnome.desktop.screensaver picture-uri` is never read. The
+  lock screen is the wallpaper, Blur My Shell's lock pipeline and a stylesheet.
+- **An extension renamed under a running shell breaks User Themes.** Splitting
+  `graphite-overrides` renamed its folder while the shell ran it. Switching it
+  off made GNOME switch User Themes off and on ("rebasing" its order), and
+  User Themes' theme reload re-read the old stylesheet, which no longer
+  existed: User Themes was marked failed until the next login. Any `git pull`
+  that renames an extension would do the same. Now the executor lets the shell
+  go of such an extension first, with placeholder stylesheets in place, and
+  waits before removing its link (`engine/stale.py`, sandbox phase O).
+- **A pick that changes nothing until it's picked** (a wallpaper, unlike a
+  linked shell theme) now also shows "in use, set outside themer" when you pick
+  it in Settings.
+
+**Sounds:** `sounds/<Name>/` (a freedesktop sound theme) linked into
+`~/.local/share/sounds`, `theme-name` the pick, "yours" to keep your own. GNOME
+Settings keeps an alert sound you choose as a theme of its own (`__custom`),
+so "yours" is what keeps it.
+
+**Graphite's own extensions** are named for what they do. `graphite-overrides`
+did two unrelated things, so neither could be switched off alone. It's now
+`graphite-lock-screen` (the lock screen, which the shell theme can't reach)
+and `graphite-bms-accent` (slate over Blur My Shell's accent colours).
+`crisp-icons` stays: it isn't Graphite's alone, and the name says what it does.
+
+Not now: GNOME's slideshow (`.xml`) wallpapers, which name pictures by absolute
+path; a wallpaper per light/dark that follows a shell-theme pick; an Appearance
+area (light/dark style, the accent, window buttons), still to be designed.
+
 ## Next
 
 - v0.3: [x] the shell-theme picker above (unit tests + sandbox phase J on a live shell);
   [x] the Apps area (unit tests + sandbox phase K); [x] the Icons area: order, exceptions,
   variants, the pointer as a pick (unit tests + sandbox phase L); [x] Fonts and Launchers
-  below (unit tests + sandbox phase M); `themer fork`; `themer add app`
+  below (unit tests + sandbox phase M); [x] Wallpaper and Sounds as picks (unit tests + sandbox
+  phase N); `themer fork`; `themer add app`; an Appearance area (to design)
 - Port the live desktop from pc-theme to themer (uninstall pc-theme's links,
   `themer apply graphite`), and decide which personal extensions go in an overlay
 - A doctor check for extension stylesheets that override the theme's accent
@@ -229,6 +284,6 @@ start commands.
 - Templated colours (one accent variable across shell/GTK CSS)
 - GUI on top of `doctor --json` / `show --json`
 - Per-key switches inside a settings file, and reclaiming released items from `themer ui`
-- Root modules (GDM, Plymouth) behind an explicit opt-in
+- Root modules (GDM, Plymouth) behind an explicit opt-in (not in v1)
 - Layered dconf database (theme values as defaults instead of writes)
 - A second profile, to prove sharing a `base` profile in practice
