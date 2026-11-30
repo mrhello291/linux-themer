@@ -120,3 +120,79 @@ class StaleTest(unittest.TestCase):
                "No such file or directory")
         self.assertEqual(apply_cmd.tripped_on_gone_files(app, {"user-theme@x": msg, "other@x": "TypeError"}),
                          {"user-theme@x": "hello@alpha"})
+
+
+class LeavingTest(unittest.TestCase):
+    """Switching profiles, or removing one, while the shell runs its extensions: the shell must
+    let go of them while their files are still there (Graphite to Catppuccin Mocha after a login
+    left User Themes failed until the next one)."""
+
+    def setUp(self):
+        tmp = Path(tempfile.mkdtemp(prefix="themer-leaving-"))
+        (tmp / "home").mkdir()
+        os.environ["THEMER_SANDBOX"] = "1"
+        self.paths = Paths.from_env({"HOME": str(tmp / "home")})
+        self.profiles = tmp / "profiles"
+        make_profiles(self.profiles)
+        self.dconf = MemoryDconf(values={ENABLED: "['mine@user']"}, defaults={DISABLED: "@as []"})
+        self.config = {"profile_paths": [str(self.profiles)], "modules": {}}
+        self.ledger = Ledger(self.paths.ledger)
+        self.console = Console(stream=io.StringIO())
+        self.seen = []
+        self.dest = self.paths.extensions / "hello@alpha"
+        self.assertTrue(self.apply("alpha").ok)
+        self.assertTrue((self.dest / "metadata.json").is_file())
+
+    def states(self):
+        self.seen.append({"files": (self.dest / "metadata.json").is_file(),
+                          "listed": "hello@alpha" in gv.str_list(self.dconf.read(ENABLED) or "@as []"),
+                          "link": os.readlink(self.dest) if self.dest.is_symlink() else None})
+        return {"hello@alpha": {"state_name": "inactive"}}
+
+    def executor(self):
+        ctx = Context(paths=self.paths, dconf=self.dconf, console=self.console,
+                      backups=Backups(self.paths.backups), assume_yes=True, effects=False)
+        return Executor(ctx, self.ledger, Journal(self.paths.journal), shell_states=self.states)
+
+    def apply(self, pid, live=None):
+        profile = loader.load(pid, self.paths, self.config)
+        pc = PlanContext(profile=profile, paths=self.paths, dconf=self.dconf, console=self.console,
+                         config=self.config, ledger=self.ledger, store=Store(self.paths),
+                         resolver=Resolver(self.dconf), shell_major="50", facts={"pins": Pins({})})
+        return self.executor().apply(planner.plan(pc), profile.info(), live)
+
+    def assert_let_go_with_files(self):
+        self.assertEqual(len(self.seen), 1, "waited once for the shell")
+        self.assertTrue(self.seen[0]["files"], "its files still there while the shell lets go")
+        self.assertFalse(self.seen[0]["listed"], "switched off before waiting")
+        self.assertNotIn(".stale-extensions", self.seen[0]["link"], "its own files, no placeholder")
+        self.assertFalse(os.path.lexists(self.dest), "then the link went")
+
+    def test_switching_profiles(self):
+        res = self.apply("beta", ACTIVE)
+        self.assertTrue(res.ok, res.failed)
+        self.assert_let_go_with_files()
+        self.assertEqual(stale.leaving(self.paths, self.ledger, set(), ACTIVE), [])
+
+    def test_removing(self):
+        res = self.executor().remove_all(ACTIVE)
+        self.assertTrue(res.ok, res.failed)
+        self.assert_let_go_with_files()
+        self.assertEqual(self.dconf.read(ENABLED), "['mine@user']")
+
+    def test_only_what_leaves_and_runs(self):
+        wanted = {e["id"] for e in self.ledger.entries.values()}
+        self.assertEqual(stale.leaving(self.paths, self.ledger, wanted, ACTIVE), [], "still wanted")
+        for live in (None, {"hello@alpha": {"state_name": "inactive"}}):
+            self.assertEqual(stale.leaving(self.paths, self.ledger, set(), live), [])
+        self.assertEqual(stale.leaving(self.paths, self.ledger, set(), ACTIVE), ["hello@alpha"])
+        self.assertTrue(self.apply("beta", None).ok)
+        self.assertEqual(self.seen, [], "no shell to ask: nothing waited for")
+
+
+class OrderTest(unittest.TestCase):
+    def test_newest_first(self):
+        enabled = "['mine@user', 'a@x', 'b@x', 'c@x']"
+        self.assertEqual(stale.newest_first(["a@x", "c@x", "b@x"], enabled), ["c@x", "b@x", "a@x"])
+        self.assertEqual(stale.newest_first(["z@x", "a@x"], enabled), ["a@x", "z@x"], "unlisted: last")
+        self.assertEqual(stale.newest_first(["a@x"], None), ["a@x"])

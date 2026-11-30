@@ -84,6 +84,10 @@ export default class CrispIconsExtension extends Extension {
     }
 
     disable() {
+        // GNOME can call disable() again while it restarts the extensions after one
+        // switched off: the second time there's nothing left to undo
+        if (!this._injections)
+            return;
         this._injections.clear();
         this._injections = null;
 

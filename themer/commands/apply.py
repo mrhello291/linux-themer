@@ -16,7 +16,7 @@ import time
 from themer.commands.common import App, summary
 from themer.engine import effects, health, planner
 from themer.manifest import loader, overlay
-from themer.modules.common import ENABLED
+from themer.modules.common import DISABLED, ENABLED
 from themer.modules import requires
 from themer.modules.extensions import installed_folder, load_problem, metadata
 from themer.platform import gvariant as gv
@@ -121,6 +121,15 @@ def exact_notices(app, profile, ops, notices: list[str]) -> list[str]:
     if later:
         out.append(f"{', '.join(name_of(app, u) for u in later)} start{'s' if len(later) == 1 else ''} after you "
                    "log out and back in (GNOME loads newly installed extensions at login).")
+        # kept off for the profile (a clash): those stop now, so until the login neither runs
+        off = [op.spec["item"] for op in ops if op.kind == "dconf-list" and op.spec["key"] == DISABLED
+               and op.spec["action"] == "add" and op.spec["item"] in live
+               and live[op.spec["item"]].get("state_name") != "active"]
+        if off:
+            names = ", ".join(name_of(app, u) for u in off)
+            one = len(off) == 1
+            out.append(f"{names}, kept off while {profile.name} is applied, {'is' if one else 'are'} off "
+                       f"already: until you log in again, neither {'it' if one else 'they'} nor those run.")
     for uuid in wanted:
         info, folder = live.get(uuid), installed_folder(uuid, app.paths)
         if info and folder and info.get("state_name") == "active":
@@ -174,7 +183,10 @@ def check(app, args, profile, before: dict, turned_on: list[str], since: float) 
     if stale:
         c.say(f"• {', '.join(name_of(app, u) for u in stale)}: the shell still has the copy it loaded at "
               "login; the new one starts, and can be checked, after you log out and back in.")
-    started = [u for u in turned_on if u not in rep.failed and u not in rep.later]
+    if rep.again:
+        c.say(f"• {', '.join(name_of(app, u) for u in rep.again)} ran earlier in this login and can't start "
+              "a second time until you log out and back in (GNOME loads an extension's code once per login).")
+    started = [u for u in turned_on if u not in rep.failed and u not in rep.later and u not in rep.again]
     rep.logged = health.journal_errors({u: installed_folder(u, app.paths) for u in started
                                         if installed_folder(u, app.paths)}, since)
     for uuid, msg in rep.logged.items():

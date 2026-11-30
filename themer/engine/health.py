@@ -8,6 +8,11 @@ GNOME Shell offers a few real signals (org.gnome.Shell.Extensions over D-Bus):
   - one the shell didn't see at login isn't listed at all: it starts after the
     next login, so it can't be checked yet
   - errors an extension throws later, while running, only reach the journal
+  - one that ran earlier in this login and was switched off (state DISABLED, or
+    ERROR from switching it off) can't start again until the next login: GNOME
+    imports an extension's code once per session, and most extensions fail when
+    started a second time from the same module. That isn't the extension being
+    broken, so it's not reported as a failure
 
 A visual clash (two docks, overlapping panels) gives no signal at all. A shell
 crash ends the session on Wayland before anything can be checked: a note left
@@ -27,6 +32,7 @@ from themer.core import proc
 from themer.platform import shell
 
 BUSY = ("activating", "deactivating", "downloading")
+RAN = ("inactive", "error")      # states of one that ran earlier in this login (not "initialized")
 
 
 @dataclass
@@ -35,6 +41,7 @@ class Report:
     failed: dict[str, str] = field(default_factory=dict)    # switched on, and didn't start: uuid → error
     broken: dict[str, str] = field(default_factory=dict)    # worked before, doesn't now: uuid → error
     later: list[str] = field(default_factory=list)          # the shell loads them at the next login
+    again: list[str] = field(default_factory=list)          # ran earlier in this login: start at the next
     logged: dict[str, str] = field(default_factory=dict)    # started, but logged errors since
 
     @property
@@ -78,6 +85,8 @@ def compare(before: dict[str, dict], after: dict[str, dict], switched_on: list[s
         if not info or (on_disk and uuid in on_disk and on_disk[uuid] is not None and loaded is not None
                         and not _same(loaded, on_disk[uuid])):
             rep.later.append(uuid)
+        elif info.get("state_name") == "error" and before.get(uuid, {}).get("state_name") in RAN:
+            rep.again.append(uuid)
         elif info.get("state_name") == "error":
             rep.failed[uuid] = info.get("error") or "it failed to start"
         elif info.get("state_name") == "out of date":

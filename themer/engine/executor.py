@@ -4,7 +4,8 @@ Order of an apply:
   1. recover   – finish or roll back an operation a crash interrupted; fonts kept for
                  the last session are deleted once it's over (engine/leaving.py)
   2. reconcile – entries the user took over are released (the user wins)
-     (then extensions the shell runs whose files are gone are let go of first: engine/stale.py)
+     (then extensions the shell runs whose files are gone, or are about to go, are let go of first:
+      engine/stale.py)
   3. undo      – owned entries the new plan no longer wants, newest first (font files
                  the shell may still draw with are kept until you log out: engine/leaving.py)
   4. apply     – wanted ops, in plan order; unchanged + healthy ones are kept
@@ -172,23 +173,28 @@ class Executor:
                 and self.shell_pid() is not None)
 
     def _release_stale(self, wanted: set[str], live: dict | None, result: Result) -> None:
-        """Extensions the shell runs whose files are gone: let the shell go of them before
-        anything else, with placeholder stylesheets in place (engine/stale.py)."""
+        """Extensions the shell runs whose files are gone, or that this run is about to remove:
+        let the shell go of them before anything else, the stale ones with placeholder
+        stylesheets in place (engine/stale.py)."""
         if self.ctx.dry_run:
             return
-        uuids = stale.find(self.ctx.paths, self.ledger, wanted, live)
+        gone = stale.find(self.ctx.paths, self.ledger, wanted, live)
+        uuids = sorted(set(gone) | set(stale.leaving(self.ctx.paths, self.ledger, wanted, live)))
         if not uuids:
             return
-        for uuid in uuids:
+        for uuid in gone:
             stale.point_at_placeholder(self.ctx.paths, self.ledger, uuid)
-        for uuid in uuids:
+        # newest first, one at a time: switching one off makes GNOME restart every extension
+        # started after it, and some fail when that overlaps with their own switching off
+        left = []
+        for uuid in stale.newest_first(uuids, self.ctx.dconf.read(stale.ENABLED)):
             for op_id in stale.switch_off_ids(uuid):
                 entry = self.ledger.get(op_id)
                 if entry and op_id not in wanted:
                     self._undo(entry, result)
-        left = stale.wait_until_off(uuids, self.shell_states)
+            left += stale.wait_until_off([uuid], self.shell_states)
         if left:
-            self.ctx.console.warn(f"the shell still runs {', '.join(left)}, whose files are gone; "
+            self.ctx.console.warn(f"the shell still runs {', '.join(left)}, whose files are going; "
                                   "log out and back in if an extension stops working")
 
     # one op ----------------------------------------------------------------

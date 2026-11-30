@@ -461,8 +461,20 @@ every loaded stylesheet, and failed on the missing one. GNOME then marks User
 Themes failed until the next login. Any `git pull` that renames an extension
 would do the same.
 
-**Where.** `themer/engine/stale.py`; sandbox phase O reproduces the failure
-without the fix.
+**The same, by themer's own hand.** Switching profiles (or removing one) while
+the shell runs the old profile's extensions removed their links a moment before
+the shell got round to switching them off: Graphite to Catppuccin Mocha after a
+login left User Themes failed until the next one. So extensions the run is
+about to remove are let go of first too, while their files are still there.
+
+**Newest first, one at a time.** Switching one off makes GNOME switch off and
+back on every extension started after it. Several at once, in any order, made
+Blur My Shell and Graphite's crisp-icons fail inside their own `disable()`. In
+the reverse of the order the shell started them, each one waited for, nothing
+else is restarted.
+
+**Where.** `themer/engine/stale.py` (`find`, `leaving`); sandbox phase O
+reproduces the first failure without the fix.
 
 ### Exact logout notices
 
@@ -500,6 +512,13 @@ stay. The default is to keep the old one.
 gives are an ERROR state and an error message. Keeping what already worked is
 the safe default: you knew it worked. A note left before switching on lets the
 next run say which extensions were involved if the shell crashed.
+
+**Not a failure.** One that ran earlier in this login and was switched off (the
+shell reports it DISABLED, not INITIALIZED) often fails when switched on again:
+GNOME imports an extension's code once per login. Going from Graphite to another
+profile and back without logging out did that to Dash to Dock ("already
+initialized"), and themer switched it off for good in the overlay. Now it's
+reported as starting after the next login, and nothing is switched off.
 
 **Limit.** Visual clashes (two docks) give no signal at all, and an extension in
 ERROR can't be switched on again until you log out.

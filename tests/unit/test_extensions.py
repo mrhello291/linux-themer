@@ -183,7 +183,7 @@ class UiAddTest(ExtensionsBase):
 class HealthTest(unittest.TestCase):
     def test_compare(self):
         act = {"state_name": "active"}
-        before = {"a@x": act, "b@x": act, "c@x": {"state_name": "inactive"}}
+        before = {"a@x": act, "b@x": act, "c@x": {"state_name": "initialized"}}   # installed, never run
         after = {"a@x": act, "b@x": {"state_name": "error", "error": "TypeError: b"},
                  "c@x": {"state_name": "error", "error": "SyntaxError"}, "d@x": {"state_name": "out of date"}}
         rep = health.compare(before, after, ["c@x", "d@x", "e@x"])
@@ -192,6 +192,17 @@ class HealthTest(unittest.TestCase):
         self.assertEqual(rep.later, ["e@x"])          # the shell hasn't seen it since login
         self.assertTrue(rep.bad)
         self.assertFalse(health.compare(before, before, ["a@x"]).bad)
+
+    def test_one_that_ran_earlier_in_this_login_waits_for_the_next(self):
+        # Graphite, then another profile, then Graphite again without logging out: GNOME imports an
+        # extension's code once per login, so Dash to Dock fails with "already initialized"
+        fail = {"state_name": "error", "error": "Error: DashToDock has been already initialized"}
+        for was in ("inactive", "error"):
+            rep = health.compare({"d@x": {"state_name": was}}, {"d@x": fail}, ["d@x"])
+            self.assertEqual((rep.failed, rep.again), ({}, ["d@x"]), was)
+            self.assertFalse(rep.bad, "not a failure: nothing to switch back off")
+        rep = health.compare({"d@x": {"state_name": "initialized"}}, {"d@x": fail}, ["d@x"])
+        self.assertEqual(list(rep.failed), ["d@x"], "never ran this login: a real failure")
 
     def test_a_version_the_shell_hasnt_loaded_yet_isnt_judged(self):
         # yours (v1, out of date) was loaded at login; themer just put v110 in its place
