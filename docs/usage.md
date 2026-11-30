@@ -168,8 +168,13 @@ In `themer ui`, the Profiles area does the same with a preview
 
 ```console
 $ themer remove             # undo everything the applied profile changed
+$ themer remove graphite    # the same, after checking Graphite is the one applied
 $ themer remove --dry-run   # what it would undo
 ```
+
+Only one profile is applied at a time, so there's nothing to choose: naming one
+only checks it. To go from one profile to another, apply the other one;
+switching undoes what the first changed and doesn't need a `remove` first.
 
 This works from the ledger in `~/.local/state/themer/`, never from the profile
 folder, so it also works after you deleted or moved the profile.

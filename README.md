@@ -243,7 +243,7 @@ instead of a blanket "log out and back in".
 | command | does |
 |---|---|
 | `themer apply [profile]` | apply a profile, switch to it, or refresh the current one (`--dry-run`, `-y`, `--allow-scripts`, `--offline`) |
-| `themer remove` | undo everything the applied profile changed (`--dry-run`) |
+| `themer remove [profile]` | undo everything the applied profile changed; naming a profile checks it's the applied one (`--dry-run`) |
 | `themer status` | what's applied, and a quick health count |
 | `themer ui [profile]` | the full-screen view: switch profiles, browse, switch off, pick, apply |
 | `themer doctor` | a full health report (`--all`, `--fix`, `--online`, `--json`) |
