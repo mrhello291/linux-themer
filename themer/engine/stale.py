@@ -19,7 +19,8 @@ So before the executor undoes anything, it releases such extensions first:
      stylesheets (and the ledger records that, so the normal undo still removes
      the link); a leaving one keeps its own files for now
   2. themer's own list entries that switch them on are undone, as the apply
-     would have
+     would have, in one write of enabled-extensions (platform/dconf.Buffered):
+     GNOME then switches them off as one batch, newest first
   3. it waits until the shell has let go of them
 
 The rest of the apply then runs as usual, and the placeholders are deleted.
@@ -32,7 +33,6 @@ import time
 from pathlib import Path
 
 from themer.core.paths import Paths
-from themer.platform import gvariant as gv
 
 ENABLED = "/org/gnome/shell/enabled-extensions"
 DISABLED = "/org/gnome/shell/disabled-extensions"
@@ -99,16 +99,6 @@ def point_at_placeholder(paths: Paths, ledger, uuid: str) -> None:
     entry = ledger.get(f"link:{dest}")
     entry["spec"]["src"] = str(stub)
     ledger.save()
-
-
-def newest_first(uuids: list[str], enabled: str | None) -> list[str]:
-    """uuids in the reverse of the order the shell started them (its enabled-extensions
-    order): switching off the newest restarts nothing else."""
-    try:
-        order = gv.str_list(enabled or "@as []")
-    except Exception:
-        order = []
-    return sorted(uuids, key=lambda u: order.index(u) if u in order else -1, reverse=True)
 
 
 def switch_off_ids(uuid: str) -> list[str]:

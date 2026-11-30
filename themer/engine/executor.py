@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 from themer.engine import effects, leaving, stale
 from themer.platform import shell
+from themer.platform.dconf import Buffered
 from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, Context, Op, op_class
 from themer.state.journal import Journal
 from themer.state.ledger import Ledger
@@ -184,15 +185,22 @@ class Executor:
             return
         for uuid in gone:
             stale.point_at_placeholder(self.ctx.paths, self.ledger, uuid)
-        # newest first, one at a time: switching one off makes GNOME restart every extension
-        # started after it, and some fail when that overlaps with their own switching off
-        left = []
-        for uuid in stale.newest_first(uuids, self.ctx.dconf.read(stale.ENABLED)):
-            for op_id in stale.switch_off_ids(uuid):
-                entry = self.ledger.get(op_id)
-                if entry and op_id not in wanted:
-                    self._undo(entry, result)
-            left += stale.wait_until_off([uuid], self.shell_states)
+        # every switch-off in one write of enabled-extensions: GNOME then switches them off
+        # in one batch, newest first, restarting nothing; several writes start overlapping
+        # batches that switch extensions off twice or restart them halfway
+        buffered = Buffered(self.ctx.dconf, (stale.ENABLED, stale.DISABLED))
+        real, self.ctx.dconf = self.ctx.dconf, buffered
+        try:
+            for uuid in uuids:
+                for op_id in stale.switch_off_ids(uuid):
+                    entry = self.ledger.get(op_id)
+                    if entry and op_id not in wanted:
+                        self._undo(entry, result)
+        finally:
+            self.ctx.dconf = real
+            buffered.flush(stale.ENABLED)
+        left = stale.wait_until_off(uuids, self.shell_states)
+        buffered.flush(stale.DISABLED)
         if left:
             self.ctx.console.warn(f"the shell still runs {', '.join(left)}, whose files are going; "
                                   "log out and back in if an extension stops working")

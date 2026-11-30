@@ -486,11 +486,16 @@ the shell got round to switching them off: Graphite to Catppuccin Mocha after a
 login left User Themes failed until the next one. So extensions the run is
 about to remove are let go of first too, while their files are still there.
 
-**Newest first, one at a time.** Switching one off makes GNOME switch off and
-back on every extension started after it. Several at once, in any order, made
-Blur My Shell and Graphite's crisp-icons fail inside their own `disable()`. In
-the reverse of the order the shell started them, each one waited for, nothing
-else is restarted.
+**In one write.** GNOME handles each change to `enabled-extensions` as one
+batch: it switches off what left, newest first, so nothing else is restarted.
+themer's undo writes the key once per extension (and `disabled-extensions` too),
+and each write started a batch of its own. Written quickly, the batches overlapped:
+Blur My Shell and Graphite's crisp-icons failed inside their own `disable()`, and
+Dash to Dock was restarted halfway ("already initialized"). Written one at a time,
+waiting for the shell between them, GNOME Shell sometimes froze for good (about
+one removal in four, in the sandbox). So the undos run against a buffer and reach
+dconf as one write of `enabled-extensions`; `disabled-extensions` follows once the
+shell has let go.
 
 **Where.** `themer/engine/stale.py` (`find`, `leaving`); sandbox phase O
 reproduces the first failure without the fix.

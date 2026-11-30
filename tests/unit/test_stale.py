@@ -190,9 +190,40 @@ class LeavingTest(unittest.TestCase):
         self.assertEqual(self.seen, [], "no shell to ask: nothing waited for")
 
 
-class OrderTest(unittest.TestCase):
-    def test_newest_first(self):
-        enabled = "['mine@user', 'a@x', 'b@x', 'c@x']"
-        self.assertEqual(stale.newest_first(["a@x", "c@x", "b@x"], enabled), ["c@x", "b@x", "a@x"])
-        self.assertEqual(stale.newest_first(["z@x", "a@x"], enabled), ["a@x", "z@x"], "unlisted: last")
-        self.assertEqual(stale.newest_first(["a@x"], None), ["a@x"])
+    def test_all_switched_off_in_one_write(self):
+        # a second extension, so there are two to switch off
+        a = self.profiles / "alpha"
+        write(a / "extensions" / "bye@alpha" / "metadata.json",
+              json.dumps({"uuid": "bye@alpha", "name": "Bye", "shell-version": ["50"]}))
+        write(a / "extensions" / "bye@alpha" / "extension.js", "export default class {}\n")
+        (a / "theme.toml").write_text((a / "theme.toml").read_text().replace(
+            '[[extension]]\nuuid = "hello@alpha"', '[[extension]]\nuuid = "hello@alpha"\n[[extension]]\nuuid = "bye@alpha"'))
+        self.assertTrue(self.apply("alpha").ok)
+        self.assertIn("bye@alpha", gv.str_list(self.dconf.read(ENABLED)))
+        writes = []
+        orig = self.dconf.write
+        self.dconf.write = lambda k, v: (writes.append((k, v)), orig(k, v))[1]
+        live = {"hello@alpha": {"state_name": "active"}, "bye@alpha": {"state_name": "active"}}
+        res = self.executor().remove_all(live)
+        self.assertTrue(res.ok, res.failed)
+        enabled = [gv.str_list(v) for k, v in writes if k == ENABLED]
+        self.assertFalse({"hello@alpha", "bye@alpha"} & set(enabled[0]),
+                         f"the first write switches both off at once: {enabled}")
+        self.assertTrue(all("hello@alpha" not in e and "bye@alpha" not in e for e in enabled))
+        self.assertEqual(self.dconf.read(ENABLED), "['mine@user']")
+        self.assertFalse(os.path.lexists(self.paths.extensions / "bye@alpha"))
+
+
+class BufferedTest(unittest.TestCase):
+    def test_holds_some_keys_until_flushed(self):
+        from themer.platform.dconf import Buffered
+        real = MemoryDconf(values={"/a": "1", "/b": "2"})
+        buf = Buffered(real, ["/a"])
+        buf.write("/a", "3")
+        buf.write("/b", "4")
+        self.assertEqual((buf.read("/a"), real.read("/a"), real.read("/b")), ("3", "1", "4"))
+        buf.reset("/a")
+        self.assertIsNone(buf.read("/a"))
+        buf.flush("/a")
+        self.assertIsNone(real.read("/a"))
+        buf.flush("/a")                                       # nothing pending: nothing written

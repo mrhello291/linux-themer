@@ -107,3 +107,45 @@ class MemoryDconf(DconfBackend):
 
     def summary(self, key):
         return self.summaries.get(key)
+
+
+class Buffered(DconfBackend):
+    """Holds writes to some keys until flush(), so several changes reach dconf as one write.
+
+    GNOME Shell handles each change to enabled-extensions as one batch, switching off what
+    left in reverse order. Several quick writes start several overlapping batches, which
+    switch extensions off twice or restart them halfway (engine/stale.py)."""
+
+    def __init__(self, inner: DconfBackend, keys):
+        self.inner, self.keys, self.pending = inner, list(keys), {}
+
+    def read(self, key):
+        return self.pending[key] if key in self.pending else self.inner.read(key)
+
+    def write(self, key, value):
+        if key in self.keys:
+            self.pending[key] = value
+        else:
+            self.inner.write(key, value)
+
+    def reset(self, key):
+        if key in self.keys:
+            self.pending[key] = None
+        else:
+            self.inner.reset(key)
+
+    def default(self, key):
+        return self.inner.default(key)
+
+    def summary(self, key):
+        return self.inner.summary(key)
+
+    def flush(self, key: str) -> None:
+        """One write (or reset) of key, if anything changed it."""
+        if key not in self.pending:
+            return
+        value = self.pending.pop(key)
+        if value is None:
+            self.inner.reset(key)
+        else:
+            self.inner.write(key, value)
