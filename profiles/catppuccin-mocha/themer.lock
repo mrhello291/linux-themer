@@ -1,0 +1,11 @@
+{
+  "downloads": {
+    "https://api.github.com/repos/vinceliuice/Colloid-icon-theme/tarball/ceac6608ecd0": "dde53f5486a2ce888e40daccd026b342f0d2227643f7dc4d96ac47ec1c0b9640",
+    "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip": "6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf",
+    "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-mocha-dark-cursors.zip": "a4d976491bdb1b1311b2de88327cad3f1c66c2d9da896e0c56362a660c802585",
+    "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-mocha-mauve-cursors.zip": "971e113a49de65529b3b706ce8529c1c80f22b2828b9c2f4732b3363fb69fcbb",
+    "https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip": "9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e"
+  },
+  "gnome-shell": "50",
+  "version": 1
+}

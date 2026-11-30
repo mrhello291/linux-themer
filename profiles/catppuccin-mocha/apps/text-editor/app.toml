@@ -1,0 +1,4 @@
+# Text Editor
+name = "Text Editor"
+description = "Code and text in Catppuccin Mocha: the syntax scheme from home/.local/share/gtksourceview-5/"
+id = ["org.gnome.TextEditor"]

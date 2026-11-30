@@ -248,7 +248,18 @@ gtk-theme-name=Yaru-sage-dark
 
 GNOME doesn't read that line, so themer also sets GNOME's `gtk-theme` from it. The
 theme and the CSS made for it are one item. The theme itself comes from the
-system: list it in `[requires] gtk-themes`.
+system (list it in `[requires] gtk-themes`), or from the profile: a GNOME theme
+folder holds both `gnome-shell/` and `gtk-3.0/`, so a `gtk-3.0/` folder in a shell
+theme's folder is a GTK 3 theme of the same name once that folder is linked to
+`~/.themes/<Name>`. Catppuccin Mocha ships its GTK 3 theme this way
+([why](design-decisions.md#a-gtk-3-theme-can-ride-in-a-shell-theme-folder)):
+
+```
+shell/Catppuccin-Mocha/
+  gnome-shell/gnome-shell.css      the shell theme
+  gtk-3.0/gtk.css                  the GTK 3 theme Catppuccin-Mocha
+gtk-3.0/settings.ini               gtk-theme-name=Catppuccin-Mocha
+```
 
 ```toml
 [gtk]

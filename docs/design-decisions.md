@@ -36,6 +36,7 @@ built and what's next.
 | | [Profiles belong to the ui, not to a profile](#profiles-belong-to-the-ui-not-to-a-profile) | why `themer show` doesn't list them |
 | **Working with GNOME** | [themer decides every icon](#themer-decides-every-icon) | GTK's own lookup breaks "first wins" |
 | | [GTK CSS is inlined, not imported](#gtk-css-is-inlined-not-imported) | snaps can't follow the import |
+| | [A GTK 3 theme can ride in a shell theme folder](#a-gtk-3-theme-can-ride-in-a-shell-theme-folder) | a GNOME theme folder holds both |
 | | [Fonts stay until you log out](#fonts-stay-until-you-log-out) | the shell never reloads fonts |
 | | [An extension whose files vanished is let go of first](#an-extension-whose-files-vanished-is-let-go-of-first) | or User Themes breaks until login |
 | | [Exact logout notices](#exact-logout-notices) | ask the shell instead of "log out to be safe" |
@@ -427,6 +428,24 @@ rather than `@import`-ed.
 
 **Why.** Snap apps can't follow a relative import out of their confinement, so
 an `@import` would silently do nothing in them.
+
+### A GTK 3 theme can ride in a shell theme folder
+
+**Decision.** A profile can ship its own GTK 3 theme as `shell/<Name>/gtk-3.0/`,
+next to the shell theme's `gnome-shell/`, and name it in `gtk-3.0/settings.ini`.
+There's no separate "GTK themes" folder in a profile.
+
+**Why.** Ubuntu packages few GTK 3 themes, and Catppuccin Mocha's (adw-gtk3,
+recoloured) isn't one of them. Asking people to install a theme by hand breaks
+"one folder". A GNOME theme folder already holds both parts (`Yaru-dark`,
+downloaded themes), the shell module already links the whole folder to
+`~/.themes/<Name>`, and that's where GTK 3 looks. So it needed no code, and a
+downloaded theme folder still drops in as it is
+([one folder pattern](#one-folder-pattern-for-everything)).
+
+**Trade-off.** Switching that shell theme off in `themer ui` takes the GTK 3
+theme with it: GTK 3 apps fall back to Adwaita until it's back on. The profile's
+`[descriptions]` and README say so.
 
 ### Fonts stay until you log out
 

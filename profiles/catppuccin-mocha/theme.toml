@@ -1,0 +1,114 @@
+# Catppuccin Mocha (unofficial): Catppuccin's darkest flavour, mauve accent, across
+# the shell, GTK 3 and 4 apps, icons, the pointer and the terminal. Made for
+# Ubuntu 26.04 / GNOME 50. Not made by the Catppuccin team: https://catppuccin.com
+
+[theme]
+name = "Catppuccin Mocha (unofficial)"
+version = "1.0.0"
+description = "Catppuccin's Mocha flavour with a mauve accent: shell, apps, icons, pointer, terminal"
+gnome-shell = ["50"]
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/mrhello291/linux-themer"
+
+[requires]
+packages = ["gnome-shell-extensions"]
+
+# Settings the look depends on. Change one and themer leaves it as you set it,
+# but says what it breaks (`themer reclaim` hands it back).
+[requires.settings]
+"/org/gnome/desktop/interface/color-scheme" = "Mocha is a dark flavour: in light style libadwaita apps would mix light parts into it"
+
+[shell]
+default = "Catppuccin-Mocha"
+
+# Inter for the interface, JetBrains Mono for terminals and code; both from their
+# own releases, pinned in themer.lock.
+[fonts]
+interface = "Inter Variable 10.5"
+document = "interface"
+monospace = "JetBrains Mono 10.5"
+titlebar = "Inter Variable Semi-Bold 10.5"
+fallbacks = ["Noto Color Emoji"]
+
+[[font]]
+family = "Inter Variable"
+description = "The interface font, from Inter's own release"
+source = "https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
+sha256 = "9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e"
+files = ["InterVariable.ttf", "InterVariable-Italic.ttf"]
+
+[[font]]
+family = "JetBrains Mono"
+description = "The monospace font, for terminals and code"
+source = "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip"
+sha256 = "6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf"
+files = ["fonts/variable/*.ttf"]
+
+[icons]
+theme = "Catppuccin-Mocha"
+inherits = ["Adwaita", "hicolor"]
+cursor = "Catppuccin-Mocha-Mauve"
+
+# Colloid's dark icons with mauve folders, made with the same edits Colloid's
+# install.sh makes for its dark variant and a folder colour, written as build steps
+# (its script is never run). Not named "Colloid-…": snapd prefix-matches theme names.
+[[icons.pack]]
+name = "Mocha-Colloid"
+description = "Colloid's dark icons with Mocha's mauve folders; built from source, its install script is never run"
+source = "https://api.github.com/repos/vinceliuice/Colloid-icon-theme/tarball/ceac6608ecd0"
+sha256 = "dde53f5486a2ce888e40daccd026b342f0d2227643f7dc4d96ac47ec1c0b9640"
+strip = 1
+steps = [
+  { copy = "src", to = "." },
+  { copy = "links", to = "." },
+  { copy = "dark/*.svg", to = "places/scalable" },        # dark-theme place icons
+  { copy = "notint/*.svg", to = "places/scalable" },      # untinted folders…
+  { replace = ["#60c0f0", "#cba6f7"], in = ["places/scalable/*.svg", "apps/scalable/*.svg"], follow = true },   # …in mauve
+  { replace = ["#363636", "#cdd6f4"], in = [
+      "actions/16/**/*.svg", "actions/22/**/*.svg", "actions/24/**/*.svg", "actions/32/**/*.svg",
+      "devices/16/**/*.svg", "devices/22/**/*.svg", "devices/24/**/*.svg", "devices/32/**/*.svg",
+      "places/16/**/*.svg", "places/22/**/*.svg", "places/24/**/*.svg",
+      "status/16/**/*.svg", "status/22/**/*.svg", "status/24/**/*.svg", "status/32/**/*.svg",
+      "apps/22/**/*.svg", "categories/22/**/*.svg",
+      "actions/symbolic/**/*.svg", "apps/symbolic/**/*.svg", "categories/symbolic/**/*.svg",
+      "devices/symbolic/**/*.svg", "emblems/symbolic/**/*.svg", "mimetypes/symbolic/**/*.svg",
+      "places/symbolic/**/*.svg", "status/symbolic/**/*.svg",
+  ] },                                                     # Mocha's text colour for symbolic icons
+  { index = { Name = "Mocha-Colloid", Inherits = "Adwaita,hicolor" } },
+]
+
+# The pointer: Catppuccin's own cursors, prebuilt release used as-is. Mauve is
+# the default; Dark is there to pick in `themer ui`.
+[[icons.pack]]
+name = "Catppuccin-Mocha-Mauve"
+kind = "cursor"
+description = "Catppuccin's Mocha cursor in mauve, prebuilt release used as-is"
+source = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-mocha-mauve-cursors.zip"
+sha256 = "971e113a49de65529b3b706ce8529c1c80f22b2828b9c2f4732b3363fb69fcbb"
+strip = 1
+
+[[icons.pack]]
+name = "Catppuccin-Mocha-Dark"
+kind = "cursor"
+description = "Catppuccin's Mocha cursor in its dark colours, prebuilt release used as-is"
+source = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-mocha-dark-cursors.zip"
+sha256 = "a4d976491bdb1b1311b2de88327cad3f1c66c2d9da896e0c56362a660c802585"
+strip = 1
+
+[[extension]]
+uuid = "user-theme@gnome-shell-extensions.gcampax.github.com"
+description = "Loads the Catppuccin Mocha shell theme (ships with Ubuntu)"
+source = "system"
+
+[wallpaper]
+default = "Catppuccin-Mocha"
+
+# Launchers with hard-coded image paths (snaps …) get the theme's icon.
+[launchers]
+fix-icons = true
+
+# What `themer show` / `themer ui` say about parts that have no description of their own.
+[descriptions]
+"shell/Catppuccin-Mocha" = "GNOME's own shell stylesheet in Mocha's colours, mauve accent; the folder also holds the GTK 3 theme"
+"apps/gtk-3.0" = "Drawn with Catppuccin-Mocha: adw-gtk3 in Mocha's colours, from the shell theme's folder"
+"apps/gtk-4.0" = "libadwaita's colours set to Mocha's: base, mantle, surfaces, mauve accent"

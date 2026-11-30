@@ -75,7 +75,7 @@ flowchart LR
 - **Per-key switches** inside a settings file, and reclaiming released items from
   `themer ui`
 - **A layered dconf database**: the theme's values as defaults instead of writes
-- **A second profile**, to prove sharing a `base` profile in practice
+- **Two profiles sharing a `base`**, to prove it in practice (Graphite and Catppuccin Mocha share nothing yet)
 - **Root modules** (GDM, Plymouth) behind an explicit opt-in, after v1
 
 ## Not now

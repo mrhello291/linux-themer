@@ -111,7 +111,7 @@ Added by you · in your overlay
 
 | row | what it does |
 |---|---|
-| **GTK 3 apps** | the profile's `gtk-3.0/gtk.css` and its GTK 3 theme (Graphite: Yaru-sage-dark), switched together because the CSS was made for that theme |
+| **GTK 3 apps** | the profile's `gtk-3.0/gtk.css` and its GTK 3 theme (Graphite: Yaru-sage-dark), switched together because the CSS was made for that theme. The theme comes from the system, or from the profile's shell theme folder (Catppuccin Mocha: `shell/Catppuccin-Mocha/gtk-3.0/`) |
 | **GTK 4 / libadwaita apps** | `gtk-4.0/gtk.css`; also the titlebars of X11 apps |
 | **Qt apps** | `qt/`: Graphite runs Qt apps through XWayland so their titlebars match |
 | **Flatpak apps** | lets every Flatpak read the theme's files (read-only) |
