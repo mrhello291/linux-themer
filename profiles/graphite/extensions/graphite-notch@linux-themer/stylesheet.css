@@ -1,0 +1,349 @@
+/* =====================================================================
+   GRAPHITE NOTCH · Dynamic Island & Panel Pill (GNOME Shell 50)
+   Palette matches Graphite:
+     base-1 #0f0f10   base-2 #171718   base-3 #212123
+     slate  #5d7186   slate+ #a8b8ca   text   #e6e6e6
+     edge   rgba(255, 255, 255, 0.09)
+   Note: St supports neither backdrop-filter nor CSS transforms; spring
+   scale / translation animations are driven by Clutter ease() in JS.
+   ===================================================================== */
+
+/* -- Panel Media Pill (inside #panelCenter) --------------------------- */
+
+.graphite-notch-pill {
+    padding: 0 4px;
+    margin: 2px 4px;
+    border-radius: 99px;
+}
+
+.graphite-notch-pill-inner {
+    background-color: rgba(18, 18, 20, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 99px;
+    padding: 2px 10px 2px 4px;
+    spacing: 8px;
+    transition-duration: 160ms;
+}
+
+.graphite-notch-pill:hover .graphite-notch-pill-inner,
+.graphite-notch-pill.active .graphite-notch-pill-inner {
+    background-color: rgba(28, 29, 33, 0.90);
+    border-color: rgba(168, 184, 202, 0.34);
+    box-shadow: inset 0 0 0 100px rgba(168, 184, 202, 0.08);
+}
+
+.graphite-notch-pill-cover {
+    width: 18px;
+    height: 18px;
+    border-radius: 99px;
+    background-color: rgba(93, 113, 134, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.graphite-notch-pill-cover StIcon {
+    icon-size: 11px;
+    color: #d5dce4;
+}
+
+.graphite-notch-pill-label {
+    font-size: 0.88em;
+    font-weight: 600;
+    color: #ededed;
+    max-width: 170px;
+}
+
+/* -- Animated 4-bar Equalizer ----------------------------------------- */
+
+.graphite-eq {
+    spacing: 2px;
+    padding-left: 2px;
+}
+
+.graphite-eq-bar {
+    width: 2px;
+    min-width: 2px;
+    border-radius: 2px;
+    background-color: #a8b8ca;
+}
+
+.graphite-eq.paused .graphite-eq-bar {
+    background-color: rgba(230, 230, 230, 0.38);
+}
+
+/* -- Dynamic Notch Card (Top-Center Floating / Attached Island) ------- */
+
+.graphite-notch-surface {
+    background-color: rgba(18, 18, 20, 0.92);
+    background-gradient-start: rgba(24, 24, 27, 0.94);
+    background-gradient-end: rgba(14, 14, 16, 0.95);
+    background-gradient-direction: vertical;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: #e6e6e6;
+    box-shadow: 0 12px 32px 0 rgba(0, 0, 0, 0.48);
+}
+
+.graphite-notch-surface.notch-floating {
+    border-radius: 22px;
+}
+
+.graphite-notch-surface.notch-attached {
+    border-top-width: 0;
+    border-radius: 0 0 24px 24px;
+}
+
+.graphite-notch-body {
+    padding: 14px 16px 12px 16px;
+    spacing: 10px;
+}
+
+.graphite-notch-surface.compact .graphite-notch-body {
+    padding: 10px 14px 9px 14px;
+    spacing: 8px;
+}
+
+/* -- Progress / Countdown Bar along Bottom Edge ----------------------- */
+
+.graphite-notch-progress-track {
+    height: 2px;
+    background-color: rgba(255, 255, 255, 0.08);
+    margin: 0 14px 0 14px;
+    border-radius: 2px;
+}
+
+.graphite-notch-progress-fill {
+    height: 2px;
+    background-color: #a8b8ca;
+    border-radius: 2px;
+}
+
+/* -- Media Card Content ----------------------------------------------- */
+
+.graphite-media-row {
+    spacing: 13px;
+}
+
+.graphite-media-cover {
+    width: 58px;
+    height: 58px;
+    border-radius: 14px;
+    background-color: rgba(93, 113, 134, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.graphite-notch-surface.compact .graphite-media-cover {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+}
+
+.graphite-media-cover StIcon {
+    icon-size: 24px;
+    color: #a8b8ca;
+}
+
+.graphite-media-cover-btn {
+    border-radius: 14px;
+    transition-duration: 140ms;
+}
+
+.graphite-media-cover-btn:hover {
+    box-shadow: 0 0 0 2px rgba(168, 184, 202, 0.45);
+}
+
+.graphite-media-meta {
+    spacing: 2px;
+}
+
+.graphite-media-source-row {
+    spacing: 6px;
+}
+
+.graphite-media-badge {
+    font-size: 0.75em;
+    font-weight: 600;
+    color: #a8b8ca;
+    background-color: rgba(93, 113, 134, 0.24);
+    border: 1px solid rgba(168, 184, 202, 0.18);
+    border-radius: 99px;
+    padding: 1px 7px;
+}
+
+.graphite-media-title {
+    font-size: 1.02em;
+    font-weight: 700;
+    color: #f2f2f4;
+}
+
+.graphite-media-artist {
+    font-size: 0.88em;
+    color: rgba(230, 230, 230, 0.64);
+}
+
+.graphite-media-time-row {
+    spacing: 8px;
+    padding-top: 2px;
+}
+
+.graphite-media-time {
+    font-size: 0.74em;
+    color: rgba(230, 230, 230, 0.50);
+    font-feature-settings: "tnum";
+}
+
+.graphite-media-scrub-track {
+    height: 3px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.graphite-media-scrub-fill {
+    height: 3px;
+    border-radius: 3px;
+    background-color: #a8b8ca;
+}
+
+.graphite-media-controls {
+    spacing: 8px;
+    padding-top: 2px;
+}
+
+.graphite-media-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 99px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #e6e6e6;
+    transition-duration: 140ms;
+}
+
+.graphite-media-btn:hover {
+    background-color: rgba(168, 184, 202, 0.20);
+}
+
+.graphite-media-btn:active {
+    background-color: rgba(168, 184, 202, 0.30);
+}
+
+.graphite-media-btn:insensitive {
+    opacity: 0.35;
+}
+
+.graphite-media-btn StIcon {
+    icon-size: 15px;
+}
+
+.graphite-media-btn.play {
+    width: 36px;
+    height: 36px;
+    background-color: #5d7186;
+    color: #ffffff;
+}
+
+.graphite-media-btn.play:hover {
+    background-color: #697e93;
+}
+
+.graphite-media-btn.play:active {
+    background-color: #536577;
+}
+
+.graphite-media-btn.play StIcon {
+    icon-size: 16px;
+}
+
+/* -- Notification Card Content ---------------------------------------- */
+
+.graphite-notif-main {
+    spacing: 12px;
+}
+
+.graphite-notif-icon-wrap {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.graphite-notif-icon-wrap StIcon {
+    icon-size: 24px;
+    color: #e6e6e6;
+}
+
+.graphite-notif-text {
+    spacing: 2px;
+}
+
+.graphite-notif-header {
+    spacing: 6px;
+}
+
+.graphite-notif-app {
+    font-size: 0.78em;
+    font-weight: 600;
+    color: #a8b8ca;
+}
+
+.graphite-notif-queue-badge {
+    font-size: 0.72em;
+    font-weight: 700;
+    color: #ffffff;
+    background-color: #5d7186;
+    border-radius: 99px;
+    padding: 0 6px;
+}
+
+.graphite-notif-title {
+    font-size: 0.98em;
+    font-weight: 700;
+    color: #f2f2f4;
+}
+
+.graphite-notif-body {
+    font-size: 0.88em;
+    color: rgba(230, 230, 230, 0.74);
+}
+
+.graphite-notif-close {
+    width: 24px;
+    height: 24px;
+    border-radius: 99px;
+    background-color: rgba(255, 255, 255, 0.07);
+    color: rgba(230, 230, 230, 0.72);
+    transition-duration: 130ms;
+}
+
+.graphite-notif-close:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+.graphite-notif-close StIcon {
+    icon-size: 13px;
+}
+
+.graphite-notif-actions {
+    spacing: 8px;
+    padding-top: 2px;
+}
+
+.graphite-notif-action-btn {
+    background-color: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 99px;
+    padding: 5px 12px;
+    font-size: 0.84em;
+    font-weight: 600;
+    color: #ededed;
+    transition-duration: 130ms;
+}
+
+.graphite-notif-action-btn:hover {
+    background-color: #5d7186;
+    border-color: rgba(168, 184, 202, 0.35);
+    color: #ffffff;
+}
+
+.graphite-notif-action-btn:active {
+    background-color: #536577;
+}

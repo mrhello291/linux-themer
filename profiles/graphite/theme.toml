@@ -124,6 +124,10 @@ description = "The lock screen: a large thin clock and frosted cards (the shell 
 uuid = "graphite-bms-accent@linux-themer"
 description = "Slate where Blur My Shell would paint the system accent: quick toggles, today, focus rings"
 
+[[extension]]
+uuid = "graphite-notch@linux-themer"
+description = "Disappearing top bar and dynamic notch: expands smoothly for music and notifications"
+
 [conflicts]
 disable-extensions = ["ubuntu-dock@ubuntu.com"]   # Dash to Dock replaces it
 

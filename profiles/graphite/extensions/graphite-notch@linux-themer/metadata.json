@@ -1,0 +1,9 @@
+{
+  "uuid": "graphite-notch@linux-themer",
+  "name": "Graphite notch",
+  "description": "Disappearing Graphite top bar with a Dynamic Notch that expands smoothly for music and notifications.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer"
+}
