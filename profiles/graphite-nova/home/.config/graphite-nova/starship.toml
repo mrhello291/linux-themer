@@ -1,0 +1,90 @@
+# Graphite Nova prompt: where you are, the branch, what's changed, and how long the last
+# command took. One colour per meaning: slate for places, green for clean, rose for trouble.
+"$schema" = "https://starship.rs/config-schema.json"
+add_newline = true
+command_timeout = 400
+palette = "nova"
+format = "$username$hostname$directory$git_branch$git_state$git_status$python$nodejs$rust$golang$jobs$cmd_duration$line_break$character"
+
+[palettes.nova]
+slate = "#8ea1b5"
+slate_bright = "#a8b8ca"
+quiet = "#667281"
+good = "#9dbb9a"
+warn = "#d9c08f"
+bad = "#d98a8d"
+
+[character]
+success_symbol = "[❯](bold slate_bright)"
+error_symbol = "[❯](bold bad)"
+
+[username]
+format = "[$user]($style)[@](quiet)"
+style_user = "slate"
+style_root = "bold bad"
+
+[hostname]
+ssh_only = true
+format = "[$hostname]($style) "
+style = "slate"
+
+[directory]
+format = "[$path]($style)[$read_only]($read_only_style) "
+style = "bold slate_bright"
+read_only = " \uF023"
+read_only_style = "warn"
+truncation_length = 4
+truncation_symbol = "…/"
+
+[git_branch]
+format = "[$symbol$branch]($style) "
+symbol = "\uE0A0 "
+style = "slate"
+
+[git_status]
+format = "([$all_status$ahead_behind]($style) )"
+style = "warn"
+modified = "~$count "
+staged = "[+$count ](good)"
+untracked = "?$count "
+deleted = "[-$count ](bad)"
+renamed = "»$count "
+conflicted = "[!$count ](bad)"
+stashed = ""
+ahead = "[↑$count ](slate)"
+behind = "[↓$count ](slate)"
+diverged = "[↑$ahead_count ↓$behind_count ](bad)"
+
+[git_state]
+format = "[$state $progress_current/$progress_total]($style) "
+style = "bad"
+
+[python]
+format = "[$symbol$version( $virtualenv)]($style) "
+symbol = "\uE73C "
+style = "quiet"
+
+[nodejs]
+format = "[$symbol$version]($style) "
+symbol = "\uE718 "
+style = "quiet"
+
+[rust]
+format = "[$symbol$version]($style) "
+symbol = "\uE7A8 "
+style = "quiet"
+
+[golang]
+format = "[$symbol$version]($style) "
+symbol = "\uE627 "
+style = "quiet"
+
+[jobs]
+format = "[$symbol$number]($style) "
+symbol = "\uF013 "
+style = "quiet"
+
+[cmd_duration]
+min_time = 2000
+format = "[$duration]($style) "
+style = "quiet"

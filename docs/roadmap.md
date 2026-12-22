@@ -59,6 +59,7 @@ flowchart LR
 | Extensions renamed under a running shell | let go of first | sandbox O |
 | Settings | each key described; settings a look depends on explain themselves | sandbox A |
 | Pinned extensions | GNOME's own updater can't replace a pinned release; one it already replaced is put back | unit tests, a headless shell with a real update waiting |
+| Graphite Nova | a second look on top of Graphite, with extensions of its own | a headless shell: every panel, locking, switching off and on |
 | Profiles from anywhere | one resolver for every command; Profiles in `themer ui` | sandbox P |
 | Fonts after remove | kept until logout | sandbox I |
 

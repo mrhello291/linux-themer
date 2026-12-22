@@ -1,0 +1,10 @@
+{
+  "uuid": "nova-keys@linux-themer",
+  "name": "Nova shortcut sheet",
+  "description": "Super+/ shows every keyboard shortcut you have on one card, as they are set now. Type to filter.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer",
+  "settings-schema": "org.gnome.shell.extensions.nova-keys"
+}

@@ -1,0 +1,93 @@
+# Graphite Nova
+
+[Graphite](../graphite) taken further: the same slate accent on cooler, deeper
+glass, plus a notch, desktop widgets and four panels that appear when you ask
+for them. Made for Ubuntu 26.04 / GNOME 50.
+
+```console
+$ themer apply graphite-nova      # then log out and back in: it brings new extensions
+$ themer apply graphite           # and back again
+```
+
+## Shortcuts
+
+| keys | what appears |
+|---|---|
+| `Super+C` | **Side deck**: CPU and memory graphs, the apps using the most memory (with a button that asks one to quit), timers, notes, the power mode |
+| `Super+X` | **Radial menu** around the pointer: your pinned apps, and inside them screenshot, record, pick a colour, stay awake, lock |
+| `Super+E` | **Power screen**: lock, suspend, log out, restart, power off. The last three ask for a second press |
+| `Super+/` | **Shortcut sheet**: every shortcut as it's set on your machine; type to filter |
+
+Escape, a click beside it or the same keys close each one.
+
+## What's in it
+
+Everything Graphite has, and:
+
+| part | what |
+|---|---|
+| **Glass** | Graphite's shell and GTK styling with its neutral greys turned cooler and deeper. Slate stays the one accent |
+| **Notch** (`graphite-notch`) | the top bar hides when a window needs the room. Music, notifications, volume, brightness, the charger, Bluetooth devices and running timers show at the top centre |
+| **Desktop** (`nova-widgets`) | a clock, the date and your next event; what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it |
+| **Panels** | `nova-deck`, `nova-radial`, `nova-power`, `nova-keys`, as above |
+| **Motion** (`nova-motion`) | windows open and close with a short lift. Minimising is left alone |
+| **Text Editor** | GNOME's dark syntax colours on Nova's window colour |
+| **Terminal** | a slate palette for Ptyxis, and a prompt, greeting, btop, bat and `ls` to match ([below](#the-terminal)) |
+
+Each part is an extension of its own: switch one off with Space in `themer ui`,
+or `themer disable extensions/nova-widgets@linux-themer --apply`.
+
+Desktop Icons is kept off while Nova is applied. Its window covers the whole
+desktop and would take the clicks meant for the widgets.
+
+## What it costs
+
+Measured in themer's sandbox (GNOME Shell 50.1, 1920x1200), next to Graphite:
+
+| | Graphite | Nova |
+|---|---|---|
+| gnome-shell's own memory, just started | 154 to 156 MB | 156 to 161 MB |
+| after opening every panel once | | 159 to 171 MB |
+| graphics memory | 137 MB | 127 MB |
+| CPU, desktop at rest | 0.4% | 0.6% |
+| CPU, music playing | 0.2% | 2.1% |
+
+The deck reads the system only while it's open. The rings read it every four
+seconds, and not while a window is over them.
+
+## The terminal
+
+The palette comes with `themer apply`. The rest needs one line in `~/.bashrc` or
+`~/.bash_aliases`, since themer doesn't edit your shell's files:
+
+```bash
+[ -r ~/.config/graphite-nova/terminal.bash ] && . ~/.config/graphite-nova/terminal.bash
+```
+
+It uses whichever of these are installed:
+
+```console
+$ sudo apt install --no-install-recommends starship fastfetch btop bat eza
+```
+
+The icons need a [Nerd Font](https://www.nerdfonts.com).
+
+## How the parts fit together
+
+```mermaid
+flowchart LR
+    G["Graphite<br/>shell and GTK styling, glass"]:::base --> B["dev/build.py"]:::tool
+    P["dev/parts/<br/>rules only Nova has"]:::src --> B
+    S["dev/shared/<br/>glass layer, covers,<br/>system readings"]:::src --> B
+    B --> C["shell/, gtk-3.0/, gtk-4.0/,<br/>extensions.d/"]:::out
+    B --> E["extensions/<br/>a copy of what each one uses"]:::out
+    classDef base fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef src fill:#dbeafe,stroke:#1d4ed8,color:#0b1b3f
+    classDef tool fill:#fef3c7,stroke:#b45309,color:#3b1d00
+    classDef out fill:#bbf7d0,stroke:#15803d,color:#052e16
+```
+
+Run `dev/build.py` after changing Graphite's styling or a file in `dev/shared/`.
+A file in `shell/`, `gtk-*/` and `extensions.d/` is generated, so an edit there is
+lost. Why it works this way is in
+[design decisions](../../docs/design-decisions.md#graphite-nova).

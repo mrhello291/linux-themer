@@ -1,0 +1,54 @@
+# Graphite Nova: Graphite taken further. The same slate accent on cooler, deeper glass,
+# with a notch, desktop widgets, a side deck, a radial menu, a power screen, a shortcut
+# sheet and softer window motion. Made for Ubuntu 26.04 / GNOME 50.
+
+[theme]
+name = "Graphite Nova"
+version = "1.0.0"
+description = "Graphite on cooler, deeper glass, with a notch, desktop widgets and panels of its own"
+extends = ["graphite"]
+gnome-shell = ["50"]
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/mrhello291/linux-themer"
+
+[shell]
+default = "Graphite-Nova"
+
+# Nova's own parts, in extensions/. Each one works without the others.
+[[extension]]
+uuid = "graphite-notch@linux-themer"
+description = "A top bar that hides, and a notch for music, notifications, volume, brightness, charging and timers"
+
+[[extension]]
+uuid = "nova-widgets@linux-themer"
+description = "On the wallpaper: a clock, the next event, what's playing, and CPU, memory and battery rings"
+
+[[extension]]
+uuid = "nova-deck@linux-themer"
+description = "Super+C: system graphs, the apps using the most memory, timers, notes and the power mode"
+
+[[extension]]
+uuid = "nova-radial@linux-themer"
+description = "Super+X: your pinned apps in a ring around the pointer, with quick actions inside it"
+
+[[extension]]
+uuid = "nova-power@linux-themer"
+description = "Super+E: lock, suspend, log out, restart or power off, full screen"
+
+[[extension]]
+uuid = "nova-keys@linux-themer"
+description = "Super+/: every keyboard shortcut on one card, as they're set now; type to filter"
+
+[[extension]]
+uuid = "nova-motion@linux-themer"
+description = "Windows open and close with a short, soft lift instead of GNOME's zoom"
+
+[conflicts]
+disable-extensions = [
+  "ubuntu-dock@ubuntu.com",   # Dash to Dock replaces it
+  "ding@rastersoft.com",      # its window covers the desktop and would take the widgets' clicks
+]
+
+[descriptions]
+"shell/Graphite-Nova" = "Graphite's borderless frosted cards on cooler, deeper glass; slate accent"
+"extensions/off:ding@rastersoft.com" = "Desktop Icons lies over the whole desktop and would take the clicks meant for Nova's widgets. Kept off while Nova is applied, and put back as it was when it's removed"

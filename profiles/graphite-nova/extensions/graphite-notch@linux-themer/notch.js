@@ -17,13 +17,15 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
+import {showCover} from './media.js';
+
 const OPEN_DURATION_MS = 280;
 const CLOSE_DURATION_MS = 180;
 const HOVER_BRIDGE_MS = 260;
 const TRACK_PEEK_MS = 3500;
 const NOTIF_TIMEOUT_MS = 5200;
 const CRITICAL_TIMEOUT_MS = 9000;
-const EQ_TICK_MS = 190;
+const EQ_TICK_MS = 280;
 
 const EQ_HEIGHTS = [4, 7, 11, 14, 9, 13, 6];
 
@@ -31,29 +33,6 @@ function formatTime(totalSec) {
     const mins = Math.floor(totalSec / 60);
     const secs = totalSec % 60;
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-}
-
-function applyCoverArt(container, fallbackIcon, coverUrl, radiusPx) {
-    if (coverUrl && coverUrl.startsWith('file://')) {
-        const safeUrl = coverUrl.replace(/"/g, '%22');
-        container.set_style(
-            `background-image: url("${safeUrl}"); background-size: cover; background-position: center; border-radius: ${radiusPx}px;`);
-        fallbackIcon.visible = false;
-        return;
-    }
-
-    container.set_style(null);
-    fallbackIcon.visible = true;
-    if (coverUrl) {
-        try {
-            const file = Gio.File.new_for_uri(coverUrl);
-            fallbackIcon.gicon = new Gio.FileIcon({file});
-            return;
-        } catch {
-            // Fall through to symbolic music icon
-        }
-    }
-    fallbackIcon.gicon = new Gio.ThemedIcon({name: 'audio-x-generic-symbolic'});
 }
 
 function createEqualizer() {
@@ -142,6 +121,22 @@ export class NotchUI {
             this._pill.destroy();
             this._pill = null;
         }
+    }
+
+    // Where the bottom of the notch is, for what goes below it
+    get edge() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        const panelVisible = this._isPanelVisible();
+        if (this._mode !== 'closed')
+            return {y: this._chrome.y + this._surface.height + 8, attached: false};
+        return {
+            y: (monitor?.y ?? 0) + (panelVisible ? Math.max(28, Main.panel.height || 32) + 6 : 0),
+            attached: !panelVisible,
+        };
+    }
+
+    get showsMedia() {
+        return this._mode === 'media-expanded' || this._mode === 'media-peek';
     }
 
     get holdsPanelOpen() {
@@ -318,7 +313,8 @@ export class NotchUI {
 
         this._pill.visible = true;
         this._pillLabel.text = this._mediaState.title;
-        applyCoverArt(this._pillCover, this._pillFallback, this._mediaState.coverUrl, 99);
+        if (this._pillCover._novaCover !== this._mediaState.coverUrl)
+            showCover(this._pillCover, this._pillFallback, this._mediaState.coverUrl, 99);
 
         if (this._mediaState.status === 'Playing')
             this._pillEq.box.remove_style_class_name('paused');
@@ -339,14 +335,14 @@ export class NotchUI {
 
         this._surface = new St.BoxLayout({
             style_class: 'graphite-notch-surface notch-floating',
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             reactive: true,
             track_hover: true,
         });
 
         this._body = new St.BoxLayout({
             style_class: 'graphite-notch-body',
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
         });
 
         this._progressTrack = new St.Widget({
@@ -500,7 +496,7 @@ export class NotchUI {
         });
         const fallback = new St.Icon({icon_name: 'audio-x-generic-symbolic'});
         coverBox.set_child(fallback);
-        applyCoverArt(coverBox, fallback, state.coverUrl, expanded ? 14 : 11);
+        showCover(coverBox, fallback, state.coverUrl, expanded ? 14 : 11);
 
         const coverBtn = new St.Button({
             style_class: 'graphite-media-cover-btn',
@@ -515,7 +511,7 @@ export class NotchUI {
 
         const meta = new St.BoxLayout({
             style_class: 'graphite-media-meta',
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
@@ -684,7 +680,7 @@ export class NotchUI {
 
         const textCol = new St.BoxLayout({
             style_class: 'graphite-notif-text',
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
         });
 
@@ -826,11 +822,8 @@ export class NotchUI {
                     continue;
                 eq.bars.forEach((bar, idx) => {
                     const h = EQ_HEIGHTS[(this._eqStep + idx * 2) % EQ_HEIGHTS.length];
-                    bar.ease({
-                        height: h,
-                        duration: EQ_TICK_MS - 30,
-                        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                    });
+                    // set, not eased: easing would redraw the bar at 60 fps for as long as music plays
+                    bar.height = h;
                 });
             }
             return GLib.SOURCE_CONTINUE;

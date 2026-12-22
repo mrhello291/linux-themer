@@ -1,0 +1,217 @@
+/* =====================================================================
+   NOVA DECK · a sheet of glass along the left edge
+   ===================================================================== */
+
+.nova-deck {
+    width: 392px;
+    color: #e6e9ee;
+}
+
+.nova-deck-glass {
+    background-color: rgba(12, 15, 20, 0.54);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nova-deck-body {
+    padding: 34px 20px 26px 20px;
+    spacing: 14px;
+}
+
+.nova-deck-head {
+    padding: 0 4px 6px 4px;
+}
+
+.nova-deck-day {
+    font-size: 30px;
+    font-weight: 300;
+    color: #ffffff;
+}
+
+.nova-deck-date,
+.nova-deck-battery {
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(230, 233, 238, 0.62);
+}
+
+/* -- Cards ------------------------------------------------------------ */
+
+.nova-card {
+    background-color: rgba(255, 255, 255, 0.055);
+    border-radius: 18px;
+    padding: 14px 16px 16px 16px;
+    spacing: 11px;
+}
+
+.nova-card-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: rgba(230, 233, 238, 0.92);
+}
+
+.nova-card-note {
+    font-size: 12px;
+    color: rgba(230, 233, 238, 0.58);
+    font-feature-settings: "tnum";
+}
+
+/* -- Graphs ----------------------------------------------------------- */
+
+.nova-graphs {
+    spacing: 16px;
+}
+
+.nova-graph-box {
+    spacing: 6px;
+}
+
+.nova-graph {
+    height: 58px;
+}
+
+.nova-graph-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(230, 233, 238, 0.70);
+}
+
+.nova-graph-value {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffffff;
+    font-feature-settings: "tnum";
+}
+
+/* -- Rows: apps and timers -------------------------------------------- */
+
+.nova-apps,
+.nova-timers {
+    spacing: 9px;
+}
+
+.nova-row {
+    spacing: 12px;
+}
+
+.nova-app-middle {
+    spacing: 5px;
+}
+
+.nova-app-name {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.nova-app-value {
+    font-size: 12px;
+    color: rgba(230, 233, 238, 0.66);
+    font-feature-settings: "tnum";
+}
+
+.nova-bar {
+    height: 4px;
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.09);
+}
+
+.nova-bar-fill {
+    height: 4px;
+    border-radius: 4px;
+    background-color: #8ea1b5;
+}
+
+.nova-timer-left {
+    font-size: 21px;
+    font-weight: 400;
+    color: #ffffff;
+    font-feature-settings: "tnum";
+}
+
+.nova-round {
+    width: 26px;
+    height: 26px;
+    border-radius: 99px;
+    color: rgba(230, 233, 238, 0.66);
+    background-color: rgba(255, 255, 255, 0.06);
+    transition-duration: 130ms;
+}
+
+.nova-round StIcon {
+    icon-size: 13px;
+}
+
+.nova-round:hover {
+    background-color: #ce7477;
+    color: #14181d;
+}
+
+.nova-round:focus {
+    box-shadow: inset 0 0 0 2px rgba(168, 184, 202, 0.75);
+}
+
+/* -- Chips: timer lengths and the power mode -------------------------- */
+
+.nova-chips {
+    spacing: 7px;
+}
+
+.nova-chip {
+    padding: 8px 4px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #e6e9ee;
+    background-color: rgba(255, 255, 255, 0.08);
+    transition-duration: 140ms;
+}
+
+.nova-chip:hover {
+    background-color: rgba(168, 184, 202, 0.22);
+}
+
+.nova-chip:active {
+    background-color: rgba(168, 184, 202, 0.32);
+}
+
+.nova-chip:focus {
+    box-shadow: inset 0 0 0 2px rgba(168, 184, 202, 0.75);
+}
+
+.nova-chip.on {
+    background-color: #5d7186;
+    color: #ffffff;
+}
+
+.nova-mode {
+    spacing: 6px;
+}
+
+.nova-mode StIcon {
+    icon-size: 14px;
+}
+
+/* -- Notes ------------------------------------------------------------ */
+
+.nova-notes {
+    height: 118px;
+    border-radius: 12px;
+    background-color: rgba(6, 8, 11, 0.34);
+}
+
+.nova-notes-entry,
+.nova-notes-entry:hover,
+.nova-notes-entry:focus {
+    background-color: transparent;
+    border: none;
+    box-shadow: none !important;
+    padding: 10px 12px;
+    font-size: 13px;
+    color: #e6e9ee;
+    caret-color: #a8b8ca;
+    selection-background-color: #5d7186;
+    selected-color: #ffffff;
+}
+
+.nova-notes-entry StLabel.hint-text {
+    color: rgba(230, 233, 238, 0.42);
+}

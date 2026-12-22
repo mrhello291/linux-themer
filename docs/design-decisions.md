@@ -667,6 +667,70 @@ resolving the widgets under several accents (no reference colours needed). See
 
 ---
 
+## Graphite Nova
+
+### A profile of its own, generated from Graphite
+
+**Decision.** Nova extends Graphite instead of changing it, and its styling is
+generated from Graphite's by `dev/build.py`, which cools the dark neutral greys and
+leaves slate and light text as they are.
+
+**Why.** Going back has to be one command. Copying the stylesheets by hand would
+leave Nova behind at Graphite's next fix; this way both get it.
+
+### Each extension carries a copy of what it shares
+
+**Decision.** Code several extensions use lives in `dev/shared/`, and the build
+copies it into each extension that lists it in `uses-shared`.
+
+**Why.** An extension can only import from its own folder and GNOME's. A common
+extension the others depend on would break them all when it's switched off, and
+every part is meant to be a switch.
+
+### The power screen confirms, GNOME decides
+
+**Decision.** Log out, restart and power off need a second press. That press stands
+in for GNOME's countdown dialog only when no app asks to wait and no update is
+waiting to be installed. Otherwise GNOME's dialog opens as always.
+
+**Why.** Two confirmations in a row are one too many, but GNOME's dialog is the
+place that lists apps with unsaved work. Skipping it then would lose that work.
+
+### Widgets step back for windows
+
+**Decision.** A widget fades out while any window is over it, opaque or not.
+
+**Why.** Graphite's Files window is see-through, and the clock showed right through
+its sidebar. An extension can't tell which windows are see-through, and a clock with
+a corner cut off by an opaque one isn't worth keeping either.
+
+### Window motion borrows GNOME's bookkeeping
+
+**Decision.** `nova-motion` takes a window over only after GNOME has started to
+animate it, and reports back when its own motion ends.
+
+**Why.** GNOME decides which windows are animated and keeps the list of those that
+are. An extension with its own idea of both would leave windows half open when the
+two disagree. Switching the extension off mid-motion finishes what's under way.
+
+### The bars in the notch step instead of glide
+
+**Decision.** The music bars jump to a new height every 280 ms, without easing.
+
+**Why.** Easing redraws the top bar at the screen's full rate for as long as music
+plays. Stepping keeps the shell at about 2% CPU meanwhile.
+
+### The terminal part is one line you add
+
+**Decision.** Nova ships `~/.config/graphite-nova/terminal.bash` and asks you to
+source it. `ls` with options stays the real `ls`.
+
+**Why.** themer doesn't edit `.bashrc`: it's yours, and a broken one locks you out of
+a terminal. eza reads some options differently (`ls -ltr` is an error there), and a
+habit that stops working isn't worth the icons.
+
+---
+
 ## Not doing (yet)
 
 | idea | why not now |

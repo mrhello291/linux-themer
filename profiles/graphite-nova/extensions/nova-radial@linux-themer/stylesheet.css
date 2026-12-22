@@ -1,0 +1,47 @@
+/* =====================================================================
+   NOVA RADIAL MENU
+   ===================================================================== */
+
+.nova-radial-layer .nova-layer-backdrop {
+    background-color: rgba(9, 11, 15, 0.22);
+}
+
+.nova-radial-item {
+    border-radius: 999px;
+    color: #e6e9ee;
+    background-color: rgba(18, 22, 29, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition-duration: 130ms;
+}
+
+.nova-radial-item.action {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.nova-radial-item.selected {
+    background-color: rgba(93, 113, 134, 0.88);
+    border-color: rgba(168, 184, 202, 0.75);
+    color: #ffffff;
+}
+
+.nova-radial-item.on {
+    background-color: #5d7186;
+    color: #ffffff;
+}
+
+.nova-radial-item:active {
+    background-color: #536577;
+}
+
+.nova-radial-hub-disc {
+    border-radius: 999px;
+}
+
+.nova-radial-hub {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    text-align: center;
+    max-width: 92px;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5);
+}

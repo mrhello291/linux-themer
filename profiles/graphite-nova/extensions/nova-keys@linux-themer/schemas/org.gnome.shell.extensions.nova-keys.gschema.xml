@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.nova-keys" path="/org/gnome/shell/extensions/nova-keys/">
+    <key name="toggle-keys" type="as">
+      <default><![CDATA[['<Super>slash']]]></default>
+      <summary>Shortcut sheet</summary>
+    </key>
+  </schema>
+</schemalist>

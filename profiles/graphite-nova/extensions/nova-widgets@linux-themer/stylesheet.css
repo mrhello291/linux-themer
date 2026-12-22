@@ -1,0 +1,150 @@
+/* =====================================================================
+   NOVA WIDGETS · drawn straight on the wallpaper
+   Text carries a soft shadow instead of a card, so the wallpaper stays
+   whole; only what's playing sits on a small sheet of glass.
+   ===================================================================== */
+
+.nova-widgets {
+    color: #ffffff;
+}
+
+/* -- Clock ------------------------------------------------------------ */
+
+.nova-clock {
+    margin: 74px 0 0 72px;
+    spacing: 0;
+}
+
+.nova-clock-time {
+    font-size: 124px;
+    font-weight: 200;
+    letter-spacing: -4px;
+    font-feature-settings: "pnum";
+    text-shadow: 0 2px 28px rgba(0, 0, 0, 0.40);
+}
+
+.nova-clock-date {
+    font-size: 23px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.86);
+    padding-left: 6px;
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45);
+}
+
+.nova-event {
+    margin: 20px 0 0 4px;
+    padding: 7px 16px 7px 8px;
+    spacing: 11px;
+    border-radius: 99px;
+    background-color: rgba(13, 16, 21, 0.44);
+}
+
+.nova-event-time {
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+    background-color: #5d7186;
+    border-radius: 99px;
+    padding: 3px 11px;
+}
+
+.nova-event-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.92);
+    max-width: 330px;
+}
+
+/* -- What's playing --------------------------------------------------- */
+
+.nova-media {
+    margin: 0 0 56px 72px;
+    padding: 12px 22px 12px 12px;
+    spacing: 16px;
+    border-radius: 22px;
+    background-color: rgba(13, 16, 21, 0.50);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.nova-media-cover {
+    width: 92px;
+    height: 92px;
+    border-radius: 14px;
+    background-color: rgba(93, 113, 134, 0.35);
+}
+
+.nova-media-cover StIcon {
+    icon-size: 30px;
+    color: #a8b8ca;
+}
+
+.nova-media-text {
+    width: 218px;
+    spacing: 1px;
+}
+
+.nova-media-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.nova-media-artist {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.66);
+}
+
+.nova-media-controls {
+    spacing: 4px;
+    margin: 7px 0 0 -8px;
+}
+
+.nova-media-button {
+    width: 32px;
+    height: 32px;
+    border-radius: 99px;
+    color: rgba(255, 255, 255, 0.88);
+    transition-duration: 140ms;
+}
+
+.nova-media-button StIcon {
+    icon-size: 16px;
+}
+
+.nova-media-button:hover {
+    background-color: rgba(168, 184, 202, 0.24);
+    color: #ffffff;
+}
+
+.nova-media-button:active {
+    background-color: rgba(168, 184, 202, 0.36);
+}
+
+/* -- Rings ------------------------------------------------------------ */
+
+.nova-rings {
+    margin: 0 72px 56px 0;
+    spacing: 26px;
+}
+
+.nova-ring {
+    spacing: 9px;
+}
+
+.nova-ring-drawing {
+    width: 74px;
+    height: 74px;
+}
+
+.nova-ring-value {
+    font-size: 20px;
+    font-weight: 600;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+}
+
+.nova-ring-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.72);
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+}

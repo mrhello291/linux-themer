@@ -1,0 +1,4 @@
+# Text Editor
+name = "Text Editor"
+description = "GNOME's dark syntax colours on Nova's window colour: the scheme from home/.local/share/gtksourceview-5/"
+id = ["org.gnome.TextEditor"]

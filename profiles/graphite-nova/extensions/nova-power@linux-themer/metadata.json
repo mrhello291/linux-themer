@@ -1,0 +1,10 @@
+{
+  "uuid": "nova-power@linux-themer",
+  "name": "Nova power screen",
+  "description": "Super+E opens a full-screen choice of lock, suspend, log out, restart and power off. The last three ask for a second press.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer",
+  "settings-schema": "org.gnome.shell.extensions.nova-power"
+}

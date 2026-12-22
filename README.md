@@ -313,6 +313,7 @@ A few that shape everything:
 | profile | |
 |---|---|
 | [graphite](profiles/graphite) | neutral graphite shell and apps on light frosted glass, slate accent (GNOME 50) · [gallery](profiles/graphite/README.md#the-look) |
+| [graphite-nova](profiles/graphite-nova) | Graphite taken further: cooler glass, a notch, desktop widgets, a side deck, a radial menu, a power screen and a shortcut sheet (GNOME 50) · [what it costs](profiles/graphite-nova/README.md#what-it-costs) |
 | [catppuccin-mocha](profiles/catppuccin-mocha) | Catppuccin's Mocha flavour, mauve accent: GNOME's own shell stylesheet and adw-gtk3 recoloured, Colloid icons, Catppuccin's cursors (GNOME 50, unofficial) · [gallery](profiles/catppuccin-mocha/README.md#the-look) |
 
 ## Requirements

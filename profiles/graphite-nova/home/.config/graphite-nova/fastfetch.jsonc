@@ -1,0 +1,23 @@
+// The greeting in a new terminal: short, and only things that are quick to read.
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "type": "data",
+    "source": "$1      ▄▄\n$1    ▄█$2██$1█▄\n$1  ▄█$2██████$1█▄\n$1▄█$2██████████$1█▄\n$3▀▀▀▀▀▀▀▀▀▀▀▀▀▀",
+    "color": {"1": "38;2;238;241;245", "2": "38;2;142;161;181", "3": "38;2;93;113;134"},
+    "padding": {"top": 1, "left": 2, "right": 4}
+  },
+  "display": {
+    "separator": "  ",
+    "color": {"keys": "38;2;142;161;181", "output": "38;2;213;218;225"},
+    "key": {"width": 10}
+  },
+  "modules": [
+    "break",
+    {"type": "os", "key": "system", "format": "{name} {version-id}"},
+    {"type": "de", "key": "desktop", "format": "{pretty-name} {version}"},
+    {"type": "uptime", "key": "up"},
+    {"type": "memory", "key": "memory", "format": "{used} of {total}"},
+    {"type": "disk", "key": "disk", "folders": "/", "format": "{size-used} of {size-total}"}
+  ]
+}

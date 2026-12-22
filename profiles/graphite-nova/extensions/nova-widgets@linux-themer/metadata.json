@@ -1,0 +1,9 @@
+{
+  "uuid": "nova-widgets@linux-themer",
+  "name": "Nova widgets",
+  "description": "A clock, the next event, what's playing, and CPU, memory and battery rings, drawn on the wallpaper behind the windows.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer"
+}

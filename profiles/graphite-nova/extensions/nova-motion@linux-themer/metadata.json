@@ -1,0 +1,9 @@
+{
+  "uuid": "nova-motion@linux-themer",
+  "name": "Nova motion",
+  "description": "Windows and dialogs open and close with a short, soft lift instead of GNOME's zoom.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer"
+}

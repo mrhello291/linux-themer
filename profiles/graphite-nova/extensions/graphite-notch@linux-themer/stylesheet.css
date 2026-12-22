@@ -347,3 +347,72 @@
 .graphite-notif-action-btn:active {
     background-color: #536577;
 }
+
+/* -- Short messages: volume, brightness, charger, Bluetooth ----------- */
+
+.nova-flash {
+    padding: 9px 20px 9px 16px;
+    spacing: 12px;
+}
+
+.nova-flash.notch-floating {
+    border-radius: 99px;
+}
+
+.nova-flash-icon {
+    icon-size: 18px;
+    color: #d5dce4;
+}
+
+.nova-flash-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 99px;
+    border: 1px solid rgba(255, 255, 255, 0.30);
+}
+
+.nova-flash-title {
+    font-weight: 600;
+    color: #f2f4f7;
+    max-width: 260px;
+}
+
+.nova-flash-subtitle {
+    color: rgba(230, 233, 238, 0.66);
+    font-feature-settings: "tnum";
+}
+
+.nova-flash.has-level .nova-flash-subtitle {
+    min-width: 28px;
+    text-align: right;
+    color: #f2f4f7;
+    font-weight: 600;
+}
+
+.nova-flash-level {
+    width: 190px;
+    height: 6px;
+    -barlevel-height: 6px;
+    -barlevel-background-color: rgba(255, 255, 255, 0.15);
+    -barlevel-active-background-color: #a8b8ca;
+    -barlevel-overdrive-color: #ce7477;
+    -barlevel-overdrive-separator-width: 2px;
+    -barlevel-border-width: 0;
+    -barlevel-active-border-width: 0;
+}
+
+/* -- A running timer, beside the clock --------------------------------- */
+
+.nova-activity {
+    padding: 2px 11px 2px 8px;
+    spacing: 6px;
+}
+
+.nova-activity-icon {
+    icon-size: 14px;
+    color: #a8b8ca;
+}
+
+.nova-activity .graphite-notch-pill-label {
+    font-feature-settings: "tnum";
+}

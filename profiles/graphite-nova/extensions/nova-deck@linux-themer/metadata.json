@@ -1,0 +1,14 @@
+{
+  "uuid": "nova-deck@linux-themer",
+  "name": "Nova deck",
+  "description": "A panel that slides in from the left with Super+C: system graphs, the apps using the most memory, timers, notes and the power mode.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer",
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.nova-deck"
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.nova-power" path="/org/gnome/shell/extensions/nova-power/">
+    <key name="toggle-power" type="as">
+      <default><![CDATA[['<Super>e']]]></default>
+      <summary>Power screen</summary>
+    </key>
+  </schema>
+</schemalist>

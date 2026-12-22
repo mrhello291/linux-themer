@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.nova-deck" path="/org/gnome/shell/extensions/nova-deck/">
+    <key name="toggle-deck" type="as">
+      <default><![CDATA[['<Super>c']]]></default>
+      <summary>Side deck</summary>
+    </key>
+    <key name="timers" type="a(sx)">
+      <default>[]</default>
+      <summary>Running timers: what for, and when each ends (Unix time)</summary>
+    </key>
+  </schema>
+</schemalist>

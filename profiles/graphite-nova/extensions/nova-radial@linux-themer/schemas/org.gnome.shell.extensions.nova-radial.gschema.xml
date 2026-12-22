@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.nova-radial" path="/org/gnome/shell/extensions/nova-radial/">
+    <key name="toggle-radial" type="as">
+      <default><![CDATA[['<Super>x']]]></default>
+      <summary>Radial menu</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,26 @@
+/* =====================================================================
+   Nova only: what Graphite leaves to the theme underneath. Its neutral greys match
+   Graphite's, but not Nova's cooler glass.
+   ===================================================================== */
+
+window.background list,
+window.background .view,
+window.background iconview,
+window.background textview text {
+    background-color: #15181e;
+}
+
+window.background list row:selected,
+window.background .view:selected,
+window.background iconview:selected {
+    background-color: #596c81;
+}
+
+/* lists inside something that has a background of its own */
+window.background popover list,
+window.background .sidebar list,
+window.background placessidebar list,
+window.background stacksidebar list,
+window.background popover .view {
+    background-color: transparent;
+}

@@ -1,0 +1,76 @@
+/* =====================================================================
+   NOVA POWER SCREEN
+   ===================================================================== */
+
+.nova-power-layer .nova-layer-backdrop {
+    background-color: rgba(9, 11, 15, 0.40);
+}
+
+.nova-power {
+    color: #ffffff;
+    spacing: 52px;
+}
+
+.nova-power-time {
+    font-size: 104px;
+    font-weight: 200;
+    letter-spacing: -3px;
+    font-feature-settings: "pnum";
+}
+
+.nova-power-row {
+    spacing: 34px;
+}
+
+.nova-power-choice {
+    spacing: 13px;
+    width: 112px;
+}
+
+.nova-power-button {
+    width: 92px;
+    height: 92px;
+    border-radius: 999px;
+    color: #e6e9ee;
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition-duration: 150ms;
+}
+
+.nova-power-button StIcon {
+    icon-size: 32px;
+}
+
+.nova-power-button:hover,
+.nova-power-button:focus {
+    background-color: #5d7186;
+    border-color: rgba(168, 184, 202, 0.75);
+    color: #ffffff;
+}
+
+.nova-power-button.armed,
+.nova-power-button.armed:hover,
+.nova-power-button.armed:focus {
+    background-color: #b95e63;
+    border-color: #dc8184;
+    color: #ffffff;
+}
+
+.nova-power-name {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.nova-power-key {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.60);
+    background-color: rgba(255, 255, 255, 0.08);
+    border-radius: 7px;
+    padding: 2px 9px;
+}
+
+.nova-power-hint {
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.62);
+}

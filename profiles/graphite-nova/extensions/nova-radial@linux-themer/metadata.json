@@ -1,0 +1,10 @@
+{
+  "uuid": "nova-radial@linux-themer",
+  "name": "Nova radial menu",
+  "description": "Super+X opens a ring around the pointer: your pinned apps, and inside it a screenshot, a recording, the colour picker, keeping the screen awake and the lock.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer",
+  "settings-schema": "org.gnome.shell.extensions.nova-radial"
+}
