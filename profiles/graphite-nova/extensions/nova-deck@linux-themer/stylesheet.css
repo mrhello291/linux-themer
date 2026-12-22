@@ -104,8 +104,8 @@
 
 .nova-app-value {
     font-size: 12px;
-    color: rgba(230, 233, 238, 0.66);
-    font-feature-settings: "tnum";
+    font-weight: 500;
+    color: rgba(230, 233, 238, 0.74);
 }
 
 .nova-bar {
@@ -143,6 +143,10 @@
 .nova-round:hover {
     background-color: #ce7477;
     color: #14181d;
+}
+
+.nova-round:active {
+    background-color: #b95e63;
 }
 
 .nova-round:focus {

@@ -696,6 +696,19 @@ waiting to be installed. Otherwise GNOME's dialog opens as always.
 **Why.** Two confirmations in a row are one too many, but GNOME's dialog is the
 place that lists apps with unsaved work. Skipping it then would lose that work.
 
+### Panels draw whole frames while they're open
+
+**Decision.** While one of Nova's panels is open, GNOME's partial redraws are switched off
+(`DISABLE_CLIPPED_REDRAWS`), and switched on again when the last one has closed. The blur's
+strength is animated too.
+
+**Why.** GNOME repaints only what changed, such as a button under the pointer. A live blur
+reads the screen around that spot, which already holds the blurred panel, so it was blurred
+and darkened again: a dark box around everything you hovered. GNOME's own screenshots repaint
+everything and never show this, so check it by reading the compositor's buffer. Drawing whole
+frames cost 0.2% CPU with the side deck open, and nothing while no panel is. The panel's
+opacity doesn't reach a live blur, which is why it needs an animation of its own.
+
 ### Widgets step back for windows
 
 **Decision.** A widget fades out while any window is over it, opaque or not.

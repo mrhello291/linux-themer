@@ -41,19 +41,25 @@
     icon-size: 32px;
 }
 
-.nova-power-button:hover,
 .nova-power-button:focus {
     background-color: #5d7186;
     border-color: rgba(168, 184, 202, 0.75);
     color: #ffffff;
 }
 
+.nova-power-button:active {
+    background-color: #4c5e70;
+}
+
 .nova-power-button.armed,
-.nova-power-button.armed:hover,
 .nova-power-button.armed:focus {
     background-color: #b95e63;
     border-color: #dc8184;
     color: #ffffff;
+}
+
+.nova-power-button.armed:active {
+    background-color: #a04f55;
 }
 
 .nova-power-name {

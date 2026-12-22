@@ -110,6 +110,8 @@ export default class NovaPower extends Extension {
             });
             button.set_pivot_point(0.5, 0.5);
             button.connect('clicked', () => this._press(button));
+            // the pointer moves the focus, so the mouse and the arrow keys light up one button, not two
+            button.connect('notify::hover', () => button.hover && button.grab_key_focus());
             button.connect('key-focus-out', () => this._armed === button && this._arm(null));
             button._choice = choice;
             button._name = name;

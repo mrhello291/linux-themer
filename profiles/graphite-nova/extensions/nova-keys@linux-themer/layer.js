@@ -11,8 +11,26 @@ import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const FADE_MS = 200;
+const WHOLE_FRAMES = Clutter.DrawDebugFlag.DISABLE_CLIPPED_REDRAWS;
 
-export function blurEffect(radius = 60, brightness = 0.72) {
+// GNOME repaints only what changed, such as a button under the pointer. A live blur reads what
+// is on the screen around that spot, which then already holds the blurred panel: it comes out
+// blurred and darkened twice, as a dark box. So while a panel is open every frame is drawn
+// whole. The count is on the stage because each extension has its own copy of this file, and
+// one panel can still be fading out when the next one opens.
+function drawWholeFrames(on) {
+    const stage = global.stage;
+    const before = stage._novaWholeFrames ?? 0;
+    const now = stage._novaWholeFrames = Math.max(0, before + (on ? 1 : -1));
+    if (before === 0 && now === 1)
+        Clutter.add_debug_flags(0, WHOLE_FRAMES, 0);
+    else if (before === 1 && now === 0)
+        Clutter.remove_debug_flags(0, WHOLE_FRAMES, 0);
+}
+
+const RADIUS = 60, BRIGHTNESS = 0.72;
+
+export function blurEffect(radius = RADIUS, brightness = BRIGHTNESS) {
     const {scaleFactor} = St.ThemeContext.get_for_stage(global.stage);
     return new Shell.BlurEffect({
         mode: Shell.BlurMode.BACKGROUND,
@@ -63,14 +81,15 @@ export class GlassLayer {
             can_focus: true,
             opacity: 0,
         });
+        drawWholeFrames(true);
         this.actor.add_constraint(new Layout.MonitorConstraint({primary: true}));
         if (this._blur) {
             this.backdrop = new St.Widget({
                 style_class: 'nova-layer-backdrop',
                 x_expand: true,
                 y_expand: true,
-                effect: blurEffect(),
             });
+            this.backdrop.add_effect_with_name('blur', blurEffect(0, 1));
             this.actor.add_child(this.backdrop);
         }
         Main.layoutManager.modalDialogGroup.add_child(this.actor);
@@ -104,7 +123,15 @@ export class GlassLayer {
             duration: FADE_MS,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
         });
+        this._easeBlur(RADIUS, BRIGHTNESS, FADE_MS, Clutter.AnimationMode.EASE_OUT_QUAD);
         return true;
+    }
+
+    // Opacity doesn't reach a live blur: left alone it would snap on, and off again at the end.
+    _easeBlur(radius, brightness, duration, mode) {
+        const {scaleFactor} = St.ThemeContext.get_for_stage(global.stage);
+        this.backdrop?.ease_property('@effects.blur.radius', Math.round(radius * scaleFactor), {duration, mode});
+        this.backdrop?.ease_property('@effects.blur.brightness', brightness, {duration, mode});
     }
 
     close(immediate = false) {
@@ -120,6 +147,7 @@ export class GlassLayer {
         }
         const actor = this.actor;
         actor.reactive = false;
+        this._easeBlur(0, 1, FADE_MS * 0.8, Clutter.AnimationMode.EASE_IN_QUAD);
         actor.ease({
             opacity: 0,
             duration: FADE_MS * 0.8,
@@ -150,6 +178,7 @@ export class GlassLayer {
         this.backdrop = null;
         this._onClosed();
         actor.destroy();
+        drawWholeFrames(false);
     }
 }
 
