@@ -500,6 +500,32 @@ shell has let go.
 **Where.** `themer/engine/stale.py` (`find`, `leaving`); sandbox phase O
 reproduces the first failure without the fix.
 
+### A pinned extension stays the pinned release
+
+**Decision.** The folders of releases from extensions.gnome.org are read-only in
+themer's store. If one holds a different release than the profile pins, themer
+leaves that folder alone and builds the pinned release beside it (`v78-…-2`).
+
+**Why.** GNOME checks for extension updates by itself and installs them at the
+next login, by emptying the extension's folder and moving the new files in. It
+follows themer's link into the store while doing it. Blur My Shell 80 went over the
+pinned 78 that way, in a folder still called `v78-…`: it changed the popup style
+Graphite's slate rules look for, and quick settings turned sage green. Dash to Dock
+had been replaced the same way without anyone noticing.
+
+**How it holds.** GNOME can't delete anything in a read-only folder. It logs
+"Failed to install extension updates", drops the download and starts the release
+that's there. The replaced folder isn't repaired in place because the running shell
+has loaded it, and a new folder also makes the usual logout notice right.
+
+**Cost.** GNOME offers the same update again later, so its "Extension Updates
+Available" notification comes back. Newer releases arrive with the profile, through
+`themer update` and `themer lock`. Deleting the store by hand needs
+`chmod -R u+w` first; `themer self-uninstall` does that itself.
+
+**Where.** `lock_tree` in `themer/core/fs.py`; `release_folder` in
+`themer/modules/extensions.py`.
+
 ### Exact logout notices
 
 **Decision.** With a shell to ask, themer says exactly which changes wait for a

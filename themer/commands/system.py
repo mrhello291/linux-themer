@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 from themer.commands.common import App, engine_root, summary
 from themer.core import proc
 from themer.core.errors import ThemerError
-from themer.core.fs import atomic_write, make_parents, remove_empty_dirs
+from themer.core.fs import atomic_write, delete_tree, make_parents, remove_empty_dirs
 from themer.engine import effects, leaving
 from themer.platform import session
 
@@ -122,10 +121,10 @@ def run_self_uninstall(args) -> int:
         if p.is_file() or p.is_symlink():
             p.unlink()
     for d in (app.paths.data, app.paths.state):
-        shutil.rmtree(d, ignore_errors=True)
+        delete_tree(d, ignore_errors=True)
     if args.purge:
         for d in (app.paths.config, app.paths.cache_home):
-            shutil.rmtree(d, ignore_errors=True)
+            delete_tree(d, ignore_errors=True)
     app.console.ok("themer is uninstalled" + ("" if args.purge else
                                                 f" (kept {app.paths.show(app.paths.config)}; --purge removes it)"))
     return 0

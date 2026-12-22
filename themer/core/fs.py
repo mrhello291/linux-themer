@@ -105,7 +105,25 @@ def remove_path(path: os.PathLike | str) -> None:
     if p.is_symlink() or p.is_file():
         p.unlink()
     elif p.is_dir():
-        shutil.rmtree(p)
+        delete_tree(p)
+
+
+def lock_tree(root: os.PathLike | str) -> None:
+    """Make every folder in root read-only: nothing in it can be added, replaced or deleted."""
+    for d, _, _ in os.walk(root):
+        mode = os.stat(d).st_mode
+        if mode & 0o222:
+            os.chmod(d, mode & ~0o222)
+
+
+def delete_tree(root: os.PathLike | str, ignore_errors: bool = False) -> None:
+    """shutil.rmtree that also takes folders lock_tree made read-only."""
+    for d, _, _ in os.walk(root):               # links aren't followed: only root's own folders
+        try:
+            os.chmod(d, os.stat(d).st_mode | 0o700)
+        except OSError:
+            pass                                # rmtree says what's wrong, if anything is
+    shutil.rmtree(root, ignore_errors=ignore_errors)
 
 
 def is_within(path: os.PathLike | str, root: os.PathLike | str) -> bool:

@@ -1,15 +1,18 @@
 """Extensions beyond the profile: installed ones, [add], incompatibilities, health checks."""
 import json
+import shutil
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from themer.commands import inspect as inspect_cmd
 from themer.core.errors import ThemerError
+from themer.core.fs import delete_tree
 from themer.engine import health, planner
 from themer.inspect import catalog, view
 from themer.manifest import loader, overlay
-from themer.modules import extensions
+from themer.modules import choices, extensions
+from themer.sources.store import Store
 from themer.state import extensions as records
 from themer.ui.state import ITEMS, State
 from tests.unit.test_engine import ENABLED, write
@@ -350,3 +353,80 @@ class LoadProblemTest(ExtensionsBase):
         self.assertIn("No Desc didn't start: GNOME can't load it: its metadata.json has no description", out)
         self.assertNotIn("Caffeine didn't start", out)                     # fine, just not loaded yet
         self.assertEqual(back.call_args[0][2], ["nodesc@x"])
+
+
+def gnome_installs_update(update: Path, dest: Path):
+    """What GNOME Shell does at login with a downloaded update (extensionSystem.js,
+    _installExtensionUpdates): empty the extension's folder, then move the update in."""
+    def empty(folder, itself):
+        for child in list(folder.iterdir()):
+            if child.is_dir() and not child.is_symlink():
+                empty(child, True)
+            else:
+                child.unlink()
+        if itself:
+            folder.rmdir()
+    try:
+        empty(dest, False)
+        for child in list(update.iterdir()):
+            shutil.move(child, dest / child.name)
+    except OSError:
+        pass                                    # GNOME logs it and goes on
+
+
+class PinnedReleaseTest(Base):
+    """The release a profile pins stays, whatever GNOME's own updater does."""
+    UUID, SHA = "blur@x", "ab" * 32
+
+    def setUp(self):
+        super().setUp()
+        self.store = Store(self.paths)
+        self.addCleanup(delete_tree, self.paths.store, True)
+
+    def release(self, folder: Path, version: int):
+        write(folder / "metadata.json", json.dumps({"uuid": self.UUID, "version": version}))
+        write(folder / "ui" / "extension.js", f"// {version}\n")
+
+    def install(self):
+        """themer's part: the pinned release from the store, as extensions.gnome.org gives it."""
+        pin = {"version": 78, "version_tag": 1, "sha256": self.SHA}
+        warned = []
+        pc = mock.Mock(store=self.store, offline=False, shell_major="50", paths=self.paths,
+                       console=mock.Mock(warn=warned.append),
+                       facts={"pins": mock.Mock(lock={"extensions": {self.UUID: pin}}, learned={}, quiet=True)})
+        with mock.patch.object(extensions.fetch, "fetch", return_value=("zip", self.SHA)), \
+                mock.patch.object(extensions.archive, "extract", lambda _z, out: self.release(out, 78)):
+            return extensions.Extensions()._from_ego(pc, self.UUID, {}), warned
+
+    def update(self) -> Path:
+        folder = self.home / "extension-updates" / self.UUID
+        self.release(folder, 80)
+        return folder
+
+    def test_gnomes_updater_cant_replace_it(self):
+        built, warned = self.install()
+        gnome_installs_update(self.update(), built)
+        self.assertEqual(extensions.metadata(built)["version"], 78)
+        self.assertEqual((built / "ui" / "extension.js").read_text(), "// 78\n")
+        self.assertEqual(self.install(), (built, []))
+        self.assertEqual(warned, [])
+
+    def test_a_replaced_one_is_put_back_beside_it(self):
+        built, _ = self.install()
+        delete_tree(built)
+        self.release(built, 80)                 # what an earlier themer let happen
+        again, warned = self.install()
+        self.assertNotEqual(again, built)
+        self.assertEqual(extensions.metadata(again)["version"], 78)
+        self.assertEqual(extensions.metadata(built)["version"], 80)     # the shell has it loaded
+        self.assertEqual(len(warned), 1)
+        self.assertEqual(self.install(), (again, []))
+        profile = mock.Mock(lock={"extensions": {self.UUID: {"version": 78, "sha256": self.SHA}}})
+        self.assertEqual(choices.profile_copy(profile, self.UUID, "ego", self.store.path)[1]["version"], 78)
+
+    def test_one_from_an_earlier_themer_is_protected_too(self):
+        built = self.store.path("extensions", self.UUID, f"v78-{self.SHA[:12]}")
+        self.release(built, 78)
+        self.install()
+        gnome_installs_update(self.update(), built)
+        self.assertEqual(extensions.metadata(built)["version"], 78)

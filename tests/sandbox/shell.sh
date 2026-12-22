@@ -10,12 +10,12 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 ROOT="${THEMER_SANDBOX_ROOT:-$REPO/.sandbox}"
 DEV="$ROOT/dev-home"
+source "$REPO/tests/sandbox/env.sh"
 if [[ "${1:-}" == "--fresh" ]]; then
-  rm -rf "$DEV"; shift
+  sandbox_wipe "$DEV"; shift
 fi
 [[ $# -gt 0 ]] || set -- bash
 mkdir -p "$DEV/.config" "$ROOT/cache"
-source "$REPO/tests/sandbox/env.sh"
 sandbox_env "$DEV" "$REPO" "$ROOT"
 [[ "$HOME" == */dev-home ]] || { echo "refusing: HOME=$HOME"; exit 1; }
 if [[ ! -x "$HOME/.local/bin/themer" ]]; then

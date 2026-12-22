@@ -87,9 +87,9 @@ def profile_copy(profile, uuid: str, source: str, store_path) -> tuple[object, d
     pin = profile.lock.get("extensions", {}).get(uuid, {})
     meta = None
     if pin.get("sha256") and store_path:
-        built = store_path("extensions", uuid, f"v{pin['version']}-{pin['sha256'][:12]}")
-        if built and (Path(built) / "metadata.json").exists():
-            meta = ext.metadata(Path(built))
+        built = ext.release_folder(store_path, uuid, pin["version"], pin["sha256"])
+        if (built / "metadata.json").exists():
+            meta = ext.metadata(built)
     return pin.get("version"), meta
 
 

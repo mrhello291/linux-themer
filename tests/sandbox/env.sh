@@ -13,3 +13,13 @@ sandbox_env() {
   # dconf-service reads it at start, otherwise it writes the REAL ~/.config/dconf.
   unset DBUS_SESSION_BUS_ADDRESS DISPLAY WAYLAND_DISPLAY SESSION_MANAGER GNOME_SETUP_DISPLAY
 }
+
+# themer keeps pinned extensions in read-only folders, which rm -rf can't empty
+sandbox_wipe() {
+  local d
+  for d in "$@"; do
+    [[ -d "$d" ]] || continue
+    find "$d" -type d ! -perm -u+w -exec chmod u+w {} +
+    rm -rf "$d"
+  done
+}

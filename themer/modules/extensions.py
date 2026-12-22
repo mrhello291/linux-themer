@@ -25,6 +25,7 @@ from pathlib import Path
 
 from themer.core import proc
 from themer.core.errors import ManifestError, SourceError
+from themer.core.fs import lock_tree
 from themer.manifest.toggles import Switch
 from themer.modules import choices
 from themer.modules.base import Finding, Item, Module
@@ -49,6 +50,20 @@ def metadata(folder: Path) -> dict:
         return json.loads((folder / "metadata.json").read_text())
     except (OSError, ValueError):
         return {}
+
+
+def release_folder(store_path, uuid: str, version, sha: str) -> Path:
+    """The store folder for a release from extensions.gnome.org.
+
+    GNOME's extension updater writes through the link in its extensions folder, so it may
+    have put a newer release into this one. That folder is left as it is (the running shell
+    has it loaded) and the release goes into the next free name."""
+    key, n = f"v{version}-{sha[:12]}", 1
+    while True:
+        folder = Path(store_path("extensions", uuid, key if n == 1 else f"{key}-{n}"))
+        if not folder.is_dir() or metadata(folder).get("version") in (version, None):
+            return folder
+        n += 1
 
 
 def system_copy(uuid: str) -> Path | None:
@@ -309,8 +324,9 @@ class Extensions(Module):
             if not pins.quiet:
                 pc.console.warn(f"extension {uuid} isn't pinned; using v{pin['version']} "
                                 "(`themer lock` pins it)")
-        built = pin.get("sha256") and pc.store.path("extensions", uuid, f"v{pin['version']}-{pin['sha256'][:12]}")
+        built = pin.get("sha256") and release_folder(pc.store.path, uuid, pin["version"], pin["sha256"])
         if built and built.is_dir():   # already built: the download isn't needed
+            lock_tree(built)
             pins.learned.setdefault("extensions", {})[uuid] = dict(pin)
             return built
         url = ego.download_url(uuid, pin["version_tag"])
@@ -322,7 +338,15 @@ class Extensions(Module):
             archive.extract(zipfile, out)
             compile_schemas(out)
 
-        return pc.store.ensure("extensions", uuid, f"v{pin['version']}-{sha[:12]}", build)
+        key = release_folder(pc.store.path, uuid, pin["version"], sha).name
+        if key.count("-") > 1:
+            pc.console.warn(f"GNOME had replaced {uuid} v{pin['version']} with another release; "
+                            "putting it back")
+        built = pc.store.ensure("extensions", uuid, key, build)
+        # GNOME installs updates at login over whatever is in the extensions folder. It can't
+        # delete anything in here, so it drops the update and the release stays the pinned one
+        lock_tree(built)
+        return built
 
     def checks(self, pc):
         out = []

@@ -21,9 +21,9 @@ touch "$STAMP"
 dconf dump / > "$ROOT/real-dconf-before.ini"
 
 # --- the sandbox ------------------------------------------------------------
-rm -rf "$ROOT/home" "$ROOT/out"
-mkdir -p "$ROOT/home/.config" "$ROOT/out" "$ROOT/cache"
 source "$REPO/tests/sandbox/env.sh"
+sandbox_wipe "$ROOT/home" "$ROOT/out"
+mkdir -p "$ROOT/home/.config" "$ROOT/out" "$ROOT/cache"
 sandbox_env "$ROOT/home" "$REPO" "$ROOT"
 export THEMER_OUT="$ROOT/out"
 
