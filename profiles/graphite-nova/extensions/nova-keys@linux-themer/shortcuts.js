@@ -87,7 +87,19 @@ const EXTENSIONS = [
     ['Desktop', 'caffeine@patapon.info', {'toggle-shortcut': 'Caffeine'}],
 ];
 
-const ORDER = ['Graphite Nova', 'Windows', 'Tiling', 'Switching', 'Workspaces', 'Desktop',
+// The same in every GNOME app with tabs, and in no setting that all of them share. Many laptops
+// have no keys for PgUp and PgDn, and nothing on the keyboard says where they are.
+const TABS = [
+    ['Next tab', ['Ctrl', 'PgDn']],
+    ['Previous tab', ['Ctrl', 'PgUp']],
+    ['Tab 1 to 9', ['Alt', '1…9']],
+    ['Move the tab down', ['Ctrl', 'Shift', 'PgDn']],
+    ['Move the tab up', ['Ctrl', 'Shift', 'PgUp']],
+    ['PgDn on many laptops', ['Fn', '↓']],
+    ['PgUp on many laptops', ['Fn', '↑']],
+];
+
+const ORDER = ['Graphite Nova', 'Windows', 'Tabs in apps', 'Tiling', 'Switching', 'Workspaces', 'Desktop',
     'Screenshots', 'Apps', 'Your own', 'Accessibility'];
 
 const NAMES = {
@@ -151,6 +163,7 @@ export function shortcuts() {
             cache.set(schema, settingsFor(schema));
         add(group, name, read(cache.get(schema), key));
     }
+    groups.get('Tabs in apps').push(...TABS.map(([name, keys]) => ({name, keys})));
     groups.get('Desktop').unshift({name: 'Overview', keys: ['Super']});
     groups.get('Switching').push({name: 'App 1 to 9 in the dock', keys: ['Super', '1…9']});
     const media = cache.get(MEDIA);

@@ -80,7 +80,13 @@ in the middle of the window's right edge, the brightest for the tab you're on.
 | press `Super+G` | bring the app's other windows on this workspace in as tabs, minimised ones too |
 | drag a window by its title bar to another one's right edge, and wait a moment | join them: it turns into a card and the list makes room. Let go, or move on (or press Escape) and it's a window again |
 | hold files over the dashes, then over a tab | drop them there, or wait and the tab opens |
-| use the app's shortcuts, such as `Ctrl+PageDown` | switch as always; the list shows for a second so you see where you are |
+| press `Ctrl+PgDn` or `Ctrl+PgUp` | go to the next or previous tab, round and round; the list shows for a second so you see where you are |
+| press `Alt+1` to `Alt+9` | go straight to that tab |
+| press `Ctrl+Shift+PgDn` or `Ctrl+Shift+PgUp` | move the tab down or up the list |
+
+**No PgUp and PgDn keys?** On many laptops they're `Fn+↑` and `Fn+↓`, so the next tab is
+`Ctrl+Fn+↓`. Files and Text Editor also take `Ctrl+Tab` and `Ctrl+Shift+Tab`. These are the apps' own
+shortcuts, and they're on the `Super+/` sheet too.
 
 It works in every app with libadwaita's tab bar. GNOME Terminal and gedit still use GTK 3
 and keep their own tabs, and so do browsers. Apps pick it up when they start, after the
