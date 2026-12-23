@@ -20,14 +20,14 @@ def gstr(text: str) -> str:
     return gv.key_text(text)
 
 
-def enable_extension(uuid: str, effects=("extensions",)) -> list:
-    return [DconfListOp(ENABLED, uuid, "add", effects=effects),
-            DconfListOp(DISABLED, uuid, "remove", effects=effects)]
+def enable_extension(uuid: str) -> list:
+    return [DconfListOp(ENABLED, uuid, "add"),
+            DconfListOp(DISABLED, uuid, "remove")]
 
 
 def disable_extension(uuid: str) -> list:
-    return [DconfListOp(ENABLED, uuid, "remove", effects=("extensions",)),
-            DconfListOp(DISABLED, uuid, "add", effects=("extensions",))]
+    return [DconfListOp(ENABLED, uuid, "remove"),
+            DconfListOp(DISABLED, uuid, "add")]
 
 
 def interface_key(name: str, value: str, **kw) -> DconfKeyOp:

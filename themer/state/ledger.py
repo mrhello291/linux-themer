@@ -9,7 +9,8 @@ An entry is one applied operation:
 
 Undo uses only the entry, so the ledger alone is enough to clean up after a
 profile folder has disappeared. `released` keeps entries the user took over
-(their value now wins), so later applies leave them alone.
+(their value now wins), so later applies leave them alone. `waiting` lists the
+changes left for the next login (engine/waiting.py).
 """
 from __future__ import annotations
 
@@ -78,6 +79,21 @@ class Ledger:
 
     def unrelease(self, op_id: str) -> dict | None:
         return self.released.pop(op_id, None)
+
+    # --- waiting for the next login ------------------------------------------
+    @property
+    def waiting(self) -> dict[str, str]:
+        """{op id: module}"""
+        return self.data.get("waiting", {})
+
+    def set_waiting(self, waiting: dict[str, str], done: bool = True) -> None:
+        """What a run left for the login. done: it went well, so an earlier login's try is history."""
+        if waiting:
+            self.data["waiting"] = dict(waiting)
+        else:
+            self.data.pop("waiting", None)
+        if done:
+            self.data.pop("login_tried", None)
 
     # --- active profile ----------------------------------------------------
     @property

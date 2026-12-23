@@ -91,9 +91,8 @@ themer/
                   generated, run
   modules/        one file per desktop area; each turns a profile into ops and
                   describes its items. choices.py: the extension conflicts you decide
-  engine/         planner, executor, effects; health.py (extension checks),
-                  stale.py (extensions whose files vanished), leaving.py (fonts kept
-                  until logout)
+  engine/         planner, executor, effects; waiting.py (what waits for the login),
+                  stale.py (extensions whose files vanished)
   inspect/        catalog (areas → items, your switches applied) and the view behind
                   `themer show` and `themer ui`
   ui/             `themer ui`: state.py (keys, cursor, unsaved switches), render.py,
@@ -405,19 +404,17 @@ is a warning, never a reason to undo a finished apply.
 
 | effect | what it does | tagged by |
 |---|---|---|
-| `fonts` | `fc-cache -f` | font links, fontconfig rules |
+| `fonts` | `fc-cache` | font links, fontconfig rules |
 | `desktop` | nothing: GNOME Shell watches the launcher folder itself | launchers |
-| `shell-theme` | sets User Themes' name to `''` and back, so it reloads | shell theme links |
 | `frames` | SIGINT to `mutter-x11-frames` in this session (Mutter respawns it) | GTK 4 CSS, `gtk-theme` |
-| `extensions` | a notice, replaced by exact ones when the shell can be asked | extension links and list items |
 | `env` | a notice: environment changes need a logout | `env/`, an app's `env.conf` |
 
 Effects never run in a dry run or in unit tests (`Context.effects = False`).
 
 ## Around the executor: `themer apply`
 
-The executor is the core, but `themer apply` (`themer/commands/apply.py`) does
-more around it, mostly for extensions:
+The executor is the core. `themer apply` (`themer/commands/apply.py`) asks about conflicts
+before it, and sets up the login after it. `themer ui` and every `--apply` come through here.
 
 ```mermaid
 sequenceDiagram
@@ -427,22 +424,30 @@ sequenceDiagram
     box rgba(14,116,144,0.12) themer
     participant A as themer apply
     participant X as executor
+    participant L as at-login
     end
-    box rgba(21,128,61,0.12) GNOME
-    participant S as GNOME Shell (D-Bus)
+    box rgba(21,128,61,0.12) the desktop
+    participant S as GNOME Shell
     end
-    A->>A: take the lock, note a crash from last time
     A->>You: ask undecided conflicts (two versions, a running clash)
     You-->>A: answers, saved in [resolve]
     A->>A: plan
-    A->>S: snapshot every extension's state
-    A->>A: leave a note: switching on X, Y
     A->>X: apply
-    A->>S: wait until they settle, ask again
-    A->>You: what failed, what broke, which should stay?
-    A->>X: switch back off what you chose, apply again
-    A->>A: clear the note, print exact logout notices
+    X->>S: is a shell running?
+    X->>X: change what's safe, note the rest in the ledger (waiting)
+    A->>A: write the login step, or delete it when nothing waits
+    A->>You: what changes at the next login
+    Note over S: you log out and in
+    L->>L: plan again
+    L->>X: apply only what waited: no shell runs yet
+    S->>S: starts with all of it in place
 ```
+
+`remove` does the same with an empty plan. What counts as risky is one function,
+`risky()` in `themer/engine/waiting.py`. The unit and the step are in
+`themer/commands/login.py`: a `oneshot` that `graphical-session-pre.target` *wants*, so a
+step that fails or hangs never blocks the login.
+([why](design-decisions.md#fonts-and-extensions-wait-for-the-login))
 
 The details, with real output, are in [extensions.md](extensions.md).
 
@@ -489,9 +494,8 @@ in [profile-format.md](profile-format.md).
   lock                             one themer at a time (flock)
   uninstall.sh                     removal without the themer command
   imported.json                    where fetched profiles came from
-  extension-failures.json          extensions switched back off after failing
-  switching-on.json                written just before extensions are switched on
-  leaving-fonts.json               font links kept until logout (+ remove-leaving-fonts.sh)
+  extension-failures.json          extensions switched off after they failed to start
+  login-unit.json                  the folders made for the login step, while one waits
 
 ~/.cache/themer/downloads/<sha256>  verified downloads
 ```

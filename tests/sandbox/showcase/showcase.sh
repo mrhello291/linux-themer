@@ -172,7 +172,7 @@ scene() {
 shots() {
   shell_start
   themer apply "$PROFILE" -y > "$RUN/apply.log"
-  relogin                                  # new extensions load at login
+  relogin                                  # fonts and extensions change at login
   scene 'themer fonts which' 'themer icons which firefox'
   shot "$PROFILE-desktop"
   # quick settings, without the Wi-Fi network's name
@@ -304,7 +304,7 @@ edit_video() {
   printf '%s' "Delete the profile folder..." > "$txt/c4"
   printf '%s' "...and themer remove still undoes all of it" > "$txt/c5"
   printf '%s' "Log out and back in" > "$txt/k1"
-  printf '%s' "new extensions load at login, and themer says which" > "$txt/k2"
+  printf '%s' "fonts and extensions change at login, and themer says so" > "$txt/k2"
   printf '%s' "linux-themer" > "$txt/e1"
   printf '%s' "github.com/mrhello291/linux-themer" > "$txt/e2"
   d1=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$RUN/take1.mp4")

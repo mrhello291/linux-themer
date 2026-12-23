@@ -10,9 +10,8 @@ Answers live in the overlay's [resolve] table, so each is asked once. Until
 answered, planning follows the recommendation, so an apply that can't ask
 (no terminal) still does the sensible thing.
 
-A third kind is found only while applying: an extension that was running and
-broke when the profile's extensions started (commands/apply.py asks right then;
-"keep it off" is saved as [resolve] uuid = "off" and lands in conflicts() here).
+[resolve] uuid = "off" in the overlay keeps any other extension off the same way; it lands
+in conflicts() here.
 
 settings_gaps() compares the profile's settings for an extension with the
 schema of the version that will run, so settings that version doesn't have are

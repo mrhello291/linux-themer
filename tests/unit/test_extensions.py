@@ -1,4 +1,4 @@
-"""Extensions beyond the profile: installed ones, [add], incompatibilities, health checks."""
+"""Extensions beyond the profile: installed ones, [add], incompatibilities, failures."""
 import json
 import shutil
 import unittest
@@ -8,9 +8,9 @@ from unittest import mock
 from themer.commands import inspect as inspect_cmd
 from themer.core.errors import ThemerError
 from themer.core.fs import delete_tree
-from themer.engine import health, planner
-from themer.inspect import catalog, view
-from themer.manifest import loader, overlay
+from themer.engine import planner
+from themer.inspect import view
+from themer.manifest import overlay
 from themer.modules import choices, extensions
 from themer.sources.store import Store
 from themer.state import extensions as records
@@ -183,143 +183,12 @@ class UiAddTest(ExtensionsBase):
         self.assertIn("can't run here", st.message)
 
 
-class HealthTest(unittest.TestCase):
-    def test_compare(self):
-        act = {"state_name": "active"}
-        before = {"a@x": act, "b@x": act, "c@x": {"state_name": "initialized"}}   # installed, never run
-        after = {"a@x": act, "b@x": {"state_name": "error", "error": "TypeError: b"},
-                 "c@x": {"state_name": "error", "error": "SyntaxError"}, "d@x": {"state_name": "out of date"}}
-        rep = health.compare(before, after, ["c@x", "d@x", "e@x"])
-        self.assertEqual(rep.failed, {"c@x": "SyntaxError", "d@x": "it isn't made for this GNOME version"})
-        self.assertEqual(rep.broken, {"b@x": "TypeError: b"})
-        self.assertEqual(rep.later, ["e@x"])          # the shell hasn't seen it since login
-        self.assertTrue(rep.bad)
-        self.assertFalse(health.compare(before, before, ["a@x"]).bad)
-
-    def test_one_that_ran_earlier_in_this_login_waits_for_the_next(self):
-        # Graphite, then another profile, then Graphite again without logging out: GNOME imports an
-        # extension's code once per login, so Dash to Dock fails with "already initialized"
-        fail = {"state_name": "error", "error": "Error: DashToDock has been already initialized"}
-        for was in ("inactive", "error"):
-            rep = health.compare({"d@x": {"state_name": was}}, {"d@x": fail}, ["d@x"])
-            self.assertEqual((rep.failed, rep.again), ({}, ["d@x"]), was)
-            self.assertFalse(rep.bad, "not a failure: nothing to switch back off")
-        rep = health.compare({"d@x": {"state_name": "initialized"}}, {"d@x": fail}, ["d@x"])
-        self.assertEqual(list(rep.failed), ["d@x"], "never ran this login: a real failure")
-
-    def test_a_version_the_shell_hasnt_loaded_yet_isnt_judged(self):
-        # yours (v1, out of date) was loaded at login; themer just put v110 in its place
-        after = {"d@x": {"state_name": "out of date", "version": 1.0}}
-        rep = health.compare({}, after, ["d@x"], on_disk={"d@x": 110})
-        self.assertEqual((rep.failed, rep.later), ({}, ["d@x"]))
-        rep = health.compare({}, after, ["d@x"], on_disk={"d@x": "1"})       # the same files: it's real
-        self.assertEqual(rep.failed, {"d@x": "it isn't made for this GNOME version"})
-
-    def test_journal_errors_are_tied_to_the_extension_folder(self):
-        log = ("JS ERROR: TypeError: x is undefined\n_init@file:///home/u/.local/share/gnome-shell/extensions/"
-               "foo@bar/extension.js:10:5\n\nJS ERROR: other\n@resource:///org/gnome/shell/ui/main.js:1\n")
-        with mock.patch("themer.core.proc.which", return_value="/usr/bin/journalctl"), \
-             mock.patch("themer.core.proc.run", return_value=mock.Mock(stdout=log)):
-            got = health.journal_errors({"foo@bar": Path("/home/u/.local/share/gnome-shell/extensions/foo@bar"),
-                                         "quiet@x": Path("/elsewhere/quiet@x")}, 0)
-        self.assertEqual(got, {"foo@bar": "TypeError: x is undefined"})
-
-
-class VersionTest(unittest.TestCase):
-    def test_the_shell_reports_versions_as_doubles(self):
-        from themer.commands.apply import same_version
-        self.assertTrue(same_version(78, 78.0))
-        self.assertTrue(same_version("110", 110.0))
-        self.assertFalse(same_version(79, 78.0))
-        self.assertFalse(same_version("local", 1.0))
-
-
-class NoteTest(Base):
-    def test_a_new_shell_means_the_session_ended_while_switching_on(self):
-        records.leave_note(self.paths, ["a@x"], 100)
-        self.assertEqual(records.interrupted(self.paths, None), [])       # no shell yet: keep the note
-        self.assertEqual(records.interrupted(self.paths, 200), ["a@x"])
-        self.assertEqual(records.interrupted(self.paths, 200), [])        # read once
-        records.leave_note(self.paths, ["a@x"], 100)
-        self.assertEqual(records.interrupted(self.paths, 100), [])        # same shell: nothing happened
-
+class FailuresTest(Base):
     def test_failures_are_recorded_and_forgotten(self):
         records.record_failure(self.paths, "a@x", "boom")
         self.assertEqual(records.failures(self.paths)["extensions/a@x"]["error"], "boom")
         records.forget_failure(self.paths, "a@x")
         self.assertEqual(records.failures(self.paths), {})
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-class CheckManyTest(ExtensionsBase):
-    """`themer apply`'s check with several extensions switched on and several broken at once."""
-    ACTIVE = {"state_name": "active"}
-
-    def run_check(self, after, answers=(), yes=False):
-        import argparse
-        import io
-        from themer.commands import apply as apply_cmd
-        from themer.core.console import Console
-        before = {u: self.ACTIVE for u in ("v1@x", "v2@x", "v3@x")}
-        self.app.console = Console(stream=io.StringIO(), color=False)
-        calls = {}
-
-        def fake_switch(app, profile, off, keep_off=()):
-            calls["off"], calls["keep_off"] = sorted(off), sorted(keep_off)
-
-        with mock.patch.object(health, "settle", return_value=after), \
-             mock.patch.object(health, "journal_errors", return_value={}), \
-             mock.patch("themer.commands.apply.switch_back_off", side_effect=fake_switch), \
-             mock.patch("themer.platform.shell.list_extensions", return_value={}), \
-             mock.patch("sys.stdin.isatty", return_value=not yes), \
-             mock.patch("builtins.input", side_effect=list(answers)):
-            apply_cmd.check(self.app, argparse.Namespace(yes=yes), self.full(), before,
-                            ["a@x", "b@x", "c@x"], 0)
-        return calls, self.app.console.stream.getvalue()
-
-    def after(self):
-        err = {"state_name": "error", "error": "boom"}
-        return {"a@x": self.ACTIVE, "b@x": {"state_name": "error", "error": "b fails"}, "c@x": self.ACTIVE,
-                "v1@x": err, "v2@x": err, "v3@x": err}
-
-    def test_a_different_answer_for_each(self):
-        # b failed: switch it back off (y); v1 keep the new (2); v2 both (3); v3 keep the new (2)
-        calls, out = self.run_check(self.after(), ["y", "2", "3", "2"])
-        self.assertEqual(calls, {"off": ["b@x"], "keep_off": ["v1@x", "v3@x"]})
-        self.assertEqual(out.count("Which should stay?"), 3)
-        self.assertIn("v1@x stopped working when themer switched on a@x, c@x", out)   # b isn't blamed
-        self.assertEqual(records.failures(self.paths)["extensions/b@x"]["error"], "b fails")
-
-    def test_keeping_the_old_one_answers_the_rest(self):
-        # b: leave it on (n); v1: keep the new (2); v2: keep the old (1) → a and c go, v1 isn't kept off,
-        # and v3 isn't asked about
-        calls, out = self.run_check(self.after(), ["n", "2", "1"])
-        self.assertEqual(calls, {"off": ["a@x", "c@x"], "keep_off": []})
-        self.assertEqual(out.count("Which should stay?"), 2)
-        self.assertIn("answers the others too (v3@x); nothing more to ask", out)
-
-    def test_yes_keeps_what_was_there(self):
-        calls, out = self.run_check(self.after(), yes=True)
-        self.assertEqual(calls, {"off": ["a@x", "b@x", "c@x"], "keep_off": []})
-        self.assertEqual(out.count("Which should stay?"), 1)          # printed, then answered
-        self.assertIn("→ keep v1@x", out)
-
-    def test_only_failures(self):
-        after = {"a@x": {"state_name": "error", "error": "a"}, "b@x": {"state_name": "error", "error": "b"},
-                 "c@x": self.ACTIVE, **{u: self.ACTIVE for u in ("v1@x", "v2@x", "v3@x")}}
-        calls, out = self.run_check(after, ["y", "n"])
-        self.assertEqual(calls, {"off": ["a@x"], "keep_off": []})
-        self.assertNotIn("Which should stay?", out)
-
-    def test_nothing_wrong(self):
-        after = {"a@x": self.ACTIVE, "b@x": self.ACTIVE, "c@x": self.ACTIVE,
-                 **{u: self.ACTIVE for u in ("v1@x", "v2@x", "v3@x")}}
-        calls, out = self.run_check(after)
-        self.assertEqual(calls, {})
-        self.assertIn("switched on and running: a@x, b@x, c@x", out)
 
 
 class LoadProblemTest(ExtensionsBase):
@@ -335,24 +204,6 @@ class LoadProblemTest(ExtensionsBase):
         (base / "empty@x").mkdir()
         self.assertIn("missing or unreadable", extensions.load_problem(base / "empty@x", "50"))
         self.assertIsNone(extensions.load_problem(None, "50"))
-
-    def test_the_check_reports_one_the_shell_couldnt_load(self):
-        import argparse
-        import io
-        from themer.commands import apply as apply_cmd
-        from themer.core.console import Console
-        write(self.paths.extensions / "nodesc@x" / "metadata.json",
-              json.dumps({"uuid": "nodesc@x", "name": "No Desc", "shell-version": ["50"]}))
-        self.app.console = Console(stream=io.StringIO(), color=False)
-        with mock.patch.object(health, "settle", return_value={}), \
-             mock.patch.object(health, "journal_errors", return_value={}), \
-             mock.patch("themer.commands.apply.switch_back_off") as back, \
-             mock.patch("themer.platform.shell.list_extensions", return_value={}):
-            apply_cmd.check(self.app, argparse.Namespace(yes=True), self.full(), {}, ["nodesc@x", "caffeine@x"], 0)
-        out = self.app.console.stream.getvalue()
-        self.assertIn("No Desc didn't start: GNOME can't load it: its metadata.json has no description", out)
-        self.assertNotIn("Caffeine didn't start", out)                     # fine, just not loaded yet
-        self.assertEqual(back.call_args[0][2], ["nodesc@x"])
 
 
 def gnome_installs_update(update: Path, dest: Path):
@@ -430,3 +281,7 @@ class PinnedReleaseTest(Base):
         self.install()
         gnome_installs_update(self.update(), built)
         self.assertEqual(extensions.metadata(built)["version"], 78)
+
+
+if __name__ == "__main__":
+    unittest.main()

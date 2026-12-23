@@ -36,7 +36,7 @@ class Console:
     def step(self, verb: str, what: str) -> None:
         """One line per change: '  linked   ~/.config/gtk-4.0/gtk.css'."""
         if not self.quiet:
-            self._out(f"  {self.paint(f'{verb:<9}', 'info')}{what}")
+            self._out(f"  {self.paint(f'{verb:<8} ', 'info')}{what}")
 
     def debug(self, text: str) -> None:
         if self.verbose and not self.quiet:

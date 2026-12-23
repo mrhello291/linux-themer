@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import textwrap
 
+from themer.engine import waiting
 from themer.modules import widgets
 from themer.platform import accelerators
 from themer.ui.state import ADD_CITY, ADD_KEY, AREAS, DETAILS, ITEMS, PROFILES, State
@@ -26,11 +27,13 @@ STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error
                "fails to start": "error", "kept off": "dim", "can't run here": "dim",
                "off, still applied": "warn", "partly applied": "warn", "not applied": "info",
                "out of date": "info", "undone at the next apply": "warn", "in use": "ok", "in use, set outside themer": "warn",
-               "in use until the next apply": "info",
+               "in use until the next apply": "info", "at your next login": "info",
+               "off at your next login": "info", "in use until you log in next": "info",
+               "kept off at your next login": "info", "kept off until you log in next": "info",
                "can't be read": "error", "off at the next apply": "info", "needs a city": "warn",
                "the theme reaches them": "ok", "partly reaches them": "warn", "not installed here": "dim"}
 STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
-                "unknown": "dim"}
+                "unknown": "dim", "at login": "info", "out at login": "info"}
 
 HELP = [
     ("↑ ↓  j k", "move"),
@@ -64,6 +67,7 @@ LEGEND = [
     ("ok", "this change is in place"),
     ("to apply", "the next apply makes this change"),
     ("to undo", "the next apply reverts this change"),
+    ("at login", "applied; it takes effect when you log in next"),
     ("yours", "you changed it since; themer leaves it alone"),
 ]
 
@@ -173,6 +177,9 @@ def draw(scr, st: State) -> None:
     # title bar
     where = "applied" if cat.applied else (f"not applied · {cat.active_id} is" if cat.active_id
                                            else "not applied")
+    if cat.applied and cat.waits:       # login.note()'s line, shortened
+        where += " · some at your next login" if "log in next" in cat.waits else \
+                 " · incomplete since the last login: `themer status`"
     top = f" themer · {cat.profile_name} ({cat.profile_id}) · {where}"
     scr.put(0, 0, clip(top.ljust(cols), cols), "bar")
     hint = " ? help "
@@ -321,7 +328,8 @@ def _details(scr, st, y, x, h, w):
     if st.in_profiles:
         lines += _profile_lines(st, item)
     elif item.pick is not None and st.area and not st.item_on(item):
-        lines.append(("Space picks it: GNOME switches to it as soon as it's applied, no logout.", "info"))
+        when = waiting.when(st.area.name)
+        lines.append((f"Space picks it{f'; it changes {when}, once applied' if when else ''}.", "info"))
         lines.append(("", ""))
     if item.preview:
         lines.append(("p plays it" + (f" ({len(item.preview)} sounds, one after the other)"

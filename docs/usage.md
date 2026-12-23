@@ -127,15 +127,28 @@ and only what changed is updated.
 
 | change | takes effect |
 |---|---|
-| shell CSS, GTK 4 CSS | at once: themer reloads the shell theme and restarts the X11 titlebar drawer |
-| settings, icons, cursor, wallpaper, sounds | at once |
-| switching an already-installed extension on or off | at once |
-| an extension installed during this session | after you log out and back in |
-| a new version of an extension that's running | the old one runs until you log out |
-| environment variables (`env/`, an app's `env.conf`, Qt's) | after you log out and back in |
+| wallpaper, icons, pointer, sounds, app colours (GTK, Qt), settings | at once |
+| extensions: on, off, a new version, any of their settings | at your next login |
+| the dock, a profile's shortcuts and desktop widgets (they belong to extensions) | at your next login |
+| the shell theme | at your next login |
+| font files and font rules, and the name of a font that isn't installed yet | at your next login |
+| environment variables (`env/`, an app's `env.conf`, Qt's) | at your next login |
 
-themer says exactly which of your changes wait for a logout, instead of a blanket
-"log out". ([why](design-decisions.md#exact-logout-notices))
+It's the same in `themer ui`, with `--apply`, and for `remove`. themer tells you what waits:
+
+```console
+$ themer apply graphite
+…
+• Fonts, extensions, the shell theme and extension settings change when you log in next.
+```
+
+- **Until then** you see a mix: the new wallpaper and icons, the old top bar and fonts.
+- **Changed your mind?** Apply the old profile again. Nothing waits any more.
+- **No desktop running** (a console, SSH)? Then everything changes at once.
+- **If it didn't work at the login**, the desktop still starts. `themer status` says so, and
+  `themer apply` tries again at the next one.
+
+([why](design-decisions.md#fonts-and-extensions-wait-for-the-login))
 
 ## Switch to another profile
 
@@ -185,11 +198,8 @@ This works from the ledger in `~/.local/state/themer/`, never from the profile
 folder, so it also works after you deleted or moved the profile.
 `~/.local/state/themer/uninstall.sh` does the same without the `themer` command.
 
-**Fonts stay until you log out.** GNOME Shell loads fonts once per login and can't
-let go of them, so deleting them at once made it draw boxes where it still used
-them. A profile's font files are kept for the programs already running, hidden
-from every program started afterwards, and deleted at your next login.
-([details](design-decisions.md#fonts-stay-until-you-log-out))
+Its fonts, extensions and shell theme go at your next login; the rest goes at once.
+([details](design-decisions.md#fonts-and-extensions-wait-for-the-login))
 
 ## When you change something yourself
 

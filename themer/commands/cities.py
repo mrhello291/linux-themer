@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from themer.commands import apply as apply_cmd
 from themer.commands.common import App
-from themer.commands.inspect import apply_args, load
+from themer.commands.inspect import apply_args, load, put_into_effect
 from themer.core.errors import ThemerError
 from themer.manifest import loader, overlay
 from themer.modules import widgets
@@ -108,5 +108,5 @@ def run_change(args) -> int:
     c.ok(f"cities: {', '.join(new) or 'none'} · saved in {app.paths.show(f)}")
     if args.apply:
         return apply_cmd.run(apply_args(args, profile.id))
-    c.say(f"Run `themer apply {profile.id}` to put it into effect (it shows straight away, no logout).")
+    c.say(put_into_effect(profile.id, "widgets"))
     return 0

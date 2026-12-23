@@ -4,8 +4,10 @@ from __future__ import annotations
 import time
 from collections import Counter
 
+from themer.commands import login
 from themer.commands.common import App
 from themer.modules import requires
+from themer.modules.extensions import display_name
 from themer.ops.base import op_class
 
 
@@ -21,10 +23,12 @@ def run(args) -> int:
         ex = app.executor(ctx)
         ex.recover()
         released = ex.reconcile()
-        prof = ledger.profile
+        prof, note = ledger.profile, login.note(app)
         if not prof:
-            app.console.say("No profile applied." + (f" ({len(ledger.entries)} leftover entries: "
-                                                       "`themer remove` cleans them up)" if ledger.entries else ""))
+            left = f" ({len(ledger.entries)} leftover entries: `themer remove` cleans them up)"
+            app.console.say("No profile applied." + (left if ledger.entries and not note else ""))
+            if note:
+                app.console.say(f"• {note}")
             return 0
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(prof.get("applied_at", 0)))
         app.console.heading(f"{prof['name']} ({prof['id']}) applied {when}")
@@ -35,6 +39,17 @@ def run(args) -> int:
         app.console.say("  owns   " + ", ".join(f"{m} {n}" for m, n in sorted(by_module.items())))
         health = Counter(op_class(e["kind"]).check(ctx, e).status for e in ledger.entries.values())
         app.console.say("  health " + ", ".join(f"{n} {s}" for s, n in sorted(health.items())))
+        if note:
+            app.console.say(f"  waits  {note}" if login.armed(app) else f"  ! {note}")
+        for uuid, info in (app.extension_states() or {}).items():
+            if info["state_name"] == "error" and any(e["kind"] == "dconf-list" and e["spec"]["item"] == uuid
+                                                     for e in ledger.entries.values()):
+                app.console.warn(f"{display_name(uuid, app.paths)} failed to start: {info.get('error')} "
+                                 f"(`themer disable extensions/{uuid}` switches it off)")
+        if app.dconf.read("/org/gnome/shell/disable-user-extensions") == "true":
+            app.console.warn("GNOME has every extension switched off. It does that itself after crashing at a "
+                             "login: `gsettings set org.gnome.shell disable-user-extensions false` switches "
+                             "them back on")
         if released:
             app.console.say(f"  {len(released)} item(s) you changed were just released")
         if ledger.released:

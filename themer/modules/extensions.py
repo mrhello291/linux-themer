@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 from pathlib import Path
 
 from themer.core import proc
@@ -298,13 +297,13 @@ class Extensions(Module):
                 built = pc.store.ensure("extensions", uuid, key_of("local", str(src), _tree(src)),
                                         lambda out: (resolve.copy_tree(src, out), compile_schemas(out)))
                 pc.facts["_folder"] = built
-                return [LinkOp(built, dest, effects=("extensions",))]
+                return [LinkOp(built, dest)]
             pc.facts["_folder"] = src
-            return [LinkOp(src, dest, effects=("extensions",))]
+            return [LinkOp(src, dest)]
         if source == "ego":
             built = self._from_ego(pc, uuid, ext)
             pc.facts["_folder"] = built
-            return [LinkOp(built, dest, effects=("extensions",))]
+            return [LinkOp(built, dest)]
         if source.startswith("git+"):
             raw, commit = resolve.unpack(pc.store, "extensions", uuid, source, sha256=None, strip=0,
                                          pins=pc.facts["pins"], profile_root=pc.profile.root,
@@ -313,7 +312,7 @@ class Extensions(Module):
             built = pc.store.ensure("extensions", uuid, key_of("git", commit, ext.get("subdir")),
                                     lambda out: (resolve.copy_tree(sub, out), compile_schemas(out)))
             pc.facts["_folder"] = built
-            return [LinkOp(built, dest, effects=("extensions",))]
+            return [LinkOp(built, dest)]
         raise ManifestError(f"extension {uuid}: unknown source {source!r}")
 
     def _from_ego(self, pc, uuid: str, ext: dict) -> Path:
@@ -362,7 +361,8 @@ class Extensions(Module):
             dest = pc.paths.extensions / uuid
             folder = dest if dest.exists() else system_copy(uuid)
             if not folder:
-                out.append(Finding(self.name, "error", uuid, "not installed", "themer apply"))
+                comes = f"link:{dest}" in pc.ledger.waiting
+                out.append(Finding(self.name, "warn" if comes else "error", uuid, "not installed", "themer apply"))
                 continue
             meta = metadata(folder)
             ver = meta.get("version", "local")

@@ -30,9 +30,8 @@ from themer.modules.common import file_summary, settings_owner, tag
 from themer.ops.dconf import DconfDictOp, DconfKeyOp, DconfListOp
 from themer.platform.placeholders import Unresolved
 
-# keys whose change needs the shell theme reloaded or titlebars redrawn
-EFFECTS = {"/org/gnome/shell/extensions/user-theme/name": ("shell-theme",),
-           "/org/gnome/desktop/interface/gtk-theme": ("frames",),
+# keys whose change needs titlebars redrawn
+EFFECTS = {"/org/gnome/desktop/interface/gtk-theme": ("frames",),
            "/org/gnome/desktop/wm/preferences/button-layout": ("frames",),
            "/org/gnome/desktop/wm/preferences/titlebar-font": ("frames",)}
 

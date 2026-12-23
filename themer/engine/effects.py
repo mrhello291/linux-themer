@@ -6,29 +6,15 @@ of everything it applied or undid and runs each effect once at the end.
 from __future__ import annotations
 
 import signal
-import time
 
 from themer.core import proc
 from themer.ops.base import Context
-from themer.platform import session, shell
+from themer.platform import session
 
 
 def _fonts(ctx: Context, notices: list[str]) -> None:
     if proc.which("fc-cache"):
-        proc.run(["fc-cache", "-f"], check=False, timeout=300, env=ctx.env())
-
-
-def _shell_theme(ctx: Context, notices: list[str]) -> None:
-    """Make user-theme reload the stylesheet: switch the theme name off and on again."""
-    if not shell.running():
-        return
-    key = "/org/gnome/shell/extensions/user-theme/name"
-    name = ctx.dconf.read(key)
-    if not name:
-        return
-    ctx.dconf.write(key, "''")
-    time.sleep(0.5)
-    ctx.dconf.write(key, name)
+        proc.run(["fc-cache"], check=False, timeout=300, env=ctx.env())
 
 
 def _frames(ctx: Context, notices: list[str]) -> None:
@@ -48,24 +34,13 @@ def _env(ctx: Context, notices: list[str]) -> None:
     notices.append("Environment changes take effect after you log out and back in.")
 
 
-EXTENSIONS_NOTICE = ("New or removed shell extensions take effect after you log out and back in "
-                     "(GNOME on Wayland can't reload the shell).")
-
-
-def _extensions(ctx: Context, notices: list[str]) -> None:
-    # the generic word; `themer apply` replaces it with exact ones when it can ask the shell
-    notices.append(EXTENSIONS_NOTICE)
-
-
 EFFECTS = {
     "fonts": _fonts,
-    "shell-theme": _shell_theme,
     "frames": _frames,
     "desktop": _desktop,
     "env": _env,
-    "extensions": _extensions,
 }
-ORDER = ["fonts", "desktop", "shell-theme", "frames", "extensions", "env"]
+ORDER = ["fonts", "desktop", "frames", "env"]
 
 
 def run(ctx: Context, tags: set[str]) -> list[str]:

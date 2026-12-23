@@ -56,11 +56,11 @@ process (`Context.effects = False`). ([why that matters](design-decisions.md#eff
 | `test_layers.py` | imports only go down the package layers ([architecture](architecture.md#code-layout)) |
 | `test_locate.py` | a profile named by a folder, a folder of profiles, an archive or a git URL |
 | `test_drop_in.py` | adding to a profile is dropping a file or folder in and applying |
-| `test_extensions.py`, `test_choices.py` | installed extensions, `[add]`, incompatibilities, health checks; versions, clashes, answers, settings a version lacks |
+| `test_extensions.py`, `test_choices.py` | installed extensions, `[add]`, incompatibilities, failures; versions, clashes, answers, settings a version lacks |
 | `test_stale.py` | an extension the shell runs whose folder went away is let go of first |
 | `test_shortcuts.py`, `test_widgets.py` | shortcuts found, typed, changed, switched off, compared with others in use; widgets, cities and looking them up; both in the ui |
 | `test_shell.py`, `test_apps.py`, `test_icons.py`, `test_fonts.py`, `test_wallpaper.py`, `test_sounds.py`, `test_launchers.py` | one area each |
-| `test_leaving.py` | fonts a running shell may still draw with are kept until logout |
+| `test_waiting.py` | what waits for the login and what doesn't: apply, switch and switch back, remove, and changes made in `themer ui`; the login step, one that fails or is killed |
 | `test_hangup.py` | the terminal themer runs in closes: the changes are finished first |
 | `test_needs.py` | the Settings area's key descriptions, and settings a look depends on |
 
@@ -130,11 +130,11 @@ G, H, I, J, O, then D.
 | phase | what it proves |
 |---|---|
 | **B** | `gnome-shell --headless --mode=ubuntu` on the result: `doctor` asks it about each extension over D-Bus; a self-test extension (`tests/sandbox/selftest@themer-sandbox`) reports extension states, the loaded stylesheet and icon theme, and takes screenshots |
-| **G** | every installed extension listed in its group; `themer enable` adds a good test extension (it runs) and a broken one (caught with its error, switched back off, listed as failed); one made for an old GNOME is refused; a crash note from an earlier shell is reported |
-| **H** | Ubuntu session mode (Ubuntu Dock runs without being listed): your out-of-date Dash to Dock and the running Ubuntu Dock are asked about before applying (dry run, `-y`, saved answers, `themer resolve`, the ui); each answer checked both ways; an extension that breaks a running one |
-| **I** | many at once, answered by hand in a pseudo-terminal: two decisions against the recommendation; three extensions switched on together, one failing and one breaking three running ones, each answered differently; remove keeps fonts for the running shell until it's gone |
-| **J** | shell themes: one added in the overlay next to Graphite, a decoy in `~/.themes` that isn't listed; `themer pick shell Ember --apply` switches the loaded stylesheet with no restart; a switch made outside themer shows as yours |
-| **O** | an extension with a stylesheet renamed in the profile while the shell runs it: User Themes keeps working. **Without the fix this phase fails exactly as on a real desktop** |
+| **G** | every installed extension listed in its group; `themer enable` a good test extension and a broken one: neither under the running shell, both after the login, where the broken one is named with its error; one made for an old GNOME is refused |
+| **H** | Ubuntu session mode (Ubuntu Dock runs without being listed): your out-of-date Dash to Dock and the running Ubuntu Dock are asked about before applying (dry run, `-y`, saved answers, `themer resolve`, the ui); each answer in place after a login |
+| **I** | answers typed in a pseudo-terminal, against the recommendations; no font file or rule changes under the running shell, on apply or on remove |
+| **J** | shell themes: one added in the overlay next to Graphite, a decoy in `~/.themes` that isn't listed; `themer pick shell Ember --apply` and `themer ui` switch it at the login; a switch made outside themer shows as yours |
+| **O** | an extension with a stylesheet renamed in the profile while the shell runs it: it runs on until the login, and User Themes keeps working |
 
 **One area each**
 
@@ -144,6 +144,25 @@ G, H, I, J, O, then D.
 | **L** | Icons: a pack dropped into the overlay comes first; the winner of each icon checked by asking GTK 3 **and** the live shell's `St.IconTheme` which file they show; counts; `order`, `prefer`, `which`; the Light variant built and picked; the pointer left as yours |
 | **M** | Fonts and launchers: each role in GNOME's settings; `fc-match` giving Mona Sans for sans-serif and JetBrains Mono for monospace, 😀 from the emoji fallback but digits from Mona Sans; picks in the ui; launchers with `{profile}`, at login, hidden (GIO agrees), the dock |
 | **N** | Wallpaper and sounds: the wallpaper as `gsettings` reads it; the list GNOME Settings is offered; each event's sound linked from its set; a pair and a set added in the overlay; a pick made in Settings shows as yours; "yours" puts back the user's own wallpaper and `__custom` alert sound |
+
+In these phases a "login" is: stop the shell, run `themer at-login`, start a new shell.
+
+### A real login
+
+```console
+$ tests/sandbox/login.sh             # every part, side by side: about a minute
+$ tests/sandbox/login.sh switch      # just this one
+```
+
+Does systemd really run themer's step before GNOME Shell? Each part starts a systemd user
+manager of its own with GNOME's real session units, and a headless shell.
+
+| part | what it proves |
+|---|---|
+| `switch` | a first profile, another one, there and back, and remove, all on a running desktop: no font file, extension or shell theme changes until the login; the step ends before the shell starts; every extension runs after that one login |
+| `breaks` | a profile that breaks after it was applied: the desktop starts, `themer status` says so, applying again works |
+| `hangs` | a step that never ends: stopped after 30 seconds, the desktop starts, the login after that isn't held up |
+| `uninstall` | `self-uninstall --purge` on a running desktop: gone at once, the shell still answers |
 
 ### The real-desktop guard
 
@@ -229,7 +248,7 @@ flowchart TB
 | your home folder in paths | themer prints every path in `$HOME` as `~` |
 | the recording dot, unsafe mode's icon | hidden while recording |
 
-New extensions need a login, so a scene "logs in" by starting a new shell. The
+Extensions, fonts and the shell theme change at a login, so a scene "logs in" by starting a new shell. The
 video is two takes with a card between them for that. A full run takes about four
 minutes and needs `ffmpeg` and the apps in the scenes: Files, Text Editor, Ptyxis.
 Output: full-size PNGs and `themer-demo.mp4` in `.sandbox/showcase-shots/`.
@@ -240,5 +259,6 @@ Output: full-size PNGs and `themer-demo.mp4` in `.sandbox/showcase-shots/`.
 |---|---|
 | an operation kind | `test_ops.py`, and `test_recovery.py` if it has its own `recover` |
 | an area (module) | its `test_<area>.py`: plan, apply, the item list, switch off, remove back to identical (see `tests/unit/helpers.py`) |
+| something that has to wait for the login | `risky()` in `themer/engine/waiting.py`, and `test_waiting.py` |
 | something only a running shell does (extension states, stylesheets, icons as St sees them) | a sandbox phase, or a check in an existing one |
-| a fix for a bug found on the real desktop | a sandbox check that fails without the fix, as phase O does |
+| a fix for a bug found on the real desktop | a sandbox check that fails without the fix |

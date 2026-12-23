@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from themer.commands import apply as apply_cmd
 from themer.commands.common import App
-from themer.commands.inspect import apply_args, load
+from themer.commands.inspect import apply_args, load, put_into_effect
 from themer.core.errors import ThemerError
 from themer.inspect import catalog
 from themer.manifest import loader, overlay
@@ -106,5 +106,5 @@ def run_change(args) -> int:
         c.warn(f"{shown} is also {other}: only one of them gets it")
     if args.apply:
         return apply_cmd.run(apply_args(args, profile.id))
-    c.say(f"Run `themer apply {profile.id}` to put it into effect (it works straight away, no logout).")
+    c.say(put_into_effect(profile.id, area.AREA))
     return 0

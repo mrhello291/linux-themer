@@ -60,7 +60,7 @@ def run(session: Session, snapshot_size: str | None = None, keys: str = "") -> i
             print()
             return 0
         st.reload(session.catalog())
-        st.message = "Applied" if not st.dirty else ""
+        st.message = f"Applied. {st.catalog.waits}".rstrip() if not st.dirty else ""
 
 
 def start(session: Session) -> State:

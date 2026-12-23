@@ -10,6 +10,7 @@ into a list of changes with a status each, and one state for the item:
 
     applied · out of date · partly applied · not applied · needs repair · changed by you
     off · off, still applied (until the next apply) · nothing to do · unknown
+    at your next login · off at your next login (applied, but waiting: engine/waiting.py)
 
 Building a view never changes anything: planning only fills themer's own
 download/build cache (offline, so nothing is fetched), and checks only read.
@@ -41,6 +42,8 @@ TO_APPLY = "to apply"       # wanted, not applied yet
 TO_UPDATE = "to update"     # applied, but the profile now wants something different
 TO_UNDO = "to undo"         # applied, but no longer wanted (switched off or gone from the profile)
 YOURS = "yours"             # the user changed it; themer leaves it alone
+AT_LOGIN = "at login"       # applied, but it waits for the next login
+OUT_AT_LOGIN = "out at login"       # … and so does undoing this one
 
 
 @dataclass
@@ -110,6 +113,7 @@ class Catalog:
     profile_id: str
     profile_name: str
     applied: bool              # this profile is the one applied right now
+    waits: str = field(default="", kw_only=True)       # what the next login puts in place, or what went wrong at the last
     active_id: str | None      # the applied profile, whichever it is
     disabled: list[str]
     unknown: list[str]         # [disable] keys that match nothing in the profile
@@ -142,6 +146,14 @@ def _text(paths, kind: str, description: str) -> str:
 
 
 def _state(on: bool, changes: list[Change], error: str) -> str:
+    now = [c for c in changes if c.status not in (AT_LOGIN, OUT_AT_LOGIN)]
+    state = _state_now(on, now, error)
+    if len(now) < len(changes) and state in ("applied", "nothing to do", "off", "unknown"):
+        return "at your next login" if on else "off at your next login"
+    return state
+
+
+def _state_now(on: bool, changes: list[Change], error: str) -> str:
     statuses = [c.status for c in changes]
     if not on:          # off can be something themer sets (a shortcut without keys, a hidden widget)
         if TO_APPLY in statuses or TO_UPDATE in statuses:
@@ -177,6 +189,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
     ledger = app.ledger
     active = ledger.profile
     applied = bool(active and active["id"] == full.id)
+    waiting = ledger.waiting if applied else {}
     ctx = app.ctx()
 
     # what each item would change: plan the switched profile, module by module
@@ -232,11 +245,14 @@ def build(app, profile: Profile | None = None) -> Catalog:
                 status = TO_UPDATE
             else:
                 status = op_class(e["kind"]).check(ctx, e).status
+            if op.id in waiting and status not in (OK, UNKNOWN, YOURS):
+                status = AT_LOGIN
             out.append(Change(_text(paths, op.kind, op.describe()), status))
-        for e in leftovers.pop(key, []):
-            out.append(Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)),
-                              UNKNOWN if unsure else TO_UNDO))
-        return out
+        return out + [undo(e, unsure) for e in leftovers.pop(key, [])]
+
+    def undo(e: dict, unsure: bool = False) -> Change:
+        return Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)),
+                      OUT_AT_LOGIN if e["id"] in waiting else UNKNOWN if unsure else TO_UNDO)
 
     items_by_key = catalog.by_key(area_list)
     disabled = set()
@@ -256,6 +272,9 @@ def build(app, profile: Profile | None = None) -> Catalog:
         views = []
         picks = area.module.picks(full, paths)
         running = {g: area.module.running(ctx.dconf, g) for g in picks} if applied else {}
+        moving = {i.choose_key for i in area.items if i.pick is not None      # groups whose new pick waits
+                  and i.pick == (picks.get(i.choose_key) or (None, None))[0]
+                  and any(op.id in waiting and op.kind == "dconf-key" for op in planned.get(i.key, []))}
         for item in area.items:
             status = area.module.status(pc, item, full)
             if item.pick is not None:
@@ -263,7 +282,8 @@ def build(app, profile: Profile | None = None) -> Catalog:
                 picked = (picks.get(group) or (None, None))[0]
                 on = area_on and item.pick == picked
                 ch = changes_for(item.key, area_on)
-                v = _pick_view(item, area_on, on, ch, errors.get(name, ""), running.get(group), picked)
+                v = _pick_view(item, area_on, on, ch, errors.get(name, ""), running.get(group), picked,
+                               group in moving)
                 v.notes = list(status.notes) if status else []
                 v.summary = status.summary if status and on else ""
                 views.append(v)
@@ -276,10 +296,15 @@ def build(app, profile: Profile | None = None) -> Catalog:
             on = area_on and item.key not in disabled and area.module.active(pc)
             ch = changes_for(item.key, on)
             state = _state(on, ch, errors.get(name, ""))
+            failing = live.get(item.key.split("/", 1)[-1], {}) if name == "extensions" and on else {}
+            if failing.get("state_name") == "error" and state == "applied":
+                state = "fails to start"
             if status and status.state and (on or item.listed) and state == "nothing to do":
                 state = status.state            # not installed here; what a check found
             v = _view(item, on, state, ch)
             v.check, v.notes = item.check, list(status.notes) if status else []
+            if state == "fails to start":
+                v.notes.append(f"! {failing.get('error') or 'GNOME gives no reason'}")
             v.summary = status.summary if status and on else ""
             views.append(v)
         for v in views:
@@ -304,8 +329,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
         # ops tagged with the area only, and leftovers from items that no longer exist
         rest = changes_for(name, area_on)
         for key in [k for k in leftovers if k.split("/", 1)[0] == name]:
-            rest += [Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO)
-                     for e in leftovers.pop(key)]
+            rest += [undo(e) for e in leftovers.pop(key)]
         if rest:
             other = Item(f"{name}/(other)", "Other changes", "Changes that belong to the area as a whole, "
                          "or to a part it no longer has", locked=True, group="other")
@@ -317,7 +341,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
                                   area.module.facts(pc, full) if name not in errors else {}))
     stray = [e for entries in leftovers.values() for e in entries]
     if stray:
-        ch = [Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO) for e in stray]
+        ch = [undo(e) for e in stray]
         other = Item("(earlier)/changes", "Left from earlier", "Applied before, no longer part of the profile",
                      locked=True)
         areas_out.append(AreaView("(earlier)", "Earlier changes", "Removed at the next apply", True,
@@ -336,8 +360,9 @@ PICK_STATES = {"applied": "ready", "not applied": "ready at the next apply"}   #
 
 
 def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str, running: str | None,
-               picked: str | None) -> ItemView:
-    """One of several, of which one is used (a shell theme)."""
+               picked: str | None, moving: bool = False) -> ItemView:
+    """One of several, of which one is used (a shell theme). moving: another one takes over at the
+    next login."""
     state = _state(area_on, ch, error)
     outside = area_on and not on and running is not None and running == item.pick and running != picked
     if state == "nothing to do":            # a pick that changes nothing until it's picked (a wallpaper)
@@ -350,6 +375,8 @@ def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str
         state = PICK_STATES.get(state, state)
         if any(c.status == TO_UNDO for c in ch):
             state = "in use until the next apply"           # themer set it; another is picked now
+        elif outside and moving:
+            state = "in use until you log in next"
         elif outside:
             state = "in use, set outside themer"
     v = _view(item, on, state, ch)
@@ -357,7 +384,9 @@ def _pick_view(item: Item, area_on: bool, on: bool, ch: list[Change], error: str
     return v
 CLASH_STATES = {"applied": "kept off", "not applied": "kept off at the next apply",
                 "nothing to do": "kept off", "off": "left as you have it",
-                "off, still applied": "kept off until the next apply"}
+                "off, still applied": "kept off until the next apply",
+                "at your next login": "kept off at your next login",
+                "off at your next login": "kept off until you log in next"}
 
 
 def extension_states(app) -> dict[str, dict]:
@@ -381,7 +410,7 @@ def _extension_view(item: Item, on: bool, changes_for, live: dict, failed: dict,
     if item.group == "incompatible":                                       # can't run on this GNOME
         return ItemView(item.key, item.title, description, item.source, True, False,
                         "can't run here", [], group)
-    ch = changes_for(item.key, True) if on else []
+    ch = changes_for(item.key, on)
     if item.key in failed or info.get("state_name") == "error":
         why = info.get("error") or failed.get(item.key, {}).get("error", "")
         when = failed.get(item.key, {}).get("when", "")
@@ -397,6 +426,8 @@ def _extension_view(item: Item, on: bool, changes_for, live: dict, failed: dict,
         running = info.get("state_name") == "active" if info else uuid in _enabled(ctx)
         if on:
             state = _state(True, ch, "")
+        elif any(c.status == OUT_AT_LOGIN for c in ch):
+            state = "off at your next login"
         else:
             state = "on" if running else "off"
     return ItemView(item.key, item.title, description, item.source, item.locked, on, state, ch, group,

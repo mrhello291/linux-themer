@@ -16,30 +16,20 @@ Phases
                     apply, check they're undone and shown as off; then switch the
                     extension back on in the real `themer ui` (pseudo-terminal),
                     save and apply from it; enable the rest; remove → identical
-  G  extensions   : on a live headless shell: every installed extension listed in
-                    its group; `themer enable` adds a good one (it runs) and a
-                    broken one (caught, switched back off, listed as failed);
-                    one made for an old GNOME is refused; a crash note from a
-                    previous shell is reported; remove puts the added one back off
-  H  conflicts    : on a live headless shell (Ubuntu session mode, so Ubuntu Dock
-                    runs without being listed): your own out-of-date Dash to Dock
-                    and the running Ubuntu Dock are asked about before applying;
-                    answers saved, changed with `themer resolve`, each way checked;
-                    an extension that breaks a running one: keep the old one (-y),
-                    or keep the new one (answered "2" in a pseudo-terminal), which
-                    keeps the old one off; remove puts everything back
-  I  many at once : live shell, answers typed into a pseudo-terminal: two decisions
-                    answered against the recommendation (plus the health check's
-                    question that follows); three extensions switched on at once,
-                    one failing and one breaking three running ones, each answered
-                    differently; "keep the old one" ends the questions; remove,
-                    whose fonts stay for the running shell (hidden from new
-                    programs) until the next themer command after it's gone
-  J  shell themes : a theme added in the overlay (Ember) next to the profile's own,
-                    and a decoy in ~/.themes that must not be listed; both linked;
-                    on a live shell, `themer pick shell Ember --apply` switches the
-                    loaded stylesheet with no restart; a switch made outside themer
-                    shows as yours; `themer ui` picks Graphite again; remove
+  G  extensions   : on a live headless shell: every installed extension listed in its group;
+                    `themer enable` a good one and a broken one: neither under the running
+                    shell, both at the login, where the broken one is named with its error;
+                    one made for an old GNOME is refused; remove puts it all back, at the login
+  H  conflicts    : on a live headless shell (Ubuntu session mode, so Ubuntu Dock runs without
+                    being listed): your own out-of-date Dash to Dock and the running Ubuntu
+                    Dock are asked about before applying; answers saved, changed with `themer
+                    resolve`, each in place after a login; remove puts everything back
+  I  by hand      : answers typed into a pseudo-terminal, against the recommendations; fonts:
+                    no file or rule changes under the running shell, on apply or on remove
+  J  shell themes : a theme added in the overlay (Ember) next to the profile's own, and a
+                    decoy in ~/.themes that must not be listed; both linked; `themer pick shell
+                    Ember --apply` and `themer ui` switch it at the login; a switch made
+                    outside themer shows as yours; remove
   L  icons        : a pack dropped into the overlay comes first; for each icon the first
                     that has it wins, the same in GTK 3 and on a live shell (St); the
                     counts and the small-bitmap note; `themer icons order / prefer / which`;
@@ -61,9 +51,8 @@ Phases
                     made in Settings shows as yours; "yours" puts back the user's own
                     wallpaper and alert sound; remove → identical
   O  an extension renamed under a live shell: a profile update renames an extension
-                    that has a stylesheet while the shell runs it; the next apply lets
-                    the shell go of it first, so User Themes (started after it) keeps
-                    working instead of tripping over the missing stylesheet
+                    that has a stylesheet while the shell runs it; it keeps running until the
+                    login, and User Themes never trips over the missing stylesheet
   P  profiles from anywhere: run from another folder, `themer apply` takes a folder of
                     profiles (used where it is), an archive (unpacked into themer's profiles,
                     still there once the download is deleted) and a git URL (`themer add`);
@@ -445,11 +434,6 @@ def unpicked(item: dict) -> bool:
     return item.get("pick") is not None and not item.get("on")
 
 
-KEPT_FONTS = HOME / ".local/share/fonts/themer"
-KEPT_RULE = HOME / ".config/fontconfig/conf.d/99-themer-leaving.conf"
-KEPT_LOGIN = HOME / ".config/autostart/themer-leaving-fonts.desktop"
-
-
 def show_json() -> dict:
     res = subprocess.run(["themer", "show", "--json"], capture_output=True, text=True)
     try:
@@ -565,240 +549,193 @@ def shell_state(uuid: str) -> int | None:
     return int(float(m.group(1))) if m else None
 
 
+class Desktop:
+    """A headless GNOME Shell on the sandbox's look. log_in_again() is a logout and a login: the
+    shell ends, themer's login step runs if it's due, a new shell starts. (That systemd really
+    starts the step before the shell is tests/sandbox/login.sh's part.)"""
+
+    def __init__(self, name: str, **env):
+        self.name, self.env, self.proc = name, env, None
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, *_):
+        self.stop()
+
+    def start(self) -> None:
+        env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
+                   GNOME_SHELL_SESSION_MODE="ubuntu", **self.env)
+        with open(OUT / f"gnome-shell-{self.name}.log", "a") as logf:
+            self.proc = subprocess.Popen(
+                ["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11", "--mode=ubuntu",
+                 f"--wayland-display=themer-sbx-{self.name}"], env=env, stdout=logf, stderr=subprocess.STDOUT)
+        deadline = time.time() + 60
+        while time.time() < deadline and shell_state(DOCK) is None:
+            time.sleep(0.5)
+        time.sleep(4)                       # the rest of the extensions
+
+    def stop(self) -> None:
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(15)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+
+    def log_in_again(self) -> str:
+        """Returns what the login step said ("" when it wasn't due)."""
+        self.stop()
+        log("-- log out and in")
+        said = themer("at-login", quiet=True).stdout if LOGIN_UNIT.exists() else ""
+        self.start()
+        return said
+
+
+LOGIN_UNIT = HOME / ".config/systemd/user/themer-login.service"
+LATER = "when you log in next"
+
+
+def test_extension(uuid: str, name: str, js: str, versions=("50",)) -> None:
+    d = HOME / ".local/share/gnome-shell/extensions" / uuid
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "metadata.json").write_text(json.dumps({"uuid": uuid, "name": name, "shell-version": list(versions),
+                                                 "description": f"{name} for the sandbox."}))
+    (d / "extension.js").write_text(js)
+
+
+def enabled_now() -> list[str]:
+    import ast
+    return ast.literal_eval(dconf_read("/org/gnome/shell/enabled-extensions"))
+
+
+def clear_overlay(*uuids) -> None:
+    for uuid in uuids:
+        shutil.rmtree(HOME / ".local/share/gnome-shell/extensions" / uuid, ignore_errors=True)
+    shutil.rmtree(HOME / ".config/themer/overlay" / PROFILE, ignore_errors=True)
+    (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
+
+
 def phase_g() -> None:
     log("\n== G: extensions you add, on a live headless shell")
-    ext_dir = HOME / ".local/share/gnome-shell/extensions"
+    good, broken, old = (f"{n}@themer-sandbox" for n in ("good", "broken", "old"))
     for uuid, (name, versions, js) in TEST_EXTENSIONS.items():
-        (ext_dir / uuid).mkdir(parents=True, exist_ok=True)
-        (ext_dir / uuid / "metadata.json").write_text(json.dumps(
-            {"uuid": uuid, "name": name, "shell-version": versions, "description": f"{name} for the sandbox."}))
-        (ext_dir / uuid / "extension.js").write_text(js)
+        test_extension(uuid, name, js, versions)
     enabled_before = dconf_read("/org/gnome/shell/enabled-extensions")
     themer("apply", PROFILE, "-y", "--offline", quiet=True)
-    env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
-               GNOME_SHELL_SESSION_MODE="ubuntu")
-    logf = open(OUT / "gnome-shell-g.log", "w")
-    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
-                             "--mode=ubuntu", "--wayland-display=themer-sbx-g"],
-                            env=env, stdout=logf, stderr=subprocess.STDOUT)
     overlay_file = HOME / ".config/themer/overlay" / PROFILE / "overlay.toml"
     try:
-        time.sleep(9)
-        items = show_json()
-        g = {k: (i["group"], i["state"]) for k, i in items.items()}
-        check(g.get("extensions/good@themer-sandbox") == ("installed", "off"), f"show: good one installed, off {g.get('extensions/good@themer-sandbox')}")
-        check(g.get("extensions/old@themer-sandbox") == ("incompatible", "can't run here"),
-              f"show: old one under known incompatibilities {g.get('extensions/old@themer-sandbox')}")
-        check(g.get("extensions/off:ubuntu-dock@ubuntu.com", ("",))[0] == "incompatible",
-              "show: Ubuntu Dock under known incompatibilities")
+        with Desktop("g") as desktop:
+            g = {k: (i["group"], i["state"]) for k, i in show_json().items()}
+            check(g.get(f"extensions/{good}") == ("installed", "off"), f"show: good one installed, off {g.get(f'extensions/{good}')}")
+            check(g.get(f"extensions/{old}") == ("incompatible", "can't run here"),
+                  f"show: old one under known incompatibilities {g.get(f'extensions/{old}')}")
+            check(g.get("extensions/off:ubuntu-dock@ubuntu.com", ("",))[0] == "incompatible",
+                  "show: Ubuntu Dock under known incompatibilities")
 
-        res = themer("enable", "extensions/good@themer-sandbox", "--apply", "-y")
-        check("switched on and running: Good Test" in res.stdout, "enable: good one switched on and checked")
-        check(shell_state("good@themer-sandbox") == 1, f"shell: good one ACTIVE ({shell_state('good@themer-sandbox')})")
-        check("Extensions you add are other people's code" in res.stdout, "enable: disclaimer shown")
+            enabled = dconf_read("/org/gnome/shell/enabled-extensions")
+            res = themer("enable", f"extensions/{good}", f"extensions/{broken}", "--apply", "-y")
+            check("Extensions you add are other people's code" in res.stdout, "enable: disclaimer shown")
+            check(LATER in res.stdout, "enable: says they come at the next login")
+            check(dconf_read("/org/gnome/shell/enabled-extensions") == enabled and shell_state(good) != 1,
+                  "enable: nothing switched on under the running shell")
+            check(show_json()[f"extensions/{good}"]["state"] == "at your next login", "show: says when")
+            check(LATER in themer("status").stdout, "status: says it too")
+            themer("enable", f"extensions/{old}", rc=1)
 
-        res = themer("enable", "extensions/broken@themer-sandbox", "--apply", "-y")
-        check("Broken Test didn't start" in res.stdout + res.stderr and "broken on purpose" in res.stdout + res.stderr,
-              "enable: broken one caught, with its error")
-        check("Broken Test switched back off" in res.stdout + res.stderr, "enable: and switched back off")
-        check("broken@themer-sandbox" not in dconf_read("/org/gnome/shell/enabled-extensions"),
-              "broken one no longer in enabled-extensions")
-        check("broken@" not in overlay_file.read_text(), "broken one taken out of [add]")
-        check("good@themer-sandbox" in overlay_file.read_text(), "good one still in [add]")
-        check(shell_state("good@themer-sandbox") == 1, "good one still ACTIVE")
-        b = show_json().get("extensions/broken@themer-sandbox", {})
-        check(b.get("group") == "incompatible" and "broken on purpose" in b.get("description", ""),
-              f"show: broken one listed as failed, with why ({b.get('group')})")
+            desktop.log_in_again()
+            check(shell_state(good) == 1, f"after the login: good one ACTIVE ({shell_state(good)})")
+            check(show_json()[f"extensions/{good}"]["state"] == "applied", "show: good one applied")
+            b = show_json()[f"extensions/{broken}"]
+            check(b["state"] == "fails to start" and "broken on purpose" in str(b), f"show: broken one fails, with why ({b['state']})")
+            res = themer("status")
+            check("Broken Test failed to start" in res.stdout + res.stderr and LATER not in res.stdout,
+                  "status: names it, and nothing waits any more")
 
-        themer("enable", "extensions/old@themer-sandbox", rc=1)
+            themer("disable", f"extensions/{broken}", "--apply", "-y")
+            desktop.log_in_again()
+            check(broken not in enabled_now() and good in enabled_now(), "disable: broken one off, good one stays")
+            b = show_json().get(f"extensions/{broken}", {})
+            check(b.get("group") == "incompatible" and "broken on purpose" in b.get("description", ""),
+                  f"show: broken one listed as failed, with why ({b.get('group')})")
+            check("broken@" not in overlay_file.read_text() and good in overlay_file.read_text(),
+                  "the overlay's [add] has only the good one")
 
-        note = HOME / ".local/state/themer/switching-on.json"
-        note.write_text(json.dumps({"uuids": ["good@themer-sandbox"], "shell": 1, "when": time.time()}))
-        res = themer("apply", "-y", "--offline", quiet=True)
-        check("your session ended before it could check" in res.stdout + res.stderr,
-              "apply: a crash note from an earlier shell is reported")
-        check(not note.exists(), "and the note is gone")
-
-        res = themer("remove")
-        check("switched off already" in res.stdout, "remove: says no logout is needed for extensions")
-        check(shell_state("good@themer-sandbox") != 1, "remove: the added one is off again (it was off before)")
-        check(dconf_read("/org/gnome/shell/enabled-extensions") == enabled_before,
-              "remove: enabled-extensions exactly as before")
+            res = themer("remove")
+            check(LATER in res.stdout and shell_state(good) == 1, "remove: extensions keep running until you log out")
+            desktop.log_in_again()
+            check(shell_state(good) != 1, "the added one is off again (it was off before)")
+            check(dconf_read("/org/gnome/shell/enabled-extensions") == enabled_before,
+                  "enabled-extensions exactly as before")
+            check("No profile applied." == themer("status").stdout.strip(), "status: nothing left")
     finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        logf.close()
-        for uuid in TEST_EXTENSIONS:
-            shutil.rmtree(ext_dir / uuid, ignore_errors=True)
-        shutil.rmtree(overlay_file.parent, ignore_errors=True)
-        (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
+        clear_overlay(*TEST_EXTENSIONS)
 
 
-H_EXTENSIONS = {
-    "victim@themer-sandbox": ("Victim Test", ["50"], "export default class { enable() {} disable() {} }\n"),
-    "victim2@themer-sandbox": ("Victim Two", ["50"], "export default class { enable() {} disable() {} }\n"),
-    # breaks running extensions the way GNOME reports it: they go to ERROR (and, as in
-    # GNOME, one in ERROR can't be switched on again until the next login)
-    "breaker@themer-sandbox": ("Breaker Test", ["50"],
-        "import * as Main from 'resource:///org/gnome/shell/ui/main.js';\n"
-        "export default class { enable() { for (const u of Main.extensionManager.getUuids()) "
-        "if (u.startsWith('victim') && Main.extensionManager.lookup(u).state === 1) "
-        "Main.extensionManager.logExtensionError(u, new Error('broken by Breaker Test')); } disable() {} }\n"),
-}
 DTD = "dash-to-dock@micxgx.gmail.com"
 DOCK = "ubuntu-dock@ubuntu.com"
 
 
 def phase_h() -> None:
     log("\n== H: conflicts with what's already here, on a live headless shell")
-    sys.path.insert(0, str(REPO / "tests" / "sandbox"))
-    from terminal import Tty
     ext_dir = HOME / ".local/share/gnome-shell/extensions"
-    for uuid, (name, versions, js) in H_EXTENSIONS.items():
-        (ext_dir / uuid).mkdir(parents=True, exist_ok=True)
-        (ext_dir / uuid / "metadata.json").write_text(json.dumps(
-            {"uuid": uuid, "name": name, "shell-version": versions, "description": f"{name} for the sandbox."}))
-        (ext_dir / uuid / "extension.js").write_text(js)
     # your own Dash to Dock: an old one, not made for GNOME 50
-    (ext_dir / DTD).mkdir(parents=True, exist_ok=True)
-    (ext_dir / DTD / "metadata.json").write_text(json.dumps(
-        {"uuid": DTD, "name": "Dash to Dock", "version": 1, "shell-version": ["45"]}))
-    (ext_dir / DTD / "extension.js").write_text("// your old copy\n")
+    test_extension(DTD, "Dash to Dock", "// your old copy\n", ("45",))
     mine_dtd = {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()}
-    enabled = dconf_read("/org/gnome/shell/enabled-extensions")
-    dconf_write("/org/gnome/shell/enabled-extensions", enabled[:-1] + ", 'victim@themer-sandbox']")
     enabled_before = dconf_read("/org/gnome/shell/enabled-extensions")
-    env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
-               GNOME_SHELL_SESSION_MODE="ubuntu")
-    logf = open(OUT / "gnome-shell-h.log", "w")
-    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
-                             "--mode=ubuntu", "--wayland-display=themer-sbx-h"],
-                            env=env, stdout=logf, stderr=subprocess.STDOUT)
     overlay_file = HOME / ".config/themer/overlay" / PROFILE / "overlay.toml"
 
     def resolve_table() -> dict:
         import tomllib
         return tomllib.loads(overlay_file.read_text()).get("resolve", {}) if overlay_file.exists() else {}
 
+    def yours() -> bool:
+        return not (ext_dir / DTD).is_symlink() and {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd
+
     try:
-        time.sleep(9)
-        check(shell_state(DOCK) == 1 and DOCK not in dconf_read("/org/gnome/shell/enabled-extensions"),
-              "Ubuntu Dock runs by the session mode, without being in enabled-extensions")
-        check(shell_state("victim@themer-sandbox") == 1, "your Victim Test runs")
-        res = themer("resolve", "-p", PROFILE)
-        check("Dash to Dock" in res.stdout and "isn't made for GNOME 50" in res.stdout,
-              "resolve: your out-of-date Dash to Dock needs a choice")
-        check("Ubuntu Dock is on" in res.stdout, "resolve: the running Ubuntu Dock needs a choice")
-        snap = subprocess.run(["themer", "ui", PROFILE, "--snapshot", "130x40"], capture_output=True,
-                              text=True).stdout
-        (OUT / "ui-conflicts.txt").write_text(snap)
-        check("Conflicts" in snap and " ?  Dash to Dock" in snap and " ?  Ubuntu Dock" in snap,
-              "ui: both conflicts at the top")
-        res = themer("apply", PROFILE, "-n", "--offline")
-        check(res.stdout.count("would ask:") == 2 and not resolve_table(), "dry run: says it would ask, saves nothing")
+        with Desktop("h") as desktop:
+            check(shell_state(DOCK) == 1 and DOCK not in enabled_now(),
+                  "Ubuntu Dock runs by the session mode, without being in enabled-extensions")
+            res = themer("resolve", "-p", PROFILE)
+            check("Dash to Dock" in res.stdout and "isn't made for GNOME 50" in res.stdout,
+                  "resolve: your out-of-date Dash to Dock needs a choice")
+            check("Ubuntu Dock is on" in res.stdout, "resolve: the running Ubuntu Dock needs a choice")
+            snap = subprocess.run(["themer", "ui", PROFILE, "--snapshot", "130x40"], capture_output=True,
+                                  text=True).stdout
+            (OUT / "ui-conflicts.txt").write_text(snap)
+            check("Conflicts" in snap and " ?  Dash to Dock" in snap and " ?  Ubuntu Dock" in snap,
+                  "ui: both conflicts at the top")
+            res = themer("apply", PROFILE, "-n", "--offline")
+            check(res.stdout.count("would ask:") == 2 and not resolve_table(), "dry run: says it would ask, saves nothing")
 
-        themer("resolve", DOCK, "keep", "-p", PROFILE)
-        res = themer("apply", PROFILE, "-y", "--offline")
-        check("needs a decision first" in res.stdout and "→ use Graphite's" in res.stdout,
-              "apply -y: asks the one left, takes the recommendation")
-        check(resolve_table() == {DOCK: "keep", DTD: "profile"}, f"both answers saved {resolve_table()}")
-        check((ext_dir / DTD).is_symlink(), "Graphite's Dash to Dock in place of yours")
-        check([l for l in res.stdout.splitlines() if "after you log out" in l and "Dash to Dock" in l]
-              and "didn't start" not in res.stdout,
-              "the shell still has your old copy loaded: not judged, it starts at the next login")
-        check(shell_state(DOCK) == 1, "Ubuntu Dock kept on, as answered")
-        res = themer("apply", "-y", "--offline", quiet=True)
-        check("needs a decision" not in res.stdout, "apply again: nothing asked twice")
+            themer("resolve", DOCK, "off", "-p", PROFILE)
+            res = themer("apply", PROFILE, "-y", "--offline")
+            check("needs a decision first" in res.stdout and "→ use Graphite's" in res.stdout,
+                  "apply -y: asks the one left, takes the recommendation")
+            check(resolve_table() == {DOCK: "off", DTD: "profile"}, f"both answers saved {resolve_table()}")
+            check(yours() and shell_state(DOCK) == 1, "both docks as they were until the login")
+            res = themer("apply", "-y", "--offline", quiet=True)
+            check("needs a decision" not in res.stdout, "apply again: nothing asked twice")
+            desktop.log_in_again()
+            check((ext_dir / DTD).is_symlink() and shell_state(DTD) == 1, "Graphite's Dash to Dock in place of yours, running")
+            check(shell_state(DOCK) != 1, "Ubuntu Dock off, as answered")
 
-        themer("resolve", DOCK, "off", "--apply", "-y")
-        check(shell_state(DOCK) != 1, "resolve off --apply: Ubuntu Dock switched off")
-        res = themer("resolve", DTD, "mine", "--apply", "-y")
-        check("not what themer recommends" in res.stdout + res.stderr, "resolve mine: says it's not the recommendation")
-        check(not (ext_dir / DTD).is_symlink() and
-              {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd,
-              "your Dash to Dock is back, exactly")
+            res = themer("resolve", DTD, "mine", "--apply", "-y")
+            check("not what themer recommends" in res.stdout + res.stderr, "resolve mine: says it's not the recommendation")
+            check((ext_dir / DTD).is_symlink() and shell_state(DTD) == 1, "the running dock keeps its files")
+            themer("resolve", DOCK, "keep", "--apply", "-y")
+            desktop.log_in_again()
+            check(yours(), "your Dash to Dock is back, exactly")
+            check(shell_state(DOCK) == 1, "Ubuntu Dock back on, as answered")
 
-        res = themer("enable", "extensions/breaker@themer-sandbox", "--apply", "-y")
-        out = res.stdout + res.stderr
-        check("Victim Test stopped working when themer switched on Breaker Test" in out
-              and "broken by Breaker Test" in out, "breakage: named, with GNOME's error")
-        check("Breaker Test switched back off" in out, "-y keeps the one that was there: Breaker Test off")
-        check("breaker@" not in overlay_file.read_text(), "Breaker Test taken out of [add]")
-
-        check(shell_state("victim@themer-sandbox") == 3, "Victim Test stays in ERROR (GNOME: until the next login)")
-        subprocess.run(["gnome-extensions", "enable", "victim2@themer-sandbox"], capture_output=True)
-        for _ in range(20):                      # the shell starts it on its own time
-            if shell_state("victim2@themer-sandbox") == 1:
-                break
-            time.sleep(0.5)
-        check(shell_state("victim2@themer-sandbox") == 1, "your Victim Two is running")
-        t = Tty(["themer", "enable", "extensions/breaker@themer-sandbox", "--apply"], 140, 40)
-        try:
-            check(t.wait("Which should stay?", 120), "asked which should stay")
-            t.send("2\r")
-            rc = t.close(120)
-            check(rc == 0, f"answered 2 (exit {rc})")
-        finally:
-            if not t.exited():
-                t.close(1)
-            (OUT / "breakage-session.txt").write_text(t.text)
-        check(resolve_table().get("victim2@themer-sandbox") == "off", "your Victim Two kept off: [resolve] off")
-        check("victim2@" not in dconf_read("/org/gnome/shell/enabled-extensions"), "Victim Two switched off")
-        check(shell_state("breaker@themer-sandbox") == 1, "Breaker Test stays on")
-        row = show_json().get("extensions/off:victim2@themer-sandbox", {})
-        check(row.get("group") == "incompatible" and row.get("state") == "kept off",
-              f"show: Victim Two under known incompatibilities, kept off ({row.get('group')}, {row.get('state')})")
-
-        themer("resolve", "victim2@themer-sandbox", "keep", "--apply", "-y")
-        check("victim2@" in dconf_read("/org/gnome/shell/enabled-extensions"),
-              "resolve keep: Victim Two left as you have it (on) again")
-        check("extensions/off:victim2@themer-sandbox" not in show_json(), "and no longer kept off")
-        themer("remove")
-        import ast
-        now = set(ast.literal_eval(dconf_read("/org/gnome/shell/enabled-extensions")))
-        want = set(ast.literal_eval(enabled_before)) | {"victim2@themer-sandbox"}
-        check(now == want, f"remove: enabled-extensions as before, plus Victim Two you switched on ({now ^ want})")
-        check(shell_state(DOCK) == 1, "remove: Ubuntu Dock back on")
-        check({p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd and
-              not (ext_dir / DTD).is_symlink(), "remove: your Dash to Dock untouched")
+            themer("remove")
+            desktop.log_in_again()
+            check(dconf_read("/org/gnome/shell/enabled-extensions") == enabled_before, "remove: enabled-extensions as before")
+            check(shell_state(DOCK) == 1 and yours(), "remove: Ubuntu Dock on, your Dash to Dock untouched")
     finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        logf.close()
-        for uuid in [*H_EXTENSIONS, DTD]:
-            shutil.rmtree(ext_dir / uuid, ignore_errors=True)
-        dconf_write("/org/gnome/shell/enabled-extensions", enabled)
-        shutil.rmtree(overlay_file.parent, ignore_errors=True)
-        (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
-
-
-def _breaker(prefix: str, name: str) -> str:
-    return ("import * as Main from 'resource:///org/gnome/shell/ui/main.js';\n"
-            "export default class { enable() { for (const u of Main.extensionManager.getUuids()) "
-            f"if (u.startsWith('{prefix}') && Main.extensionManager.lookup(u).state === 1) "
-            f"Main.extensionManager.logExtensionError(u, new Error('broken by {name}')); }} disable() {{}} }}\n")
-
-
-OK_JS = "export default class { enable() {} disable() {} }\n"
-I_EXTENSIONS = {
-    "victim1@themer-sandbox": ("Victim One", OK_JS), "victim2@themer-sandbox": ("Victim Two", OK_JS),
-    "victim3@themer-sandbox": ("Victim Three", OK_JS),
-    "prey1@themer-sandbox": ("Prey One", OK_JS), "prey2@themer-sandbox": ("Prey Two", OK_JS),
-    "breaker@themer-sandbox": ("Breaker Test", _breaker("victim", "Breaker Test")),
-    "breaker2@themer-sandbox": ("Breaker Two", _breaker("prey", "Breaker Two")),
-    "good2@themer-sandbox": ("Good Two", OK_JS),
-    "broken2@themer-sandbox": ("Broken Two", "export default class { enable() { throw new Error('broken two'); } "
-                                             "disable() {} }\n"),
-}
-RUNNING_AT_START = ["victim1", "victim2", "victim3", "prey1", "prey2"]
+        clear_overlay(DTD)
 
 
 def answer_session(argv: list[str], answers, name: str, timeout: float = 240) -> str:
@@ -829,138 +766,43 @@ def answer_session(argv: list[str], answers, name: str, timeout: float = 240) ->
 
 
 def phase_i() -> None:
-    log("\n== I: several conflicts and extensions at once, answered by hand, on a live headless shell")
-    import ast
-    import re
+    log("\n== I: questions answered by hand, and fonts, on a live headless shell")
     import tomllib
-    ext_dir = HOME / ".local/share/gnome-shell/extensions"
-    for uuid, (name, js) in I_EXTENSIONS.items():
-        (ext_dir / uuid).mkdir(parents=True, exist_ok=True)
-        (ext_dir / uuid / "metadata.json").write_text(json.dumps(
-            {"uuid": uuid, "name": name, "shell-version": ["50"], "description": f"{name} for the sandbox."}))
-        (ext_dir / uuid / "extension.js").write_text(js)
-    (ext_dir / DTD).mkdir(parents=True, exist_ok=True)
-    (ext_dir / DTD / "metadata.json").write_text(json.dumps(     # valid: GNOME lists it, as OUT OF DATE
-        {"uuid": DTD, "name": "Dash to Dock", "description": "Your old one.", "version": 1, "shell-version": ["45"]}))
-    (ext_dir / DTD / "extension.js").write_text("// your old copy\n")
-    mine_dtd = {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()}
-    enabled = dconf_read("/org/gnome/shell/enabled-extensions")
-    start = ast.literal_eval(enabled) + [f"{u}@themer-sandbox" for u in RUNNING_AT_START]
-    dconf_write("/org/gnome/shell/enabled-extensions", str(start))
-    env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
-               GNOME_SHELL_SESSION_MODE="ubuntu")
-    logf = open(OUT / "gnome-shell-i.log", "w")
-    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
-                             "--mode=ubuntu", "--wayland-display=themer-sbx-i"],
-                            env=env, stdout=logf, stderr=subprocess.STDOUT)
+    test_extension(DTD, "Dash to Dock", "// your old copy\n", ("45",))
+    enabled_before = dconf_read("/org/gnome/shell/enabled-extensions")
     overlay_file = HOME / ".config/themer/overlay" / PROFILE / "overlay.toml"
+    fonts, rules = HOME / ".local/share/fonts", HOME / ".config/fontconfig"
+    name = "/org/gnome/desktop/interface/font-name"
 
-    def table(name) -> dict:
-        return tomllib.loads(overlay_file.read_text()).get(name, {}) if overlay_file.exists() else {}
-
-    def now_enabled() -> set:
-        return set(ast.literal_eval(dconf_read("/org/gnome/shell/enabled-extensions")))
-
+    def font_files() -> str:
+        """Everything GNOME's portal watches: a change here makes open apps reload their fonts."""
+        return subprocess.run(f"find -L '{fonts}' '{rules}' -printf '%p %T@ %i\\n' 2>/dev/null | sort", shell=True,
+                              capture_output=True, text=True).stdout
     try:
-        time.sleep(9)
-        check(all(shell_state(f"{u}@themer-sandbox") == 1 for u in RUNNING_AT_START) and shell_state(DOCK) == 1,
-              "five of your extensions and Ubuntu Dock running")
+        with Desktop("i") as desktop:
+            before, name_before = font_files(), dconf_read(name)
 
-        # 1. two decisions, both answered against the recommendation; then the check asks about your
-        #    old Dash to Dock (it can't run on GNOME 50): keep it on
-        def first(q):
-            if "Dash to Dock: yours" in q:
-                return "1"                       # use yours
-            if "Ubuntu Dock is on" in q:
-                return "2"                       # keep both docks
-            if "Switch Dash to Dock back off?" in q:
-                return "n"
-            return ""
-        text = answer_session(["themer", "apply", PROFILE, "--offline"], first, "many-decisions")
-        check(table("resolve") == {DTD: "mine", DOCK: "keep"}, f"both typed answers saved {table('resolve')}")
-        check("Dash to Dock didn't start: it isn't made for this GNOME version" in text
-              and "Switch Dash to Dock back off?" in text,
-              "then: your old Dash to Dock can't start here (GNOME says out of date), asked whether to switch it off")
-        check(not [l for l in text.splitlines() if "after you log out" in l and "Dash to Dock" in l],
-              "and it isn't promised to start after a logout")
-        check(not (ext_dir / DTD).is_symlink() and
-              {p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd, "your Dash to Dock kept, exactly")
-        check(DTD in now_enabled() and DTD not in str(table("add")), "answered n: left on, nothing taken out")
-        check(shell_state(DOCK) == 1, "Ubuntu Dock kept on")
+            def answers(q):             # both against the recommendation
+                return "1" if "Dash to Dock: yours" in q else "2" if "Ubuntu Dock is on" in q else ""
+            answer_session(["themer", "apply", PROFILE, "--offline"], answers, "many-decisions")
+            res = tomllib.loads(overlay_file.read_text()).get("resolve", {})
+            check(res == {DTD: "mine", DOCK: "keep"}, f"both typed answers saved {res}")
+            check(font_files() == before, "apply: no font file or font rule touched under the running shell")
+            check(dconf_read(name) == name_before, "apply: nor the font's name, which isn't installed yet")
+            desktop.log_in_again()
+            check("Mona Sans" in dconf_read(name) and "Mona Sans" in subprocess.run(
+                ["fc-list"], capture_output=True, text=True).stdout, "after the login: the font is there and in use")
+            check(shell_state(DOCK) == 1 and DTD not in [u for u in enabled_now() if shell_state(u) == 1],
+                  "after the login: the docks as answered")
 
-        # 2. three switched on at once: Broken Two fails, Breaker Test breaks all three victims
-        wants = {"Victim One": "2", "Victim Two": "3", "Victim Three": "2"}
-        asked_about = []
-
-        def second(q):
-            if "Switch Broken Two back off?" in q:
-                return "y"
-            m = re.findall(r"(Victim \w+) stopped working when themer switched on ([^.]+)\.", q)
-            if m:
-                asked_about.append(m[-1])
-                return wants[m[-1][0]]
-            return ""
-        text = answer_session(["themer", "enable", "extensions/breaker@themer-sandbox",
-                               "extensions/good2@themer-sandbox", "extensions/broken2@themer-sandbox", "--apply"],
-                              second, "many-extensions")
-        check("Choose 1-3 [Enter: keep Victim One: switch Breaker Test, Good Two back off] y" not in text,
-              "each question answered once")
-        check(sorted(v for v, _ in asked_about) == ["Victim One", "Victim Three", "Victim Two"],
-              f"asked about each broken one ({asked_about})")
-        check(all(new == "Breaker Test, Good Two" for _, new in asked_about),
-              "the one that failed itself isn't blamed for the others")
-        res = table("resolve")
-        check(res.get("victim1@themer-sandbox") == "off" and res.get("victim3@themer-sandbox") == "off"
-              and "victim2@themer-sandbox" not in res, f"One and Three kept off, Two left as is ({res})")
-        en = now_enabled()
-        check("victim1@themer-sandbox" not in en and "victim3@themer-sandbox" not in en
-              and "victim2@themer-sandbox" in en, "and so in enabled-extensions")
-        check(table("add").get("extensions", []) == ["breaker@themer-sandbox", "good2@themer-sandbox"],
-              f"Broken Two taken out of [add], the other two stay ({table('add')})")
-        check(shell_state("breaker@themer-sandbox") == 1 and shell_state("good2@themer-sandbox") == 1,
-              "Breaker Test and Good Two running")
-        items = show_json()
-        check(items.get("extensions/broken2@themer-sandbox", {}).get("group") == "incompatible"
-              and "broken two" in items.get("extensions/broken2@themer-sandbox", {}).get("description", ""),
-              "Broken Two under known incompatibilities, with its error")
-        check(all(items.get(f"extensions/off:victim{n}@themer-sandbox", {}).get("state") == "kept off"
-                  for n in (1, 3)), "One and Three listed as kept off")
-
-        # 3. "keep the old one" for the first answers the rest
-        text = answer_session(["themer", "enable", "extensions/breaker2@themer-sandbox", "--apply"],
-                              lambda q: "1" if "stopped working" in q else "", "keep-old")
-        check(text.count("Which should stay?") == 1 and "nothing more to ask" in text,
-              "keeping the old one: asked once, the other answered with it")
-        check("breaker2@" not in str(table("add")) and "prey1@themer-sandbox" in now_enabled()
-              and "prey2@themer-sandbox" in now_enabled(), "Breaker Two back off; both Preys left as they were")
-
-        themer("remove")
-        check(now_enabled() == set(start), f"remove: enabled-extensions exactly as at the start "
-                                           f"({now_enabled() ^ set(start)})")
-        check(shell_state(DOCK) == 1, "remove: Ubuntu Dock on")
-        check({p.name: p.read_text() for p in (ext_dir / DTD).iterdir()} == mine_dtd, "remove: your Dash to Dock intact")
-        # GNOME Shell never reloads fonts: deleting them now would make it draw boxes
-        check(KEPT_FONTS.is_dir() and any(KEPT_FONTS.iterdir()) and KEPT_RULE.is_file() and KEPT_LOGIN.is_file(),
-              "remove: the fonts stay for the running shell, with a rule hiding them and a login entry")
-        listed = subprocess.run(["fc-list"], capture_output=True, text=True).stdout
-        check(str(KEPT_FONTS) not in listed and "Mona Sans" not in listed,
-              "remove: programs started from now on don't get them")
+            there = font_files()
+            themer("remove")
+            check(font_files() == there, "remove: the font files stay for the running shell and apps")
+            desktop.log_in_again()
+            check(not (fonts / "themer").exists() and font_files() == before, "after the login they're gone")
+            check(dconf_read("/org/gnome/shell/enabled-extensions") == enabled_before, "enabled-extensions exactly as at the start")
     finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        logf.close()
-        for uuid in [*I_EXTENSIONS, DTD]:
-            shutil.rmtree(ext_dir / uuid, ignore_errors=True)
-        dconf_write("/org/gnome/shell/enabled-extensions", enabled)
-        shutil.rmtree(overlay_file.parent, ignore_errors=True)
-        (HOME / ".local/state/themer/extension-failures.json").unlink(missing_ok=True)
-    themer("status")                     # as after a login: the shell that drew with them is gone
-    check(not KEPT_FONTS.exists() and not KEPT_RULE.exists() and not KEPT_LOGIN.exists(),
-          "the shell gone, the next themer command deleted the kept fonts, the rule and the login entry")
+        clear_overlay(DTD)
 
 
 EMBER_CSS = """/* Ember: Graphite's dark base with warm top-bar text. A theme added in the sandbox. */
@@ -1000,48 +842,45 @@ def phase_j() -> None:
 
     watch = OUT / "themes"
     watch.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, THEMER_SELFTEST_OUT=str(watch), THEMER_SELFTEST_WATCH="1", THEMER_SELFTEST_WAIT="6",
-               XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME", GNOME_SHELL_SESSION_MODE="ubuntu")
-    logf = open(OUT / "gnome-shell-j.log", "w")
-    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
-                             "--mode=ubuntu", "--wayland-display=themer-sbx-j"],
-                            env=env, stdout=logf, stderr=subprocess.STDOUT)
 
-    def loaded(theme: str, timeout: float = 40) -> str:
-        """Wait until the live shell has `theme`'s stylesheet loaded; returns what it has."""
-        deadline, sheet = time.time() + timeout, None
-        while time.time() < deadline and proc.poll() is None:
+    def loaded(theme: str, timeout: float = 60) -> bool:
+        """Wait until the live shell has `theme`'s stylesheet loaded."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
             try:
-                sheet = json.loads((watch / "theme.json").read_text()).get("stylesheet")
+                sheet = str(json.loads((watch / "theme.json").read_text()).get("stylesheet"))
             except (OSError, ValueError):
-                sheet = None
-            if str(sheet).endswith(f".themes/{theme}/gnome-shell/gnome-shell.css"):
-                break
+                sheet = ""
+            if sheet.endswith(f".themes/{theme}/gnome-shell/gnome-shell.css"):
+                return True
             time.sleep(0.5)
-        return str(sheet)
+        return False
+
+    def again(desktop) -> None:
+        (watch / "theme.json").unlink(missing_ok=True)
+        desktop.log_in_again()
+
+    def states() -> dict:
+        return {k: i["state"] for k, i in show_json().items() if k.startswith("shell/")}
 
     overlay_file = ov / "overlay.toml"
-    try:
-        sheet = loaded("Graphite", 60)
-        check(sheet.endswith(".themes/Graphite/gnome-shell/gnome-shell.css"), f"live: Graphite loaded ({sheet})")
+    with Desktop("j", THEMER_SELFTEST_OUT=str(watch), THEMER_SELFTEST_WATCH="1", THEMER_SELFTEST_WAIT="4") as desktop:
+        check(loaded("Graphite"), "live: Graphite loaded")
         res = themer("pick", "shell", "Ember", "--apply", "-y")
-        check("picked Ember" in res.stdout, "pick: Ember saved in the overlay")
-        check('shell = "Ember"' in overlay_file.read_text(), "pick: [choose] shell = Ember")
-        check(dconf_read(name_key) == "'Ember'", "pick: user-theme name = Ember")
-        sheet = loaded("Ember")
-        check(sheet.endswith(".themes/Ember/gnome-shell/gnome-shell.css"),
-              f"live: the shell switched to Ember without a restart ({sheet})")
+        check("picked Ember" in res.stdout and 'shell = "Ember"' in overlay_file.read_text(), "pick: Ember saved in the overlay")
+        check(LATER in res.stdout and dconf_read(name_key) == "'Graphite'", "pick: Graphite stays until the login, and it says so")
+        check(states() == {"shell/Graphite": "in use until you log in next", "shell/Ember": "at your next login"},
+              f"show: says it too ({states()})")
+        again(desktop)
+        check(dconf_read(name_key) == "'Ember'" and loaded("Ember"), "after the login: the shell has Ember")
         check(os.readlink(HOME / ".themes/Graphite") == str(REPO / "profiles" / PROFILE / "shell" / "Graphite"),
               "pick: Graphite stays linked, ready to switch back")
-        state = {k: i["state"] for k, i in show_json().items() if k.startswith("shell/")}
-        check(state == {"shell/Graphite": "ready", "shell/Ember": "in use"}, f"show: Ember in use ({state})")
+        check(states() == {"shell/Graphite": "ready", "shell/Ember": "in use"}, f"show: Ember in use ({states()})")
 
         dconf_write(name_key, "'Graphite'")                   # as Tweaks would
-        sheet = loaded("Graphite")
-        check(sheet.endswith(".themes/Graphite/gnome-shell/gnome-shell.css"), "live: switched outside themer")
-        state = {k: i["state"] for k, i in show_json().items() if k.startswith("shell/")}
-        check(state == {"shell/Graphite": "in use, set outside themer", "shell/Ember": "changed by you"},
-              f"show: the outside switch is yours ({state})")
+        check(loaded("Graphite"), "live: switched outside themer")
+        check(states() == {"shell/Graphite": "in use, set outside themer", "shell/Ember": "changed by you"},
+              f"show: the outside switch is yours ({states()})")
         dconf_write(name_key, "'Ember'")                      # back, so the ui's pick is a real switch
         loaded("Ember")
 
@@ -1054,13 +893,14 @@ def phase_j() -> None:
             t.send("j")                                       # Extensions → Shell
             check(t.wait("( ) Graphite", 20), "ui: Shell shows ( ) Graphite")
             t.send("l ")                                      # into the items; Graphite is first
-            check(t.wait("→ in use (unsaved)", 10), "ui: Space picks Graphite (unsaved)")
+            check(t.wait("at your next login", 10), "ui: Space picks Graphite, and says when it comes")
             t.send("a")
             check(t.wait("Apply these changes?", 180), "ui: a saves, shows what will change and asks")
             t.send("y\r")
             check(t.wait("Press Enter to go back", 300), "ui: applied in the terminal")
             t.send("\r")
             check(t.wait(lambda: t.text.count("Areas") >= 2, 90), "ui: back in the full-screen view")
+            check(t.wait("in use until you log in next", 20), "ui: Ember in use until you log in next")
             t.send("q")
             check(t.close() == 0, "ui: quit cleanly")
         finally:
@@ -1068,22 +908,9 @@ def phase_j() -> None:
                 t.close(1)
             (OUT / "ui-shell-session.txt").write_text(t.text)
         check("choose" not in overlay_file.read_text(), "ui: picking the default left no [choose] behind")
-        check(dconf_read(name_key) == "'Graphite'", "ui: user-theme name = Graphite again")
-        sheet = loaded("Graphite")
-        check(sheet.endswith(".themes/Graphite/gnome-shell/gnome-shell.css"), f"live: back on Graphite ({sheet})")
-        shots = sorted((p.name for p in watch.glob("theme-*.png")), key=lambda n: int(n.split("-")[1]))
-        check("default" not in " ".join(shots),
-              f"live: each switch went straight to the theme, no flash of GNOME's default ({', '.join(shots)})")
-        check(any("Ember" in p for p in shots) and any("Graphite" in p for p in shots),
-              f"screenshots of both themes ({', '.join(shots)})")
-    finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        logf.close()
+        check(dconf_read(name_key) == "'Ember'", "ui: nothing switched under the running shell")
+        again(desktop)
+        check(dconf_read(name_key) == "'Graphite'" and loaded("Graphite"), "after the login: back on Graphite")
     themer("remove")
     check(dconf_read(name_key) == name_before, f"remove: user-theme name back to {name_before or 'unset'}")
     check(not os.path.lexists(HOME / ".themes/Ember"), "remove: the added theme's link is gone")
@@ -1558,17 +1385,9 @@ def phase_o() -> None:
                                      f'[[extension]]\nuuid = "{user_theme}"\nsource = "system"\n')
     themer("path", "add", str(HOME / "my-profiles"), quiet=True)
     themer("apply", "fade", "-y", quiet=True)
-    env = dict(os.environ, XDG_SESSION_TYPE="wayland", XDG_CURRENT_DESKTOP="ubuntu:GNOME",
-               GNOME_SHELL_SESSION_MODE="ubuntu")
-    logf = open(OUT / "gnome-shell-o.log", "w")
-    proc = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1280x800", "--no-x11",
-                             "--mode=ubuntu", "--wayland-display=themer-sbx-o"],
-                            env=env, stdout=logf, stderr=subprocess.STDOUT)
-    try:
-        deadline = time.time() + 60
-        while time.time() < deadline and not (ext_state(user_theme) == ext_state("fading@themer-sandbox") == "ACTIVE"):
-            time.sleep(1)
-        check(ext_state("fading@themer-sandbox") == "ACTIVE" and ext_state(user_theme) == "ACTIVE",
+    fading, link = "fading@themer-sandbox", HOME / ".local/share/gnome-shell/extensions/fading@themer-sandbox"
+    with Desktop("o") as desktop:
+        check(ext_state(fading) == "ACTIVE" and ext_state(user_theme) == "ACTIVE",
               "live: Fading and User Themes running, Fading started first")
         # a git pull renames the extension
         shutil.move(ext, prof / "extensions" / "faded@themer-sandbox")
@@ -1576,23 +1395,15 @@ def phase_o() -> None:
                                          f'[[extension]]\nuuid = "{user_theme}"\nsource = "system"\n')
         res = themer("apply", "fade", "-y")
         time.sleep(2)
-        check(ext_state(user_theme) == "ACTIVE", f"User Themes still running ({ext_state(user_theme)})")
-        check("isn't now" not in res.stdout + res.stderr, "apply reports nothing broken")
-        check(ext_state("fading@themer-sandbox") in ("INACTIVE", "UNINSTALLED", ""),
-              f"Fading switched off ({ext_state('fading@themer-sandbox')})")
-        check(not os.path.lexists(HOME / ".local/share/gnome-shell/extensions/fading@themer-sandbox"),
-              "its link removed")
-        check(not (HOME / ".local/share/themer/generated/.stale-extensions").exists(), "the placeholder is gone")
-        errors = [l for l in (OUT / "gnome-shell-o.log").read_text().splitlines() if "fading@themer-sandbox/" in l]
+        check(LATER in res.stdout, "apply: Fading goes at the next login")
+        check(ext_state(user_theme) == ext_state(fading) == "ACTIVE", "both still running, untouched")
+        desktop.log_in_again()
+        check(ext_state(user_theme) == "ACTIVE", f"after the login: User Themes running ({ext_state(user_theme)})")
+        check(ext_state(fading) in ("INACTIVE", "UNINSTALLED", "") and not os.path.lexists(link),
+              "Fading gone, and its link")
+        errors = [l for l in (OUT / "gnome-shell-o.log").read_text().splitlines() if f"{fading}/" in l]
         check(not errors, "the shell logged no error about Fading's files" + (f": {errors[:2]}" if errors else ""))
-        themer("remove", quiet=True)
-    finally:
-        proc.terminate()
-        try:
-            proc.wait(15)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        logf.close()
+    themer("remove", quiet=True)
     themer("path", "remove", str(HOME / "my-profiles"), quiet=True)
     shutil.rmtree(HOME / "my-profiles")
     t = diff_tree(before_tree, tree())

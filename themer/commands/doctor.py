@@ -5,6 +5,7 @@ import dataclasses
 import json
 
 from themer.commands import apply as apply_cmd
+from themer.commands import login
 from themer.commands.common import App
 from themer.core.errors import ThemerError
 from themer.doctor import checks
@@ -30,6 +31,10 @@ def collect(app, online: bool) -> list:
     ex.reconcile()                      # the user-wins rule: changed values are released here
     findings += checks.ledger_findings(app, ctx)
     findings += checks.released_findings(app)
+    note = login.note(app)
+    if note:
+        findings.append(checks.Finding("system", "info" if login.armed(app) else "warn", "next login" if
+                                       login.armed(app) else "last login", note))
     prof = app.ledger.profile
     if prof:
         try:
@@ -42,7 +47,7 @@ def collect(app, online: bool) -> list:
         pc = app.plan_context(profile)
         pc.facts["checking"] = True
         findings += checks.drift_findings(app, pc)
-        findings += checks.module_findings(pc)
+        findings += checks.waiting_findings(checks.module_findings(pc), app.ledger.waiting)
         if online:
             findings += checks.update_findings(app, pc)
     return findings

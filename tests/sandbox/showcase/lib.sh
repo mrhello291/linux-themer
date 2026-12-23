@@ -58,12 +58,11 @@ shell_stop() {
   for i in $(seq 30); do [[ -z "$(shell_pids)" ]] && break; sleep 0.5; done
 }
 
-# relogin: what logging out and back in does here. A new shell loads new extensions, and the
-# fonts a removed profile kept for the last session's programs are deleted, as at a real login.
+# relogin: what logging out and back in does here. themer's login step puts in place what
+# waited (systemd starts it at a real login), then a new shell loads the new extensions.
 relogin() {
   shell_stop
-  local leaving="$HOME/.local/state/themer/remove-leaving-fonts.sh"
-  [[ -f "$leaving" ]] && sh "$leaving"
+  if [[ -f "$HOME/.config/systemd/user/themer-login.service" ]]; then themer at-login > /dev/null; fi
   shell_start
 }
 

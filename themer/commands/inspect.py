@@ -21,10 +21,11 @@ import os
 from pathlib import Path
 
 from themer.commands import apply as apply_cmd
-from themer.commands import locate
+from themer.commands import locate, login
 from themer.commands.common import App
 from themer.core.console import Console
 from themer.core.errors import ThemerError
+from themer.engine import waiting
 from themer.inspect import view
 from themer.manifest import loader, overlay
 from themer.modules import BY_NAME
@@ -72,9 +73,12 @@ STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error
                "off, still applied": "warn", "partly applied": "warn",
                "out of date": "info", "in use": "ok", "in use, set outside themer": "warn",
                "off at the next apply": "info", "set outside themer": "warn", "needs a city": "warn",
+               "at your next login": "info", "off at your next login": "info",
+               "in use until you log in next": "info", "kept off at your next login": "info",
+               "kept off until you log in next": "info",
                "the theme reaches them": "ok", "partly reaches them": "warn", "not installed here": "dim"}
 STATUS_STYLE = {"ok": "ok", view.TO_APPLY: "info", view.TO_UPDATE: "info", view.TO_UNDO: "warn",
-                view.YOURS: "warn"}
+                view.YOURS: "warn", view.AT_LOGIN: "info", view.OUT_AT_LOGIN: "info"}
 
 
 def add_parsers(sub):
@@ -110,12 +114,24 @@ def load(app: App, ref: str | None):
     return app.load_profile(ref, switched=False)
 
 
+def build(app: App, profile) -> view.Catalog:
+    cat = view.build(app, profile)
+    cat.waits = login.note(app) or ""
+    return cat
+
+
+def put_into_effect(profile_id: str, area: str) -> str:
+    """The line after a change was saved, not applied."""
+    when = waiting.when(area)
+    return f"Run `themer apply {profile_id}` to put it into effect" + (f" ({when})." if when else ".")
+
+
 # --- show ----------------------------------------------------------------------
 def run_show(args) -> int:
     app = App(args)
     if args.what and not args.profile and "/" not in args.what and args.what not in BY_NAME:
         args.profile, args.what = args.what, None      # `themer show graphite`
-    cat = view.build(app, load(app, args.profile))
+    cat = build(app, load(app, args.profile))
     if args.json:
         print(json.dumps(cat.to_json(), indent=1, ensure_ascii=False))
         return 0
@@ -124,6 +140,8 @@ def run_show(args) -> int:
                                             else "not applied")
     off = f" · {len(cat.disabled)} switched off" if cat.disabled else ""
     c.heading(f"{cat.profile_name} ({cat.profile_id}) · {status}{off}")
+    if cat.waits:
+        c.say(f"• {cat.waits}")
     if args.what and "/" in args.what:
         return _show_item(app, cat, args.what)
     if args.what and not cat.area(args.what):
@@ -271,7 +289,7 @@ def run_switch(args) -> int:
     app.console.ok(f"saved in {target}")
     if args.apply:
         return apply_cmd.run(apply_args(args, pid))
-    app.console.say(f"Run `themer apply {pid}` to put it into effect.")
+    app.console.say(put_into_effect(pid, args.keys[0].split("/", 1)[0] if len(args.keys) == 1 else ""))
     return 0
 
 
@@ -357,7 +375,7 @@ def run_pick(args) -> int:
          f"{app.paths.show(app.paths.overlay(pid) / loader.OVERLAY_MANIFEST)}")
     if args.apply:
         return apply_cmd.run(apply_args(args, pid))
-    c.say(f"Run `themer apply {pid}` to put it into effect (it switches straight away, no logout).")
+    c.say(put_into_effect(pid, args.area.split("/", 1)[0]))
     return 0
 
 
@@ -386,7 +404,7 @@ class Session:
 
     def catalog(self) -> view.Catalog:
         app = App(self.args)            # fresh ledger and config every time
-        cat = view.build(app, load(app, self.ref))
+        cat = build(app, load(app, self.ref))
         cat.areas.insert(0, self.profiles_area(app, cat))
         return cat
 

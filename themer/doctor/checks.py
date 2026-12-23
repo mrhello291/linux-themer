@@ -10,6 +10,7 @@ Sources of findings:
 """
 from __future__ import annotations
 
+from dataclasses import replace
 
 from themer.core.errors import ThemerError
 from themer.engine import planner
@@ -20,9 +21,17 @@ from themer.platform import shell
 from themer.sources import ego
 
 
+def waiting_findings(findings: list[Finding], waits: dict[str, str]) -> list[Finding]:
+    """What a module warns about in an area that waits for the login isn't wrong yet: say when it's due."""
+    return [replace(f, status="info", fix="", detail=f"{f.detail}; changes when you log in next".lstrip("; "))
+            if f.status == "warn" and f.module in waits.values() else f for f in findings]
+
+
 def ledger_findings(app, ctx) -> list[Finding]:
     out = []
     for e in app.ledger.ordered():
+        if e["id"] in app.ledger.waiting:
+            continue
         chk = op_class(e["kind"]).check(ctx, e)
         if chk.status in (OK, UNKNOWN):
             continue
@@ -56,7 +65,7 @@ def drift_findings(app, pc) -> list[Finding]:
     wanted = {op.id: op for op in ops}
     out = []
     for oid, op in wanted.items():
-        if oid in app.ledger.released:
+        if oid in app.ledger.released or oid in app.ledger.waiting:
             continue
         have = app.ledger.get(oid)
         if have is None:
@@ -65,7 +74,7 @@ def drift_findings(app, pc) -> list[Finding]:
             out.append(Finding(op.module, "warn", app.paths.show_text(op.describe()), "profile changed since applied",
                                "themer apply"))
     for e in app.ledger.ordered():
-        if e["id"] not in wanted:
+        if e["id"] not in wanted and e["id"] not in app.ledger.waiting:
             out.append(Finding(e.get("module") or "?", "warn", app.paths.show(e["id"].split(":", 1)[1]),
                                "no longer in the profile", "themer apply"))
     return out

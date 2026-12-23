@@ -50,19 +50,19 @@ flowchart LR
 
 | piece | what | proven by |
 |---|---|---|
-| Extensions | every installed one listed, yours added, conflicts decided once, the check after switching on, exact logout notices | unit tests, sandbox G, H, I |
-| Shell | one folder per theme, the profile's and yours; a pick, switched live | sandbox J |
+| Extensions | every installed one listed, yours added, conflicts decided once; one that failed to start is named | unit tests, sandbox G, H, I |
+| Shell | one folder per theme, the profile's and yours; a pick | sandbox J |
 | Apps | one area: every app, sandboxed apps, single apps in `apps/<name>/`; scripts in folders | sandbox K |
 | Icons | themer decides every icon; order, exceptions, variants; the pointer as a pick | sandbox L |
 | Fonts, Launchers | a pick per role, size, smoothing, every app, fallbacks; launchers of your own, at login, hidden, the dock | sandbox M |
 | Wallpaper, Sounds | picks; a sound per event from any set; adding is dropping in | sandbox N |
-| Extensions renamed under a running shell | let go of first | sandbox O |
+| Extensions renamed under a running shell | keep running until the login | sandbox O |
 | Settings | each key described; settings a look depends on explain themselves | sandbox A |
 | Pinned extensions | GNOME's own updater can't replace a pinned release; one it already replaced is put back | unit tests, a headless shell with a real update waiting |
 | [Nova](https://github.com/mrhello291/nova) | a second look on top of Graphite, with extensions of its own | a headless shell: every panel, locking, switching off and on |
 | A repository per profile | Graphite is the one example that comes along; the rest is fetched, or cloned into `profiles/` | a headless shell: a desktop switched from the old folders to the new ones |
 | Profiles from anywhere | one resolver for every command; Profiles in `themer ui` | sandbox P |
-| Fonts after remove | kept until logout | sandbox I |
+| Fonts, extensions, the shell theme | change at the next login, before GNOME starts | sandbox G to J, `login.sh` |
 
 ## Next
 
@@ -89,6 +89,7 @@ flowchart LR
 | default apps for file types, keyboard shortcuts that start commands | not part of a look |
 | a pointer size per pointer | one size setting covers it so far |
 | following light/dark automatically between variants | needs a profile-wide variant pick |
+| changing the *whole* look at login, not just fonts and extensions | tried, too many complications: [the design and what the trial showed](changes-at-login.md) |
 | more, with reasons | [design-decisions.md](design-decisions.md#not-doing-yet) |
 
 ## Learned while building
@@ -109,7 +110,7 @@ Things that changed the plan. Each has its full entry in the decision log.
 | Graphite's smoothing did nothing on GNOME 47+ | [font settings GNOME ignores](design-decisions.md#font-settings-that-gnome-ignores-on-their-own) |
 | browsers and terminals got Noto Sans and DejaVu Sans Mono | ["every app"](design-decisions.md#every-app-and-where-fallbacks-go) |
 | an extension renamed by a split broke User Themes until login | [let go of first](design-decisions.md#an-extension-whose-files-vanished-is-let-go-of-first) |
-| the shell drew boxes after `remove` deleted its fonts | [fonts stay until you log out](design-decisions.md#fonts-stay-until-you-log-out) |
+| the shell drew boxes after `remove` deleted its fonts | [fonts wait for the login](design-decisions.md#fonts-and-extensions-wait-for-the-login) |
 | a dropped-in extension folder or single picture was ignored | [adding is dropping in](design-decisions.md#adding-is-dropping-in) |
 | `screensaver picture-uri` is never read on GNOME 50 | [no lock-screen wallpaper](design-decisions.md#theres-no-lock-screen-wallpaper) |
 | light style half-broke Graphite and themer only said "changed by you" | [settings a look depends on](design-decisions.md#settings-a-look-depends-on-warn-they-dont-enforce) |

@@ -11,9 +11,8 @@ Every theme is its own folder under shell/, laid out as a GNOME theme folder:
 
 Applying links each one, ~/.themes/<Name> → shell/<Name>, so edits are live and
 a ~/.themes/<Name> that was already there is backed up untouched and restored on
-removal. Then it sets GNOME's user-theme extension to the picked one. All of
-them are linked, not just the one in use, so switching between them is
-instant (user-theme reloads; no logout).
+removal. Then it sets GNOME's user-theme extension to the picked one, at the next
+login if GNOME is running. All of them are linked, not just the one in use.
 
 The person picks with the overlay's [choose] shell = "<Name>". Themes they add
 for the profile go in shell/<Name>/ of the profile, or of their overlay to keep
@@ -129,21 +128,19 @@ class Shell(Module):
         if want and want != pick:
             pc.notice(f"The shell theme you picked, {want}, isn't in the profile any more: "
                       f"using {pick} (`themer pick shell` to choose another).")
-        # no reload effect on the name: user-theme reloads by itself when it changes, and the
-        # effect's off-and-on would flash GNOME's default theme in between
         return ops + tag([*enable_extension(USER_THEME), DconfKeyOp(NAME_KEY, gstr(pick))], f"shell/{pick}")
 
     def _link(self, pc, t: Theme) -> list:
         dest = pc.paths.themes / t.name
         providers = pc.profile.providers(t.rel)
         if len(providers) == 1:
-            return [LinkOp(providers[0], dest, effects=("shell-theme",))]
+            return [LinkOp(providers[0], dest)]
         # several layers have files for this theme: link a folder of links to the winning copies
         files = pc.profile.files(t.rel)
         gen = pc.paths.generated / pc.profile.id / "themes" / t.name
         fp = fingerprint(t.name, sorted((k, str(v)) for k, v in files.items()))
         return [GeneratedOp(gen, fp, lambda out: link_farm(out, files)),
-                LinkOp(gen, dest, effects=("shell-theme",))]
+                LinkOp(gen, dest)]
 
     def checks(self, pc):
         sys_dir = Path("/usr/share/gnome-shell/extensions") / USER_THEME

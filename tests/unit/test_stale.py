@@ -5,11 +5,9 @@ import json
 import os
 import shutil
 import tempfile
-import types
 import unittest
 from pathlib import Path
 
-from themer.commands import apply as apply_cmd
 from themer.core.console import Console
 from themer.core.paths import Paths
 from themer.engine import planner, stale
@@ -113,13 +111,6 @@ class StaleTest(unittest.TestCase):
             stale.wait_until_off = orig
         self.assertTrue(res.ok)
         self.assertIn("the shell still runs hello@alpha", self.console.stream.getvalue())
-
-    def test_the_after_check_names_the_real_cause(self):
-        app = types.SimpleNamespace(paths=self.paths)
-        msg = (f"Gio.IOErrorEnum: Error opening file {self.paths.extensions}/hello@alpha/stylesheet.css: "
-               "No such file or directory")
-        self.assertEqual(apply_cmd.tripped_on_gone_files(app, {"user-theme@x": msg, "other@x": "TypeError"}),
-                         {"user-theme@x": "hello@alpha"})
 
 
 class LeavingTest(unittest.TestCase):

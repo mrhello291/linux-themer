@@ -11,6 +11,8 @@ import os
 import signal
 from pathlib import Path
 
+from themer.core import proc
+
 
 def bus_address() -> str | None:
     return os.environ.get("DBUS_SESSION_BUS_ADDRESS") or None
@@ -19,6 +21,14 @@ def bus_address() -> str | None:
 def sandboxed() -> bool:
     """True when the caller marked this run as a sandbox (tests/sandbox sets it)."""
     return os.environ.get("THEMER_SANDBOX") == "1"
+
+
+def systemctl(*args: str) -> None:
+    """systemctl --user, except from a sandbox that shares the real desktop's systemd
+    (tests/sandbox/login.sh starts one of its own)."""
+    own = os.environ.get("THEMER_SANDBOX_SYSTEMD") == "1"
+    if (own or not sandboxed()) and proc.which("systemctl"):
+        proc.run(["systemctl", "--user", *args], check=False)
 
 
 def _environ(pid: str) -> dict[str, str]:

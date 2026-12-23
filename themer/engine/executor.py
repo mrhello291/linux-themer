@@ -1,15 +1,15 @@
 """The executor: turns a plan into changes, keeping journal and ledger honest.
 
 Order of an apply:
-  1. recover   – finish or roll back an operation a crash interrupted; fonts kept for
-                 the last session are deleted once it's over (engine/leaving.py)
+  1. recover   – finish or roll back an operation a crash interrupted
   2. reconcile – entries the user took over are released (the user wins)
-     (then extensions the shell runs whose files are gone, or are about to go, are let go of first:
-      engine/stale.py)
-  3. undo      – owned entries the new plan no longer wants, newest first (font files
-                 the shell may still draw with are kept until you log out: engine/leaving.py)
+  3. undo      – owned entries the new plan no longer wants, newest first
   4. apply     – wanted ops, in plan order; unchanged + healthy ones are kept
-  5. effects   – fc-cache, shell reload … once each
+  5. effects   – fc-cache, the X11 titlebars … once each
+
+While a GNOME Shell runs, 3 and 4 leave changes to fonts, extensions and the shell theme
+for the next login (engine/waiting.py). With hold=False (self-uninstall) nothing waits, and
+extensions the shell runs are let go of first (engine/stale.py).
 """
 from __future__ import annotations
 
@@ -18,15 +18,12 @@ import time
 import traceback
 from dataclasses import dataclass, field
 
-from themer.engine import effects, leaving, stale
+from themer.engine import effects, stale, waiting
 from themer.platform import shell
 from themer.platform.dconf import Buffered
 from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, Context, Op, op_class
 from themer.state.journal import Journal
 from themer.state.ledger import Ledger
-
-FONTS_KEPT = ("Its fonts stay readable for programs already running, which can't let go of them, "
-              "and are hidden from every program started from now on; they're deleted after you log out.")
 
 # ops that set a value; their entry state holds the original (baseline) value
 VALUE_KINDS = {"dconf-key", "dconf-list", "dconf-dict", "keyfile", "json"}
@@ -48,6 +45,7 @@ class Result:
     failed: list = field(default_factory=list)        # (label, error)
     notices: list = field(default_factory=list)
     effects: set = field(default_factory=set)
+    waiting: dict = field(default_factory=dict)       # {op id: module} left for the next login
 
     @property
     def ok(self) -> bool:
@@ -55,25 +53,20 @@ class Result:
 
 
 class Executor:
-    def __init__(self, ctx: Context, ledger: Ledger, journal: Journal, shell_states=None, shell_pid=None):
+    def __init__(self, ctx: Context, ledger: Ledger, journal: Journal, shell_states=None, shell_pid=None,
+                 hold: bool = True):
         self.ctx = ctx
         self.ledger = ledger
         self.journal = journal
         self.shell_states = shell_states or shell.list_extensions     # for engine/stale.py's wait
-        self._shell_pid = shell_pid or shell.pid                       # for engine/leaving.py
-        self._pid_known = False
-        self._pid = None
+        self.shell_pid = shell_pid or shell.pid
+        self.hold = hold
 
-    def shell_pid(self) -> int | None:
-        if not self._pid_known:
-            self._pid, self._pid_known = self._shell_pid(), True
-        return self._pid
+    def _holding(self) -> bool:
+        return self.hold and self.shell_pid() is not None
 
     # 1 -------------------------------------------------------------------
     def recover(self) -> None:
-        if not self.ctx.dry_run and leaving.load(self.ctx.paths) \
-                and leaving.sweep(self.ctx.paths, self.shell_pid()):
-            effects.run(self.ctx, {"fonts"})        # the last session's fonts are gone now
         rec = self.journal.pending()
         if not rec:
             return
@@ -109,23 +102,28 @@ class Executor:
         return released
 
     # 3 + 4 ---------------------------------------------------------------
-    def apply(self, ops: list[Op], profile_info: dict | None, live: dict | None = None) -> Result:
-        """live: the running shell's extension states, when there is one to ask."""
+    def apply(self, ops: list[Op], profile_info: dict | None, live: dict | None = None,
+              only: set[str] | None = None) -> Result:
+        """live: the running shell's extension states, for hold=False.
+        only: change nothing but these ids (what waited for the login)."""
         result = Result()
         self.recover()
         self.reconcile(result)
         wanted = {op.id: op for op in ops}
-        if not self.ctx.dry_run:
-            leaving.take_back(self.ctx.paths, {op.spec["dest"] for op in ops if op.kind == "link"})
-        self._release_stale(set(wanted), live, result)
+        holding = self._holding()
+        waits = waiting.find(self.ctx, ops) if holding else set()
+        if not holding:
+            self._release_stale(set(wanted), live, result)
         for e in self.ledger.ordered(reverse=True):
-            if e["id"] not in wanted:
-                self._undo(e, result)
-        for rid in list(self.ledger.released):
-            if rid not in wanted and not self.ctx.dry_run:
+            if e["id"] not in wanted and (only is None or e["id"] in only):
+                self._undo_or_wait(e, result, holding)
+        if only is None and not self.ctx.dry_run:
+            for rid in [r for r in self.ledger.released if r not in wanted]:
                 self.ledger.unrelease(rid)  # no longer part of the look: forget it
         reclaimed = self.ledger.data.pop("reclaimed", {}) if not self.ctx.dry_run else {}
         for op in ops:
+            if only is not None and op.id not in only:
+                continue
             if op.id in self.ledger.released:
                 result.skipped.append(op)
                 continue
@@ -134,6 +132,10 @@ class Executor:
             if prev is None and back and op.kind in VALUE_KINDS:
                 # handed back by `themer reclaim`: undo must still return to the value from
                 # before themer, not to whatever the user had set in between
+                if op.id in waits:
+                    self.ledger.data.setdefault("reclaimed", {})[op.id] = back
+                    self._wait(op.id, op.module, op.describe(), result)
+                    continue
                 prev = {"id": op.id, "kind": back["kind"], "spec": back["spec"], "state": back["state"]}
                 self._apply(op, prev, result)
                 continue
@@ -146,32 +148,43 @@ class Executor:
                     continue
                 if status not in REPAIRABLE:
                     continue
+            if op.id in waits:
+                self._wait(op.id, op.module, op.describe(), result)
+                continue
             self._apply(op, prev, result)
-        if not self.ctx.dry_run:
-            self.ledger.set_profile(profile_info)
-            self.ledger.save()
-        stale.clean(self.ctx.paths)
-        result.notices += effects.run(self.ctx, result.effects)
-        return result
+        return self._finish(profile_info, result)
 
     def remove_all(self, live: dict | None = None) -> Result:
         result = Result()
         self.recover()
-        self._release_stale(set(), live, result)
+        holding = self._holding()
+        if not holding:
+            self._release_stale(set(), live, result)
         for e in self.ledger.ordered(reverse=True):
-            self._undo(e, result)
+            self._undo_or_wait(e, result, holding)
         if not self.ctx.dry_run:
             self.ledger.data["released"] = {}
-            self.ledger.set_profile(None)
+        return self._finish(None, result)
+
+    def _finish(self, profile_info: dict | None, result: Result) -> Result:
+        if not self.ctx.dry_run:
+            self.ledger.set_profile(profile_info)
+            self.ledger.set_waiting(result.waiting, done=result.ok)
             self.ledger.save()
         stale.clean(self.ctx.paths)
         result.notices += effects.run(self.ctx, result.effects)
         return result
 
-    def _keep_font(self, entry: dict) -> bool:
-        """A font link a running shell may still draw with (and nothing of yours to put back)."""
-        return (leaving.is_font_link(self.ctx.paths, entry) and not entry["state"].get("backup")
-                and self.shell_pid() is not None)
+    def _undo_or_wait(self, entry: dict, result: Result, holding: bool) -> None:
+        if holding and waiting.risky(self.ctx, entry["kind"], entry["spec"]):
+            self._wait(entry["id"], entry.get("module") or "?", op_class(entry["kind"]).label(entry), result)
+        else:
+            self._undo(entry, result)
+
+    def _wait(self, op_id: str, module: str, text: str, result: Result) -> None:
+        result.waiting[op_id] = module
+        if self.ctx.dry_run:
+            self.ctx.console.step("(at login)", self.ctx.paths.show_text(text))
 
     def _release_stale(self, wanted: set[str], live: dict | None, result: Result) -> None:
         """Extensions the shell runs whose files are gone, or that this run is about to remove:
@@ -257,12 +270,7 @@ class Executor:
             return
         self.journal.begin("undo", entry)
         try:
-            if self._keep_font(entry):
-                leaving.keep(self.ctx.paths, entry, self.shell_pid())
-                if FONTS_KEPT not in result.notices:
-                    result.notices.append(FONTS_KEPT)
-            else:
-                cls.undo(self.ctx, entry)
+            cls.undo(self.ctx, entry)
         except Exception as e:
             self.journal.clear()
             result.failed.append((show, str(e)))

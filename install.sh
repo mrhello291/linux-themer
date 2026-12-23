@@ -41,7 +41,7 @@ fi
 cat > "$BIN/themer" <<EOF
 #!/bin/sh
 # linux-themer (installed by $REPO/install.sh)
-PYTHONPATH='$DATA/engine' exec python3 -m themer "\$@"
+PYTHONPATH='$DATA/engine' exec python3 -P -m themer "\$@"
 EOF
 chmod 0755 "$BIN/themer"
 echo "command  $BIN/themer"

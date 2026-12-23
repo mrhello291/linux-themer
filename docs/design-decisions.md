@@ -42,13 +42,11 @@ built and what's next.
 | **Working with GNOME** | [themer decides every icon](#themer-decides-every-icon) | GTK's own lookup breaks "first wins" |
 | | [GTK CSS is inlined, not imported](#gtk-css-is-inlined-not-imported) | snaps can't follow the import |
 | | [A GTK 3 theme can ride in a shell theme folder](#a-gtk-3-theme-can-ride-in-a-shell-theme-folder) | a GNOME theme folder holds both |
-| | [Fonts stay until you log out](#fonts-stay-until-you-log-out) | the shell never reloads fonts |
+| | [Fonts and extensions wait for the login](#fonts-and-extensions-wait-for-the-login) | changing them under a running desktop can crash or freeze it |
 | | [A font stays put when the profile changes](#a-font-stays-put-when-the-profile-changes) | a font reload can crash a terminal |
 | | [An apply outlives its terminal](#an-apply-outlives-its-terminal) | half a look is worse than either whole one |
 | | [An extension whose files vanished is let go of first](#an-extension-whose-files-vanished-is-let-go-of-first) | or User Themes breaks until login |
-| | [Exact logout notices](#exact-logout-notices) | ask the shell instead of "log out to be safe" |
 | | [Conflicts are asked once, before anything changes](#conflicts-are-asked-once-before-anything-changes) | with a recommendation and why |
-| | [Extensions are checked after switching on](#extensions-are-checked-after-switching-on) | "keep the old one" by default |
 | | [Schema defaults, not `gsettings get`](#schema-defaults-not-gsettings-get) | emptied lists were left behind |
 | | [Font settings that GNOME ignores on their own](#font-settings-that-gnome-ignores-on-their-own) | `font-rendering`, `titlebar-uses-system-font` |
 | | ["Every app" and where fallbacks go](#every-app-and-where-fallbacks-go) | browsers and terminals ask fontconfig |
@@ -302,6 +300,9 @@ The ledger and journal are written atomically (write a temporary file, then rena
 **Why.** If `themer` ran from the clone, deleting the clone would delete the only
 thing that can remove the theme.
 
+**Detail.** The launcher runs `python3 -P`. Without it, Python looks in the current folder
+first, so typing `themer` inside the clone ran the clone's code on the real desktop.
+
 ### Effects stay in our session
 
 **Decision.** Effects that touch processes (restarting `mutter-x11-frames`,
@@ -521,24 +522,45 @@ downloaded theme folder still drops in as it is
 theme with it: GTK 3 apps fall back to Adwaita until it's back on. The profile's
 `[descriptions]` and README say so.
 
-### Fonts stay until you log out
+### Fonts and extensions wait for the login
 
-**Decision.** When a profile is removed while you're logged in, its font links
-stay where they are. A fontconfig rule (`99-themer-leaving.conf`) hides them from
-every program started afterwards. They're deleted at the next login (a one-time
-autostart entry), or by the next themer command after it.
+**Decision.** While GNOME Shell runs, themer leaves these for the next login:
 
-**Why.** GNOME Shell (mutter and St) loads fontconfig once per login and never
-reloads it. `gsd-xsettings` tells GTK and X11 apps when fonts change, but not the
-shell. Deleting the files made the shell keep picking them by name and draw boxes
-or nothing until the next login. A probe in the sandbox's live shell showed the
-text vanishing right after `remove`.
+- font files and fontconfig rules, and the name of a font that isn't installed yet
+- extensions: which ones are on, their files, and all their settings. The dock, a
+  profile's shortcuts and its desktop widgets are extension settings too
+- the shell theme in use
 
-**Detail.** The rule's globs start with `*`: an absolute glob is canonicalized by
-fontconfig and then matches nothing. Applying a profile with the same fonts again
-takes them back at once.
+It's the same for every command and for `themer ui`. Everything else changes at once.
 
-**Where.** `themer/engine/leaving.py`.
+**Why.** All three can break a running desktop:
+
+- **Fonts.** GNOME's portal watches the font folders. On a change it tells every open app
+  to reload its fonts, and Ptyxis can crash on that, with every tab. The shell itself
+  never reloads fonts, so deleting one made it draw boxes.
+- **Extensions.** Switching profiles live froze GNOME Shell for good in 4 of about 23
+  switches in the sandbox. GNOME also loads an extension's code once per login, so one
+  switched off and on again often failed.
+
+**How.** There's no second, stored look. The executor skips a risky change and lists it in
+the ledger under `waiting`. A one-time systemd unit then runs the same plan at the next
+login, before GNOME Shell starts, for the listed changes only. So a script you said no
+to can't run there, and an edit you haven't applied doesn't slip in. Applying the old
+profile again leaves nothing waiting, so there's no `cancel`.
+
+**Trade-off.**
+
+- Until you log in again you see a mix: the new wallpaper and icons, the old top bar and fonts.
+- An extension that fails is only known after the login. `themer status` and `themer ui`
+  name it with GNOME's error. themer no longer asks right after switching one on, and
+  no longer switches it back off by itself.
+- If the step fails or takes over 30 seconds, the desktop starts without the rest.
+  `themer status` says so, and `themer apply` tries again. Nothing goes back by itself.
+- `self-uninstall` can't wait, because themer is gone by then. It says to save your work first.
+
+**Where.** `themer/engine/waiting.py` (what waits), `themer/commands/login.py` (the unit
+and the step). `tests/sandbox/login.sh` logs in for real. A [bigger version](changes-at-login.md)
+was tried first and taken back.
 
 ### A font stays put when the profile changes
 
@@ -554,9 +576,9 @@ so switching between two profiles with the same fonts moved them for nothing.
 In a sandbox with two busy Ptyxis windows, the old way crashed both within two
 switches. The new way made nine switches without a single reload.
 
-**Trade-off.** Profiles with different fonts still need the reload, or the new
-fonts wouldn't show, so a switch between those can still crash Ptyxis. That bug
-is the terminal's to fix.
+**Since then** font files only change at a login
+([why](#fonts-and-extensions-wait-for-the-login)). This still saves work there, and two
+profiles with the same fonts have nothing to wait for.
 
 **Where.** `Fonts._files` in `themer/modules/fonts.py`.
 
@@ -573,10 +595,11 @@ themer command could settle that, but only once you knew to run it.
 
 ### An extension whose files vanished is let go of first
 
-**Decision.** Before `apply` or `remove` undoes anything, an extension the shell
-is running whose files are gone has its link pointed at a placeholder with empty
-stylesheets. It's switched off, and themer waits for the shell to let go of it
-before the link goes.
+**Decision.** `self-uninstall` is the one command that takes extensions out under a
+running shell. Before it undoes anything, an extension whose files are gone has its
+link pointed at a placeholder with empty stylesheets. It's switched off, and themer
+waits for the shell to let go of it before the link goes. Everything else
+[waits for the login](#fonts-and-extensions-wait-for-the-login).
 
 **Why.** Splitting `graphite-overrides` into two extensions renamed its folder
 while the shell ran it. Switching it off made GNOME switch off and back on every
@@ -602,8 +625,7 @@ one removal in four, in the sandbox). So the undos run against a buffer and reac
 dconf as one write of `enabled-extensions`; `disabled-extensions` follows once the
 shell has let go.
 
-**Where.** `themer/engine/stale.py` (`find`, `leaving`); sandbox phase O
-reproduces the first failure without the fix.
+**Where.** `themer/engine/stale.py` (`find`, `leaving`).
 
 ### A pinned extension stays the pinned release
 
@@ -631,16 +653,6 @@ Available" notification comes back. Newer releases arrive with the profile, thro
 **Where.** `lock_tree` in `themer/core/fs.py`; `release_folder` in
 `themer/modules/extensions.py`.
 
-### Exact logout notices
-
-**Decision.** With a shell to ask, themer says exactly which changes wait for a
-logout (an extension installed this session, a new version of a running one,
-environment variables) instead of a blanket "log out and back in".
-
-**Why.** Switching an already-installed extension on or off takes effect at once
-on GNOME 50. "Log out to be safe" trains people to ignore the notice. The shell
-says which extensions it knows about over D-Bus, so themer can be exact.
-
 ### Conflicts are asked once, before anything changes
 
 **Decision.** Two situations are yours to decide: two versions of one extension
@@ -655,30 +667,6 @@ you're asked next time.
 
 **Detail.** "Running" comes from the shell itself when it can be asked: Ubuntu's
 session mode runs Ubuntu Dock without listing it in `enabled-extensions`.
-
-### Extensions are checked after switching on
-
-**Decision.** After switching extensions on, themer asks the shell how each one is
-doing, and how the ones you were already running are doing. One that fails is
-named with GNOME's error; one that broke another makes themer ask which should
-stay. The default is to keep the old one.
-
-**Why.** Extensions are other people's code, and the only real signals GNOME
-gives are an ERROR state and an error message. Keeping what already worked is
-the safe default: you knew it worked. A note left before switching on lets the
-next run say which extensions were involved if the shell crashed.
-
-**Not a failure.** One that ran earlier in this login and was switched off (the
-shell reports it DISABLED, not INITIALIZED) often fails when switched on again:
-GNOME imports an extension's code once per login. Going from Graphite to another
-profile and back without logging out did that to Dash to Dock ("already
-initialized"), and themer switched it off for good in the overlay. Now it's
-reported as starting after the next login, and nothing is switched off.
-
-**Limit.** Visual clashes (two docks) give no signal at all, and an extension in
-ERROR can't be switched on again until you log out.
-
-**Where.** `themer/engine/health.py`, `check()` in `themer/commands/apply.py`.
 
 ### Schema defaults, not `gsettings get`
 

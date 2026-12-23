@@ -137,7 +137,7 @@ flowchart LR
 | **Extensions** | extensions from extensions.gnome.org (pinned, hash-checked), git, bundled, or the system's | switch any off; add your own installed ones; answer conflicts once |
 | **Shortcuts** | the keys that open what its extensions bring | other keys, or off; it says when something else has them |
 | **Widgets** | what's drawn on the desktop | switch any off; the weather's cities, by name |
-| **Shell** | one or more shell themes | which one is used, live, no logout |
+| **Shell** | one or more shell themes | which one is used |
 | **Apps** | GTK 3, GTK 4, Qt, Flatpak; one folder per app, found however it's installed | switch any off; add your own apps |
 | **Icons** | icon packs built from upstream (no install scripts run), its own icons, pointers | pack order, single icons from another pack, a pack's variant, the pointer |
 | **Fonts** | font files and a font per role | each role's font, text size, smoothing, fallback order |
@@ -232,10 +232,10 @@ Ubuntu Dock  ubuntu-dock@ubuntu.com  needs your choice
     2  keep     keep Ubuntu Dock on (both run)
 ```
 
-After switching extensions on, themer **asks the running shell** how each one is
-doing. One that fails, or breaks one you were running, is named with GNOME's error,
-and you choose which stays. It also says exactly which changes wait for a logout,
-instead of a blanket "log out and back in".
+Extensions, fonts and the shell theme **change at your next login**, before GNOME starts:
+swapping them under a running desktop can freeze GNOME or crash your terminal. themer says
+what waits, and `themer status` names an extension that failed to start. Everything else
+changes at once.
 → [Extensions](docs/extensions.md)
 
 ## Commands
@@ -307,8 +307,8 @@ A few that shape everything:
   worse than leaving it.
 - [**themer decides every icon**](docs/design-decisions.md#themer-decides-every-icon):
   GTK's own lookup shows different icons than the shell does.
-- [**Fonts stay until you log out**](docs/design-decisions.md#fonts-stay-until-you-log-out):
-  GNOME Shell never reloads fonts.
+- [**Fonts and extensions wait for the login**](docs/design-decisions.md#fonts-and-extensions-wait-for-the-login):
+  changing them under a running desktop can crash or freeze it.
 - [**Code runs only with consent**](docs/design-decisions.md#code-runs-only-with-consent):
   themes come from strangers; install scripts never run.
 

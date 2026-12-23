@@ -79,7 +79,7 @@ $ themer shortcuts set toggle-power super+p --apply
 ```
 
 - **Other keys:** `e` in `themer ui`, then write them out, like `super+shift+e`. Or
-  `themer shortcuts set <shortcut> <keys>`. It works at once, no logout.
+  `themer shortcuts set <shortcut> <keys>`. It works after your next login.
 - **Back to the profile's:** `e` and Enter on an empty line, or `themer shortcuts reset <shortcut>`.
 - **Switch one off:** Space, or `themer disable shortcuts/<key>`. What it opened stays; only the
   keys go.
@@ -135,7 +135,7 @@ $ themer pick shell Ember --apply
 ```
 
 - **Pick one:** Space in `themer ui`, or `themer pick shell <Name> --apply`. It
-  switches at once, no logout.
+  switches at your next login.
 - **Add your own:** put a theme folder (`<Name>/gnome-shell/gnome-shell.css` and
   its assets) in your overlay's `shell/`. It's listed under "Added by you".
 - **Leave the shell theme alone:** switch the whole area off.
@@ -354,8 +354,8 @@ flowchart LR
 **Why smoothing sets more than one key**, and why the fallbacks go where they do:
 [Font settings that GNOME ignores on their own](design-decisions.md#font-settings-that-gnome-ignores-on-their-own),
 ["Every app" and where fallbacks go](design-decisions.md#every-app-and-where-fallbacks-go).
-After a `remove`, fonts stay until you log out:
-[why](design-decisions.md#fonts-stay-until-you-log-out).
+Font files change at your next login, on `remove` too:
+[why](design-decisions.md#fonts-and-extensions-wait-for-the-login).
 
 ---
 

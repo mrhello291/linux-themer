@@ -58,12 +58,15 @@ class App:
                        assume_yes=True if getattr(self.args, "yes", False) else None,
                        allow_hooks=getattr(self.args, "allow_hooks", False))
 
-    def executor(self, ctx: Context) -> Executor:
-        return Executor(ctx, self.ledger, Journal(self.paths.journal))
+    def executor(self, ctx: Context, hold: bool = True) -> Executor:
+        return Executor(ctx, self.ledger, Journal(self.paths.journal), hold=hold)
+
+    def ledger_now(self) -> Ledger:
+        """The ledger to read from: the locked one, or the file as it is."""
+        return self.ledger or Ledger.load(self.paths.ledger)
 
     def active_ref(self) -> str:
-        ledger = self.ledger or Ledger.load(self.paths.ledger)
-        active = ledger.profile
+        active = self.ledger_now().profile
         if not active:
             raise ThemerError("no profile is applied; name one (see `themer list`)")
         return active["root"] if Path(active["root"]).is_dir() else active["id"]
@@ -77,7 +80,7 @@ class App:
     def plan_context(self, profile: Profile, lock_override: dict | None = None,
                      console: Console | None = None) -> PlanContext:
         return PlanContext(profile=profile, paths=self.paths, dconf=self.dconf, console=console or self.console,
-                           config=self.config, ledger=self.ledger or Ledger.load(self.paths.ledger),
+                           config=self.config, ledger=self.ledger_now(),
                            store=Store(self.paths, offline=self.offline), resolver=Resolver(self.dconf),
                            shell_major=shell.major(), offline=self.offline,
                            facts={"pins": Pins(profile.lock if lock_override is None else lock_override)})
@@ -93,7 +96,7 @@ class App:
         engine = self.paths.engine if (self.paths.engine / "themer").is_dir() else engine_root()
         script = ("#!/bin/sh\n# Written by linux-themer. Removes everything the applied profile changed,\n"
                   "# even after the profile folder (or the cloned repo) has been deleted.\n"
-                  f"PYTHONPATH='{engine}' exec python3 -m themer remove \"$@\"\n")
+                  f"PYTHONPATH='{engine}' exec python3 -P -m themer remove \"$@\"\n")
         atomic_write(self.paths.state / "uninstall.sh", script, mode=0o755)
 
 

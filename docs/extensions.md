@@ -9,8 +9,8 @@ switches one on.
 - [Adding your own extensions](#adding-your-own-extensions)
 - [Known incompatibilities](#known-incompatibilities)
 - [Conflicts you decide](#conflicts-you-decide)
-- [After switching extensions on: the check](#after-switching-extensions-on-the-check)
-- [When a logout is needed](#when-a-logout-is-needed)
+- [At your next login](#at-your-next-login)
+- [One that doesn't start](#one-that-doesnt-start)
 - [An extension whose files went away](#an-extension-whose-files-went-away)
 - [Settings a version doesn't have](#settings-a-version-doesnt-have)
 - [Disclaimer](#disclaimer)
@@ -50,9 +50,9 @@ flowchart TB
 - themer only switches on and off what's part of the profile, what you added, and
   what a decision says to keep off. Everything else is left exactly as you have it.
 - Two kinds of conflict are yours to decide, once, before anything changes.
-- After switching extensions on, themer asks the running shell how they're doing,
-  and how the ones you were already running are doing.
-- It tells you exactly which changes wait for a logout.
+- Every change to extensions comes [at your next login](#at-your-next-login).
+- One that then fails to start is named, with GNOME's error, in `themer status` and
+  `themer ui`.
 
 ## The Extensions area
 
@@ -99,9 +99,8 @@ $ themer enable extensions/caffeine@patapon.info --apply
 ✓ saved in ~/.config/themer/overlay/graphite/overlay.toml
 applying Graphite (graphite)
 Adding Caffeine. Extensions you add are other people's code. …
-  listed   /org/gnome/shell/enabled-extensions += caffeine@patapon.info
-✓ graphite: 2 applied, 100 unchanged
-✓ switched on and running: Caffeine
+• Extensions change when you log in next.
+✓ graphite: 100 unchanged
 ```
 
 In `themer ui`, select it under **Installed here** and press Space. It moves up to
@@ -110,7 +109,7 @@ the profile's group once saved.
 | | |
 |---|---|
 | what's written | the uuid, in your overlay's `[add]` table. Nothing is installed or copied: themer switches on the copy that's already there |
-| `themer apply` | switches it on, and [checks it](#after-switching-extensions-on-the-check) |
+| `themer apply` | has it switched on [at your next login](#at-your-next-login) |
 | taking it out | `themer disable extensions/<uuid>`, or Space again |
 | `themer remove` | puts it back as it was before you added it: one that was off goes back off; one that was already on stays on |
 | on another machine | your overlay goes where you apply the profile; where the extension isn't installed it's skipped with a warning |
@@ -229,10 +228,11 @@ Or decide ahead of time:
 a choice did is undone by the next apply: a link removed and your copy restored,
 an extension switched back on.
 
-## After switching extensions on: the check
+## At your next login
 
-When GNOME Shell is running, `themer apply` asks it about every extension, before
-and after switching some on (over D-Bus, `org.gnome.Shell.Extensions`):
+Switching extensions under a running GNOME Shell can freeze it, or leave one broken until
+the next login. So themer leaves them alone while the shell runs, and puts them in place
+when you log in, before the shell starts:
 
 ```mermaid
 sequenceDiagram
@@ -240,126 +240,61 @@ sequenceDiagram
     actor You
     end
     box rgba(14,116,144,0.12) themer
-    participant T as themer apply
+    participant T as themer
     end
-    box rgba(21,128,61,0.12) GNOME
+    box rgba(21,128,61,0.12) the login
+    participant D as systemd
     participant S as GNOME Shell
     end
-    T->>S: state of every extension (before)
-    T->>T: note: switching on A, B (in case the shell crashes)
-    T->>S: switch on A, B (enabled-extensions)
-    S->>S: starts A, B and restarts the ones loaded after them
-    T->>S: wait until nothing is activating, ask again (after)
-    T->>T: compare: what failed? what was active and isn't now?
-    alt everything started
-        T->>You: switched on and running: A, B
-    else A failed
-        T->>You: A didn't start (GNOME's error). Switch it back off?
-    else C was working and isn't now
-        T->>You: C stopped when themer switched on B. Which should stay?
-    end
-    T->>T: clear the note
+    You->>T: themer apply, themer ui, --apply or remove
+    T->>T: change what's safe now, list the rest as waiting
+    T->>D: add a one-time login step
+    T->>You: Extensions change when you log in next
+    You->>D: log out and in
+    D->>T: run the step (30 seconds at most)
+    T->>T: switch extensions on and off, link their files, write their settings
+    D->>S: start the shell, with everything in place
+```
+
+| waits for the login | |
+|---|---|
+| an extension switched on or off, by you, the profile or a decision | also Ubuntu's own, like Ubuntu Dock |
+| an extension's files | a new version, or yours put back in place of the profile's |
+| every setting of an extension | the dock, a profile's shortcuts and desktop widgets |
+
+`themer ui` and `themer show` say *at your next login*, or *off at your next login*, next
+to each one. Changing it back before you log out leaves nothing waiting.
+([why](design-decisions.md#fonts-and-extensions-wait-for-the-login))
+
+## One that doesn't start
+
+```console
+$ themer status
+…
+! Broken Test failed to start: broken on purpose (`themer disable extensions/broken@example` switches it off)
 ```
 
 | what goes wrong | how GNOME shows it | what themer does |
 |---|---|---|
-| it isn't made for this GNOME | its metadata | refuses to add it; one switched on anyway is reported as not starting |
-| GNOME can't load it (`metadata.json` missing `uuid`, `name`, `description` or `shell-version`, or a uuid that isn't its folder's) | the shell doesn't list it | reported as not starting, with which field is missing |
-| it throws while starting | ERROR, with the message | names it with the error, asks to switch it back off |
-| it breaks one you were running | that one goes from active to ERROR | asks which should stay ([below](#when-one-breaks-another)) |
-| it errors later, while running | JS errors in the journal from its folder | a warning; it stays on |
-| it crashes the shell | the session ends | the next themer run says which extensions it was switching on |
+| it isn't made for this GNOME | its metadata | refuses to add it |
+| GNOME can't load it (`metadata.json` missing `uuid`, `name`, `description` or `shell-version`, or a uuid that isn't its folder's) | the shell doesn't list it | warns when you add it, with which field is missing |
+| it throws while starting | ERROR, with the message | names it with the error in `themer status`, `show` and `ui` |
+| it breaks another one | that one goes to ERROR | `themer ui` shows which fails; switch one of them off |
+| GNOME crashed at the login and switched every extension off | `disable-user-extensions` | `themer status` says so, and how to switch them back on |
 | two docks, overlapping panels | nothing reports it | nothing; switch it off yourself |
 
-### When one breaks another
-
-```console
-✗ Broken Two didn't start: Error: broken two
-✗ Victim One was working and isn't now: Error: broken by Breaker Test
-✗ Victim Two was working and isn't now: Error: broken by Breaker Test
-Switch Broken Two back off? [y/N] y
-Victim One stopped working when themer switched on Breaker Test, Good Two. Which should stay?
-  1) keep Victim One: switch Breaker Test, Good Two back off   (recommended)
-  2) keep Breaker Test, Good Two: switch Victim One off while Graphite is applied
-  3) keep both as they are (log out and back in: it may have been a hiccup while starting)
-Choose 1-3 [Enter: keep Victim One: switch Breaker Test, Good Two back off] 2
-Victim Two stopped working when themer switched on Breaker Test, Good Two. Which should stay?
-  …
-Choose 1-3 [Enter: …] 3
-✓ Broken Two switched back off
-✓ Victim One switched off
-! Victim Two still isn't working: log out and back in
-```
-
-| answer | what happens |
-|---|---|
-| **keep the old one** (the default) | the new ones go back off. That settles the other broken ones too, so themer stops asking: *"Breaker Test going back off answers the others too (Victim Two); nothing more to ask."* |
-| **keep the new ones** | the old one is kept off while the profile is applied (`[resolve]` uuid = `"off"`), listed under known incompatibilities, and back on when the profile is removed |
-| **keep both** | nothing changes |
-| `-y`, or no terminal | keep the old one, and switch back off what failed |
-
-- An extension that failed to start itself isn't blamed for breaking others.
-- What's switched back off is recorded with its error and listed under known
-  incompatibilities: an added one leaves `[add]`, a profile extension goes into
-  `[disable]`.
-- One GNOME limit: an extension in ERROR can't be switched on again until you log
-  out and back in. themer says so.
-
-Why "keep the old one" by default: you knew it worked.
-([decision](design-decisions.md#extensions-are-checked-after-switching-on))
-
-## When a logout is needed
-
-GNOME loads extensions at login. themer tells you exactly which changes wait for
-one, instead of a blanket "log out":
-
-| change | takes effect |
-|---|---|
-| switching on or off an extension that was installed before you logged in | at once |
-| an extension installed during this session | at the next login: *"Blur my Shell … start after you log out and back in"* |
-| a new version of an extension that's running | the old one runs until you log out: *"Dash to Dock v110 replaces v57 after you log out and back in"* |
-| the profile's copy replacing yours while the shell runs yours | at the next login, and it's checked then |
-| `themer remove` | its extensions are switched off at once |
-
-Some extensions only fully set themselves up at login. If one doesn't look right
-after switching it on, log out and back in once.
+One that failed is remembered when you switch it off: it's listed under known
+incompatibilities with its error.
 
 ## An extension whose files went away
 
 A profile update can rename or delete an extension the shell is running (a
 `git pull` that moves `extensions/old@x` to `extensions/new@x`). The shell keeps
-the old one, and its stylesheet, loaded. Switching it off the plain way breaks
-User Themes until the next login:
+the old one loaded until you log out, and themer takes its link away at the login.
 
-```mermaid
-sequenceDiagram
-    box rgba(14,116,144,0.12) themer
-    participant T as themer
-    end
-    box rgba(21,128,61,0.12) GNOME
-    participant S as GNOME Shell
-    participant U as User Themes
-    end
-    rect rgba(185,28,28,0.10)
-    Note over T,U: without the fix
-    T->>S: remove old@x's link, switch it off
-    S->>U: restart the extensions started after old@x
-    U->>U: reload the theme: re-read every loaded stylesheet
-    U--xU: old@x's stylesheet is gone: ERROR until the next login
-    end
-    rect rgba(21,128,61,0.10)
-    Note over T,U: what themer does instead
-    T->>T: point old@x's link at a placeholder with empty stylesheets
-    T->>S: switch old@x off
-    S->>U: restart, reload: placeholders read fine
-    T->>S: wait until the shell has let go of old@x
-    T->>T: remove the link, then the placeholders
-    end
-```
-
-If the mark appears anyway (a shell slower than the wait), the check after applying
-names the real cause instead of offering to switch extensions off. Logging out
-clears it. ([decision](design-decisions.md#an-extension-whose-files-vanished-is-let-go-of-first))
+`themer self-uninstall` can't wait for that, so it lets the shell go of such an extension
+first, or User Themes would break on its missing stylesheet.
+([decision](design-decisions.md#an-extension-whose-files-vanished-is-let-go-of-first))
 
 ## Settings a version doesn't have
 
@@ -404,8 +339,7 @@ themer's own notes, in `~/.local/state/themer/`:
 
 | file | what |
 |---|---|
-| `extension-failures.json` | extensions switched back off after failing, with the error and the date (shown under known incompatibilities; adding one again clears it) |
-| `switching-on.json` | written just before extensions are switched on, removed after the check. Still there with a different shell running means the session ended in between: a crash, most likely |
+| `extension-failures.json` | extensions you switched off after they failed to start, with the error and the date (shown under known incompatibilities; adding one again clears it) |
 
 In a profile's `theme.toml` ([profile-format.md](profile-format.md#extensions)):
 `[[extension]]` (with `prefer`), `[conflicts]`, and `[descriptions]`, whose
@@ -428,12 +362,9 @@ cover, among others:
   decisions answered differently in one go
 - an extension added while already on stays on after remove
 - an added extension that isn't installed here
-- three extensions switched on at once: one fails, one breaks three running ones,
-  each answered differently; "keep the old one" ends the questions
-- the shell still running your old copy after the profile's replaced it: not judged
-  by the stale state
+- a good and a broken one switched on together: neither before the login, both at it
+- switched off and on again before the login: nothing waits
 - an extension GNOME can't load (bad `metadata.json`), or that's out of date
-- a crash note from an earlier shell
 - an extension with a stylesheet renamed in the profile while the shell runs it,
-  started before User Themes (phase O, which reproduces the failure without the fix)
+  started before User Themes (phase O)
 - versions reported as `78.0` by the shell and `78` in metadata

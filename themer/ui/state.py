@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from themer.engine import waiting
 from themer.inspect.view import AreaView, Catalog, ItemView
 from themer.modules import widgets
 from themer.platform import accelerators
@@ -225,10 +226,14 @@ class State:
         else:
             self.wanted_chosen[group] = item.pick
         if self.picks_changed():
-            live = " · a applies it, straight away, no logout" if area.name == "shell" else " · a applies it"
-            self.message = f"{item.title}: picked (not saved yet){live}"
+            self.message = f"{item.title}: picked (not saved yet){self.when() or ' · a applies it'}"
         else:
             self.message = f"{item.title}: back to what's saved"
+
+    def when(self) -> str:
+        """For a message in an area whose changes wait for a login: what `a` does with them."""
+        when = waiting.when(self.area.name) if self.area else ""
+        return f" · a applies it, {when}" if when else ""
 
     def orders_changed(self) -> list[str]:
         keys = set(self.wanted_order) | set(self.saved_order)
@@ -313,7 +318,7 @@ class State:
             self.message = f"{name} is in the list already"
         else:
             self.wanted_cities[name] = list(row["at"])
-            self.message = f"{name}: added (not saved yet) · s saves, a applies it, straight away"
+            self.message = f"{name}: added (not saved yet) · s saves{self.when()}"
         self._select(widgets.CITY + name)
 
     def _select(self, key: str) -> None:
@@ -358,7 +363,7 @@ class State:
         self.message = f"{item.title}: {accelerators.label(keys)}" + \
             (" (not saved yet)" if changed else ", as saved") + \
             (f" · also {other[0]}, and only one of them gets it" if other else
-             " · a applies it, straight away" if changed else "")
+             self.when() if changed else "")
 
     def prefer(self, n: int) -> None:
         """With a lookup shown: take the icon from its n-th candidate (0: drop your exception)."""
@@ -451,10 +456,10 @@ class State:
             return
         if key in self.wanted:
             self.wanted.remove(key)
-            self.message = f"{what}: on (not saved yet)" if key in self.saved else ""
+            self.message = f"{what}: on (not saved yet){self.when()}" if key in self.saved else ""
         else:
             self.wanted.append(key)
-            self.message = f"{what}: off (not saved yet)" if key not in self.saved else ""
+            self.message = f"{what}: off (not saved yet){self.when()}" if key not in self.saved else ""
 
     def _profile(self) -> str | None:
         """Space in Profiles: show the profile in the other areas, or start typing one to add."""
@@ -503,11 +508,11 @@ class State:
         uuid = uuid_of(item)
         if uuid in self.wanted_added:
             self.wanted_added.remove(uuid)
-            self.message = f"{item.title}: taken out of {self.catalog.profile_name} (not saved yet)"
+            self.message = f"{item.title}: taken out of {self.catalog.profile_name} (not saved yet){self.when()}"
         else:
             self.wanted_added.append(uuid)
-            self.message = (f"{item.title}: added (not saved yet) · its code isn't checked by themer; "
-                            "if it fails when switched on, themer offers to switch it back off")
+            self.message = (f"{item.title}: added (not saved yet){self.when()} · its code isn't checked by "
+                            "themer; if it fails to start, this list says so")
 
     # --- keys ---------------------------------------------------------------
     def key(self, k: str) -> str | None:

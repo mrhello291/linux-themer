@@ -4,12 +4,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from themer.commands import login
 from themer.commands.common import App, engine_root, summary
-from themer.core import proc
 from themer.core.errors import ThemerError
 from themer.core.fs import atomic_write, delete_tree, make_parents, remove_empty_dirs
-from themer.engine import effects, leaving
-from themer.platform import session
+from themer.platform import session, shell
 
 UNIT = "themer-watch"
 
@@ -25,19 +24,11 @@ def add_parsers(sub):
     p.set_defaults(func=run_self_uninstall)
 
 
-def _systemctl(app, *args) -> None:
-    if session.sandboxed():
-        app.console.debug(f"sandbox: skipped systemctl --user {' '.join(args)}")
-        return
-    if proc.which("systemctl"):
-        proc.run(["systemctl", "--user", *args], check=False)
-
-
 def _wrapper(app) -> str:
     w = app.paths.bin / "themer"
     if w.exists():
         return str(w)
-    return f"env PYTHONPATH={engine_root()} python3 -m themer"
+    return f"env PYTHONPATH={engine_root()} python3 -P -m themer"
 
 
 def _unit_paths(app) -> tuple[Path, Path]:
@@ -61,12 +52,12 @@ def watch_enable(app) -> None:
                             f"[Path]\n{lines}\nUnit={UNIT}.service\n\n[Install]\nWantedBy=default.target\n")
     atomic_write(svc_unit, f"[Unit]\nDescription=Remove the linux-themer profile if its folder is gone\n\n"
                            f"[Service]\nType=oneshot\nExecStart={_wrapper(app)} watch run\n")
-    _systemctl(app, "daemon-reload")
-    _systemctl(app, "enable", "--now", f"{UNIT}.path")
+    session.systemctl("daemon-reload")
+    session.systemctl("enable", "--now", f"{UNIT}.path")
 
 
 def watch_disable(app) -> None:
-    _systemctl(app, "disable", "--now", f"{UNIT}.path")
+    session.systemctl("disable", "--now", f"{UNIT}.path")
     for f in _unit_paths(app):
         if f.exists():
             f.unlink()
@@ -74,7 +65,7 @@ def watch_disable(app) -> None:
     if record.exists():
         remove_empty_dirs(json.loads(record.read_text()).get("created", []))
         record.unlink()
-    _systemctl(app, "daemon-reload")
+    session.systemctl("daemon-reload")
 
 
 def run_watch(args) -> int:
@@ -95,6 +86,8 @@ def run_watch(args) -> int:
             return 0  # still there (the folder only changed)
         app.console.say(f"profile folder {prof['root']} is gone: removing what it applied")
         result = app.executor(app.ctx()).remove_all()
+        login.follow(app)
+        login.drop_uninstaller(app)
         summary(app.console, result, "removed")
         watch_disable(app)
         return 0 if result.ok else 1
@@ -102,19 +95,23 @@ def run_watch(args) -> int:
 
 def run_self_uninstall(args) -> int:
     app = App(args)
+    live = shell.list_extensions()
+    if live is not None and app.ledger_now().entries:
+        # nothing can wait for a login: themer, which would finish it, is gone by then
+        app.console.warn("Save your work first. This changes fonts and extensions while GNOME is running, which "
+                         "can close an open terminal or, rarely, freeze the desktop. To avoid that, run "
+                         "`themer remove`, log out and back in, then run this.")
     if not app.console.confirm("Remove the applied profile and uninstall themer?", True if args.yes else None):
         raise ThemerError("cancelled")
     with app.locked() as ledger:
         if ledger.entries or ledger.profile:
-            result = app.executor(app.ctx()).remove_all()
+            result = app.executor(app.ctx(), hold=False).remove_all(live)
             summary(app.console, result, "removed")
             if not result.ok:
                 raise ThemerError("some changes couldn't be undone; fix them, then run this again")
         watch_disable(app)
-    if leaving.pending(app.paths):
-        # the store they point into goes with themer, so they can't wait for a logout
-        leaving.sweep(app.paths, None, force=True)
-        effects.run(app.ctx(), {"fonts"})
+        login.disarm(app)
+    if live is not None:
         app.console.say("• Log out and back in: programs already running may draw boxes where they used "
                         "the profile's fonts until then.")
     for p in (app.paths.bin / "themer", app.paths.state / "uninstall.sh"):
