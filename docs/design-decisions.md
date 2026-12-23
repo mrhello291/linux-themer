@@ -827,6 +827,25 @@ went to.
 Each tab reaches to the edge of the window and to the next tab, though it's drawn smaller. The
 pointer is at the very edge when the list opens, and a click there has to count.
 
+### A tab stays in its window until it's put down
+
+**Decision.** A tab pulled out of the list hangs from the pointer as a copy. The real one stays
+where it is and moves in one step when it's let go: to its own window, or to the window below the
+pointer. Any part of that window takes it, not only its list.
+
+**Why.** GNOME's tab bar takes the tab out of its window at the start of the drag. If the end of
+the drag never arrived, a running terminal would be left without a window. The public functions
+only offer the one step anyway.
+
+With hidden tabs there's no bar to aim for, so the whole window is the target. Letting go over the
+tab's own page makes a new window, because a maximised window has no outside.
+
+**Two traps.** On Wayland, letting go over another app and pressing Escape arrive as the same
+cancel. Only after Escape does the key's release follow, so the module waits 220 ms for it before
+it opens a window. And the app only lends the view it returns from `create-window`. Releasing it
+looked fine until the window was closed: Text Editor then ran in circles and wrote gigabytes of
+warnings. So test a change by closing every window at the end, too.
+
 ### The glass in an app cuts the page out
 
 **Decision.** Where the tab list lies, the page itself isn't drawn, only its blurred copy.

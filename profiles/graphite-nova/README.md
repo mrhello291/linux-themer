@@ -73,6 +73,8 @@ in the middle of the window's right edge, the brightest for the tab you're on.
 | move the pointer to the dashes | open the list: it flows out of the edge, and back when you leave |
 | click, middle-click, right-click a tab | switch to it, close it, open the app's own tab menu |
 | drag a tab up or down | move it |
+| pull a tab out of the list and let go | give it a window of its own |
+| let it go over another window of the app | move it there: that window opens its list and shows the place. Escape puts it back |
 | hold files over the dashes, then over a tab | drop them there, or wait and the tab opens |
 | use the app's shortcuts, such as `Ctrl+PageDown` | switch as always; the list shows for a second so you see where you are |
 
