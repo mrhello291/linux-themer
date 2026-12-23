@@ -223,7 +223,9 @@ export class Liquid {
         this._light = {from: new Spring(0), to: new Spring(0), bright: new Spring(0), down: 0};
 
         this._effect = new InkEffect();
-        this.actor = new Clutter.Actor({name: 'nova-ink', reactive: false, clip_to_allocation: true});
+        // not seen until there's something to draw: the shader has no numbers yet, and would show
+        // a box of glass somewhere (after unlocking the screen, until the pointer came to the notch)
+        this.actor = new Clutter.Actor({name: 'nova-ink', reactive: false, clip_to_allocation: true, opacity: 0});
         this.actor.add_effect_with_name('ink', this._effect);
         this._frost();
         Main.layoutManager.addChrome(this.actor, {trackFullscreen: true});

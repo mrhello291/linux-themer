@@ -762,6 +762,39 @@ animate it, and reports back when its own motion ends.
 are. An extension with its own idea of both would leave windows half open when the
 two disagree. Switching the extension off mid-motion finishes what's under way.
 
+### Menus, Alt+Tab and dialogs keep GNOME's fade
+
+**Decision.** `nova-motion` moves them, and leaves fading them to GNOME, with GNOME's timing.
+
+**Why.** Things wait for that fade to end. A menu takes no clicks before it, a dialog doesn't
+count as open, and Alt+Tab's box is thrown away after it. A slower motion that held those up
+would swallow the click of anyone quick. This way the last bit of settling goes on after the
+fade, and nothing waits for it. A menu grows out of the point its arrow would aim at, so from
+the icon or the pointer. The notch's own menus are poured by the notch and stay out of this.
+
+### The lock screen's curtain still comes down
+
+**Decision.** GNOME's lock screen slides down like a curtain. It still does, but it's drawn
+standing still, and as opaque as it is far down. That looks like a fade.
+
+**Why.** Locking hangs on that slide: the screen counts as locked when it ends. A fade of our
+own beside it could stop half way and leave the desktop showing on a locked screen. One that
+follows the curtain can't: a curtain that's down is solid. Switched off or broken, it's
+GNOME's slide again.
+
+### Unlocking fades a picture
+
+**Decision.** When the screen is unlocked, two pictures of the lock screen are laid over the
+desktop and fade away: first the one with the clock and the password, then the bare blur.
+
+**Why.** GNOME has no motion there. The login service says the session is open, and the lock
+screen is gone at once. Keeping the real one for longer would mean staying locked for the sake
+of a motion. A picture takes no clicks and knows nothing about locking. The shell is busy when
+the session comes back, so a long wait between two frames counts as two frames: with GNOME's
+own animations that one wait was the whole fade. The pictures are above the notch and the
+dock, which hides them popping up, and showing windows directly is held off meanwhile
+([why](#maximised-windows-are-never-shown-directly)).
+
 ### The notch is one piece of glass
 
 **Decision.** The top bar's three parts, their menus and the notification card are drawn by

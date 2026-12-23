@@ -176,8 +176,11 @@ export default class NovaWidgets extends Extension {
     }
 
     _addBlock(actor) {
+        // not seen until it's known whether a window is over it: a see-through one would show it
+        // for a moment, every time the screen is unlocked
+        actor.opacity = 0;
         this._layer.add_child(actor);
-        this._blocks.set(actor, false);
+        this._blocks.set(actor, null);
         actor.connect('notify::allocation', () => this._coverSoon());
     }
 

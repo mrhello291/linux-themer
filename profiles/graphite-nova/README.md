@@ -36,7 +36,7 @@ Everything Graphite has, and:
 | **Tabs** (`tabs.conf`) | Files, Text Editor, Ptyxis and other GTK 4 apps have their tabs in a vertical list that stays hidden in the window's right edge ([below](#the-tabs)) |
 | **Joining windows** (`nova-join`) | `Super+G`, or drag a window to another one's right edge, and they're one window with tabs ([below](#the-tabs)) |
 | **Dialogs** (`nova-dialogs`) | log out, passwords, Run and the shell's other dialogs on a card of the same glass, with the desktop lightly dimmed |
-| **Motion** (`nova-motion`) | windows open and close with a short lift. Minimising is left alone |
+| **Motion** (`nova-motion`) | windows, dialogs and Alt+Tab come and go with one short lift, and menus grow out of the icon or the pointer they belong to. The lock screen fades in while its clock settles, and fades away when you unlock. Minimising is left alone |
 | **Text Editor** | GNOME's dark syntax colours on Nova's window colour |
 | **Terminal** | a slate palette for Ptyxis, and a prompt, greeting, btop, bat and `ls` to match ([below](#the-terminal)) |
 

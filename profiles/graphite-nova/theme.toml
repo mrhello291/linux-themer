@@ -49,7 +49,7 @@ description = "Log-out, password, Run and other dialogs on a card of the same gl
 
 [[extension]]
 uuid = "nova-motion@linux-themer"
-description = "Windows open and close with a short, soft lift instead of GNOME's zoom"
+description = "Windows, menus, Alt+Tab, dialogs and the lock screen come and go with one short, soft lift"
 
 [conflicts]
 disable-extensions = [

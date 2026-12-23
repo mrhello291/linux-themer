@@ -1,9 +1,13 @@
 {
   "uuid": "nova-motion@linux-themer",
   "name": "Nova motion",
-  "description": "Windows and dialogs open and close with a short, soft lift instead of GNOME's zoom.",
+  "description": "Windows, menus, Alt+Tab, dialogs and the lock screen come and go with one short, soft lift.",
   "shell-version": [
     "50"
+  ],
+  "session-modes": [
+    "user",
+    "unlock-dialog"
   ],
   "url": "https://github.com/mrhello291/linux-themer"
 }
