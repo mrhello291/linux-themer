@@ -84,8 +84,8 @@ class Base(unittest.TestCase):
     def full(self):
         return loader.load("alpha", self.paths, self.config)
 
-    def apply(self):
-        profile = self.app.load_profile("alpha")
+    def apply(self, ref="alpha"):
+        profile = self.app.load_profile(ref)
         pc = self.app.plan_context(profile)
         ops = planner.plan(pc)
         ex = Executor(self.app.ctx(), self.ledger, Journal(self.paths.journal))

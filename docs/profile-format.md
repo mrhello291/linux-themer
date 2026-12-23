@@ -126,7 +126,7 @@ flowchart LR
     EX -->|link| T3["~/.local/share/gnome-shell/extensions/"]:::desk
     DC -->|"one write per key"| T4[("dconf")]:::desk
     IC -->|"built, then linked"| T5["~/.local/share/icons/"]:::desk
-    FO -->|link| T6["~/.local/share/fonts/themer-id/"]:::desk
+    FO -->|link| T6["~/.local/share/fonts/themer/"]:::desk
     WP -->|"used in place"| T4
     SO -->|"built from the picks"| T7["~/.local/share/sounds/themer-id/"]:::desk
     LA -->|link| T8["~/.local/share/applications/"]:::desk

@@ -61,6 +61,7 @@ process (`Context.effects = False`). ([why that matters](design-decisions.md#eff
 | `test_shortcuts.py`, `test_widgets.py` | shortcuts found, typed, changed, switched off, compared with others in use; widgets, cities and looking them up; both in the ui |
 | `test_shell.py`, `test_apps.py`, `test_icons.py`, `test_fonts.py`, `test_wallpaper.py`, `test_sounds.py`, `test_launchers.py` | one area each |
 | `test_leaving.py` | fonts a running shell may still draw with are kept until logout |
+| `test_hangup.py` | the terminal themer runs in closes: the changes are finished first |
 | `test_needs.py` | the Settings area's key descriptions, and settings a look depends on |
 
 ## The sandbox

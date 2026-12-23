@@ -455,7 +455,7 @@ The details, with real output, are in [extensions.md](extensions.md).
 | `widgets` | `[[widget]]`; overlay `[cities]` | `false` for a widget that's off; the list of cities |
 | `shell` | `shell/<Name>/` | a `~/.themes/<Name>` link per theme; User Themes' name set to the pick |
 | `icons` | `[[icons.pack]]`, `icons/packs/`, `icons/cursors/`, `icons/overrides/`, `icons/aliases.txt`; overlay `[order]`, `[prefer]` | packs built into the store; one generated theme of links to each icon's winner; `icon-theme`; the picked pointer and `cursor-theme` |
-| `fonts` | `[[font]]`, `fonts/`, `[fonts]`, `fontconfig/` | font files linked into `~/.local/share/fonts/themer-<id>`; each role's font, size and smoothing as dconf keys; `61-themer-fonts.conf`, one `62-themer-fallback-NN-*.conf` per fallback, the profile's rules as `60-themer-*.conf` |
+| `fonts` | `[[font]]`, `fonts/`, `[fonts]`, `fontconfig/` | font files linked into `~/.local/share/fonts/themer/`, named after the font and its version ([why](design-decisions.md#a-font-stays-put-when-the-profile-changes)); each role's font, size and smoothing as dconf keys; `61-themer-fonts.conf`, one `62-themer-fallback-NN-*.conf` per fallback, the profile's rules as `60-themer-*.conf` |
 | `dconf` | `dconf/*.ini`, `dconf/*.toml`, `[settings]`, `[dconf]` | one op per key, list item or dict entry; `{placeholders}` filled in at plan time |
 | `env` | `env/*.conf`, `[env]` | `~/.config/environment.d/60-themer-*.conf` |
 | `home` | `home/**` | each file linked to the same path under `$HOME` |

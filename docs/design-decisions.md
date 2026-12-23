@@ -43,6 +43,8 @@ built and what's next.
 | | [GTK CSS is inlined, not imported](#gtk-css-is-inlined-not-imported) | snaps can't follow the import |
 | | [A GTK 3 theme can ride in a shell theme folder](#a-gtk-3-theme-can-ride-in-a-shell-theme-folder) | a GNOME theme folder holds both |
 | | [Fonts stay until you log out](#fonts-stay-until-you-log-out) | the shell never reloads fonts |
+| | [A font stays put when the profile changes](#a-font-stays-put-when-the-profile-changes) | a font reload can crash a terminal |
+| | [An apply outlives its terminal](#an-apply-outlives-its-terminal) | half a look is worse than either whole one |
 | | [An extension whose files vanished is let go of first](#an-extension-whose-files-vanished-is-let-go-of-first) | or User Themes breaks until login |
 | | [Exact logout notices](#exact-logout-notices) | ask the shell instead of "log out to be safe" |
 | | [Conflicts are asked once, before anything changes](#conflicts-are-asked-once-before-anything-changes) | with a recommendation and why |
@@ -537,6 +539,37 @@ fontconfig and then matches nothing. Applying a profile with the same fonts agai
 takes them back at once.
 
 **Where.** `themer/engine/leaving.py`.
+
+### A font stays put when the profile changes
+
+**Decision.** A font's link is named after the font and its version
+(`fonts/themer/MonaSans-e34907d4`), not after the profile. One that's already
+linked is left exactly where it is, even under a name an older themer gave it.
+
+**Why.** GNOME's desktop portal watches the font folders and fontconfig's rules.
+When anything in them changes, it tells every open GTK app to reload its fonts.
+Ptyxis can crash on that: it draws once more with a font the reload has already
+thrown away, and every tab goes with it. themer kept fonts in `themer-<profile>/`,
+so switching between two profiles with the same fonts moved them for nothing.
+In a sandbox with two busy Ptyxis windows, the old way crashed both within two
+switches. The new way made nine switches without a single reload.
+
+**Trade-off.** Profiles with different fonts still need the reload, or the new
+fonts wouldn't show, so a switch between those can still crash Ptyxis. That bug
+is the terminal's to fix.
+
+**Where.** `Fonts._files` in `themer/modules/fonts.py`.
+
+### An apply outlives its terminal
+
+**Decision.** While themer changes the desktop, a closing terminal (`SIGHUP`)
+waits until the changes are done. Output nobody can read any more is dropped.
+
+**Why.** `themer apply` usually runs in the very terminal a font change can crash.
+Stopping there would leave half of one look and half of another. The next
+themer command could settle that, but only once you knew to run it.
+
+**Where.** `_hangup_waits` in `themer/state/lock.py`; `Console._out`.
 
 ### An extension whose files vanished is let go of first
 

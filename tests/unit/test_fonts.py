@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from themer.core.errors import ManifestError
@@ -207,6 +208,65 @@ class EveryAppAndFallbacksTest(FontsBase):
 
 
 class FilesAndRulesTest(FontsBase):
+    def font_links(self) -> dict[str, int]:
+        """{link: its inode}: a link made again has another one."""
+        return {str(p.relative_to(self.paths.fonts)): p.lstat().st_ino
+                for p in self.paths.fonts.rglob("*") if p.is_symlink()}
+
+    def two_profiles(self, first: str, second: str) -> None:
+        """alpha and beta, each with Mona Sans from a download of its own choosing."""
+        for name, release in (("alpha", first), ("beta", second)):
+            toml = self.profiles / name / "theme.toml"
+            toml.write_text(toml.read_text() + '\n[[font]]\nfamily = "Mona Sans"\n'
+                            f'source = "https://example.org/{release}.zip"\n')
+        real = fonts.resolve.unpack
+
+        def unpack(store, kind, name, source, **kw):
+            if not source.startswith("https://example.org/"):
+                return real(store, kind, name, source, **kw)
+            raw = self.profiles.parent / source.rsplit("/", 1)[-1]
+            write(raw / "MonaSans.ttf", source)
+            return raw, source
+        patch = mock.patch.object(fonts.resolve, "unpack", unpack)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_same_font_in_two_profiles_stays_where_it_is(self):
+        """Any change in the fonts folder makes open apps reload their fonts; a terminal can crash on it."""
+        self.two_profiles("Mona-1", "Mona-1")
+        self.apply("alpha")
+        links, folder = self.font_links(), self.paths.fonts.stat().st_mtime_ns
+        self.assertEqual(len(links), 1)
+        self.assertNotIn("alpha", next(iter(links)), "named after the font, not the profile")
+        self.apply("beta")
+        self.assertEqual(self.font_links(), links, "not even made again")
+        self.assertEqual(self.paths.fonts.stat().st_mtime_ns, folder)
+
+    def test_a_link_from_before_keeps_its_place(self):
+        """themer used to put fonts in themer-<profile>/: moving them would be a change for nothing."""
+        self.two_profiles("Mona-1", "Mona-1")
+        self.apply("alpha")
+        [entry] = [e for e in self.ledger.ordered() if e.get("module") == "fonts" and e["kind"] == "link"
+                   and str(self.paths.fonts) in e["spec"]["dest"]]
+        old = self.paths.fonts / "themer-alpha" / "MonaSans"
+        old.parent.mkdir(parents=True)
+        Path(entry["spec"]["dest"]).rename(old)
+        self.ledger.drop(entry["id"])
+        entry["spec"]["dest"], entry["id"] = str(old), f"link:{old}"
+        self.ledger.put(entry)
+        links = self.font_links()
+        self.apply("beta")
+        self.assertEqual(self.font_links(), links)
+
+    def test_another_version_gets_a_link_of_its_own(self):
+        """The running shell still draws with the old file: its name can't lead to the new one."""
+        self.two_profiles("Mona-1", "Mona-2")
+        self.apply("alpha")
+        [old] = self.font_links()
+        self.apply("beta")
+        [new] = self.font_links()
+        self.assertNotEqual(old, new)
+
     def test_font_files_say_who_uses_them(self):
         self.profile(FONTS + '[[font]]\nfamily = "Mona Sans"\nsource = "local:f"\n'
                              '[[font]]\nfamily = "Unused"\nsource = "local:g"\n')

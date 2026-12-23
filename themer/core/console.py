@@ -20,8 +20,14 @@ class Console:
     def paint(self, text: str, style: str) -> str:
         return f"\033[{_COLORS[style]}m{text}\033[0m" if self.color else text
 
-    def _out(self, text: str) -> None:
-        print(text, file=self.stream)
+    def _out(self, text: str, stream=None) -> None:
+        try:
+            print(text, file=stream or self.stream)
+        except OSError:
+            pass            # nobody to tell: the terminal closed (or a pipe did). Not a reason to stop halfway
+
+    def _err(self, text: str) -> None:
+        self._out(text, sys.stderr if self.stream is sys.stdout else self.stream)
 
     def say(self, text: str = "") -> None:
         if not self.quiet:
@@ -46,10 +52,10 @@ class Console:
 
     def warn(self, text: str) -> None:
         self.warnings.append(text)
-        print(self.paint("! ", "warn") + text, file=sys.stderr if self.stream is sys.stdout else self.stream)
+        self._err(self.paint("! ", "warn") + text)
 
     def error(self, text: str) -> None:
-        print(self.paint("✗ ", "error") + text, file=sys.stderr if self.stream is sys.stdout else self.stream)
+        self._err(self.paint("✗ ", "error") + text)
 
     def table(self, rows: list[tuple], header: tuple | None = None) -> None:
         if self.quiet or not rows and not header:

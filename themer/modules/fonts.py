@@ -413,8 +413,14 @@ class Fonts(Module):
         return ops
 
     def _files(self, pc) -> list:
+        """A link per font, named after the font and its version, never after the profile: any
+        change in the fonts folder makes every open GTK app reload its fonts, and a terminal
+        that draws at that moment can crash (Ptyxis does). So profiles with the same fonts
+        share the links, and one that's there already stays where it is, whatever its name."""
         ops = []
-        base = pc.paths.fonts / f"themer-{pc.profile.id}"
+        base = pc.paths.fonts / "themer"
+        there = {e["spec"]["src"]: Path(e["spec"]["dest"]) for e in pc.ledger.ordered()
+                 if e["kind"] == "link" and pc.paths.fonts in Path(e["spec"]["dest"]).parents}
         for font in pc.profile.section("font", []):
             if "family" not in font or "source" not in font:
                 raise ManifestError("[[font]] needs family and source")
@@ -445,10 +451,12 @@ class Fonts(Module):
                     raise ManifestError(f"font {fam}: no files match {patterns}")
 
             built = pc.store.ensure("fonts", _slug(fam), key_of(pins_used, patterns), build)
-            ops += tag([LinkOp(built, base / _slug(fam), effects=("fonts",))], f"{AREA}/{fam}")
+            dest = there.get(str(built)) or base / f"{_slug(fam)}-{built.name[:8]}"
+            ops += tag([LinkOp(built, dest, effects=("fonts",))], f"{AREA}/{fam}")
         local = pc.profile.file("fonts")
         if local and local.is_dir():
-            ops += tag([LinkOp(local, base / "profile", effects=("fonts",))], f"{AREA}/files")
+            dest = there.get(str(local)) or base / f"files-{pc.profile.id}"
+            ops += tag([LinkOp(local, dest, effects=("fonts",))], f"{AREA}/files")
         return ops
 
     # --- facts for show / ui / doctor ----------------------------------------------------------

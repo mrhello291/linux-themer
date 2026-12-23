@@ -445,7 +445,7 @@ def unpicked(item: dict) -> bool:
     return item.get("pick") is not None and not item.get("on")
 
 
-KEPT_FONTS = HOME / ".local/share/fonts/themer-graphite"
+KEPT_FONTS = HOME / ".local/share/fonts/themer"
 KEPT_RULE = HOME / ".config/fontconfig/conf.d/99-themer-leaving.conf"
 KEPT_LOGIN = HOME / ".config/autostart/themer-leaving-fonts.desktop"
 

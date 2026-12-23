@@ -1,8 +1,9 @@
-"""Only one themer may change the desktop at a time."""
+"""Only one themer may change the desktop at a time, and it finishes what it started."""
 from __future__ import annotations
 
 import fcntl
 import os
+import signal
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,6 +22,19 @@ def state_lock(path: Path):
             raise LockedError("another themer is running (state is locked)") from None
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode())
-        yield
+        with _hangup_waits():
+            yield
     finally:
         os.close(fd)
+
+
+@contextmanager
+def _hangup_waits():
+    """A terminal that closes ends the programs in it (SIGHUP). Changing fonts can crash the very
+    terminal themer runs in, and half a look is worse than either whole one, so the signal waits
+    until the changes are done. Programs themer starts inherit this."""
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGHUP})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
