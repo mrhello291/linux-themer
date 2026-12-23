@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 /.sandbox/
 /build/
+
+# every profile is a repository of its own; Graphite, the example, comes along as a submodule
+/profiles/*
+!/profiles/graphite

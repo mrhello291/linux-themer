@@ -59,7 +59,8 @@ flowchart LR
 | Extensions renamed under a running shell | let go of first | sandbox O |
 | Settings | each key described; settings a look depends on explain themselves | sandbox A |
 | Pinned extensions | GNOME's own updater can't replace a pinned release; one it already replaced is put back | unit tests, a headless shell with a real update waiting |
-| Graphite Nova | a second look on top of Graphite, with extensions of its own | a headless shell: every panel, locking, switching off and on |
+| [Nova](https://github.com/mrhello291/nova) | a second look on top of Graphite, with extensions of its own | a headless shell: every panel, locking, switching off and on |
+| A repository per profile | Graphite is the one example that comes along; the rest is fetched, or cloned into `profiles/` | a headless shell: a desktop switched from the old folders to the new ones |
 | Profiles from anywhere | one resolver for every command; Profiles in `themer ui` | sandbox P |
 | Fonts after remove | kept until logout | sandbox I |
 
@@ -77,7 +78,7 @@ flowchart LR
 - **Per-key switches** inside a settings file, and reclaiming released items from
   `themer ui`
 - **A layered dconf database**: the theme's values as defaults instead of writes
-- **Two profiles sharing a `base`**, to prove it in practice (Graphite and Catppuccin Mocha share nothing yet)
+- **Two profiles sharing a `base`**, to prove it in practice (Nova builds on Graphite; no two profiles build on the same one yet)
 - **Root modules** (GDM, Plymouth) behind an explicit opt-in, after v1
 
 ## Not now

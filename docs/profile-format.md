@@ -17,6 +17,7 @@ extensions.gnome.org, settings.
 - [Descriptions](#descriptions)
 - [Scripts](#scripts)
 - [Pinning](#pinning)
+- [A repository of its own](#a-repository-of-its-own)
 - [Before you share it](#before-you-share-it)
 
 ## Your first profile in five minutes
@@ -176,7 +177,7 @@ id = "graphite"                   # default: the folder name (lowercase, digits,
 version = "1.0.0"
 description = "…"
 gnome-shell = ["50"]              # major versions it's made for (doctor warns otherwise)
-extends = ["base"]                # profiles whose layers sit underneath this one
+extends = ["base"]                # profiles whose layers sit underneath this one: found next to it, or on the search path
 license = "GPL-3.0-or-later"
 homepage = "https://…"
 ```
@@ -252,14 +253,14 @@ theme and the CSS made for it are one item. The theme itself comes from the
 system (list it in `[requires] gtk-themes`), or from the profile: a GNOME theme
 folder holds both `gnome-shell/` and `gtk-3.0/`, so a `gtk-3.0/` folder in a shell
 theme's folder is a GTK 3 theme of the same name once that folder is linked to
-`~/.themes/<Name>`. Catppuccin Mocha ships its GTK 3 theme this way
+`~/.themes/<Name>`. With a theme named Dusk that looks like this
 ([why](design-decisions.md#a-gtk-3-theme-can-ride-in-a-shell-theme-folder)):
 
 ```
-shell/Catppuccin-Mocha/
+shell/Dusk/
   gnome-shell/gnome-shell.css      the shell theme
-  gtk-3.0/gtk.css                  the GTK 3 theme Catppuccin-Mocha
-gtk-3.0/settings.ini               gtk-theme-name=Catppuccin-Mocha
+  gtk-3.0/gtk.css                  the GTK 3 theme Dusk
+gtk-3.0/settings.ini               gtk-theme-name=Dusk
 ```
 
 ```toml
@@ -762,6 +763,25 @@ extensions.gnome.org tag and sha256), download hashes and git commits. A downloa
 with neither a `sha256` in theme.toml nor an entry in the lock still works, but
 themer warns that it isn't pinned. `themer update` moves extensions to their newest
 release for the running GNOME and re-applies; `themer lock --update` re-pins.
+
+## A repository of its own
+
+Keep a profile in its own git repository, with `theme.toml` at the top. That's all
+`themer add <git URL>` needs, and its history is only about the look.
+
+```console
+$ themer new my-look --in ~/linux-themer/profiles      # or any folder
+$ cd ~/linux-themer/profiles/my-look && git init
+```
+
+- **Where:** themer's clone ignores everything in `profiles/` but Graphite, so a repository
+  in there never gets mixed up with themer's. `themer path add` makes any other folder as good.
+- **`id`:** set it in `[theme]` when the repository has another name than the profile. themer
+  names what it fetches after the id: `nova` becomes `nova`.
+- **Pictures, notes and tools:** `images/`, `docs/` and `dev/` are fine names. themer only
+  reads the folders it knows.
+- **Built on another profile?** Say in the README where to get that one. themer looks for it
+  next to yours and on the search path, and doesn't download it by itself.
 
 ## Before you share it
 

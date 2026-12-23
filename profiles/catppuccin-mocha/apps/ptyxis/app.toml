@@ -1,4 +1,0 @@
-# Ptyxis, the terminal
-name = "Ptyxis"
-description = "The terminal in Catppuccin Mocha, Ptyxis's own built-in palette"
-id = ["org.gnome.Ptyxis"]

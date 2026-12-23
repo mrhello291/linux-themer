@@ -9,7 +9,7 @@ puts back exactly what you had, even after the profile folder is gone.
 
 ![The Graphite profile on GNOME 50: Files, Text Editor and a terminal on frosted glass, with the clear-glass dock and top bar](docs/images/graphite-desktop.webp)
 
-<sub>**Graphite**, the profile that ships with themer: neutral greys on frosted glass, one slate accent everywhere, and a top bar and dock of clear glass that let the wallpaper through. More in [its gallery](profiles/graphite/README.md#the-look).</sub>
+<sub>**Graphite**, the example profile that comes with themer: neutral greys on frosted glass, one slate accent everywhere, and a top bar and dock of clear glass that let the wallpaper through. More in [its gallery](https://github.com/mrhello291/graphite#the-look).</sub>
 
 ```mermaid
 flowchart LR
@@ -314,11 +314,16 @@ A few that shape everything:
 
 ## Profiles
 
-| profile | |
-|---|---|
-| [graphite](profiles/graphite) | neutral graphite shell and apps on light frosted glass, slate accent (GNOME 50) · [gallery](profiles/graphite/README.md#the-look) |
-| [graphite-nova](profiles/graphite-nova) | Graphite taken further: cooler glass, a notch, desktop widgets, a side deck, a radial menu, a power screen and a shortcut sheet (GNOME 50) · [what it costs](profiles/graphite-nova/README.md#what-it-costs) |
-| [catppuccin-mocha](profiles/catppuccin-mocha) | Catppuccin's Mocha flavour, mauve accent: GNOME's own shell stylesheet and adw-gtk3 recoloured, Colloid icons, Catppuccin's cursors (GNOME 50, unofficial) · [gallery](profiles/catppuccin-mocha/README.md#the-look) |
+Every profile is a git repository of its own. Yours is too, if you make one: git ignores
+what's in this repository's `profiles/` folder, except for Graphite, the example.
+([why](docs/design-decisions.md#every-profile-is-its-own-repository))
+
+| profile | get it with | |
+|---|---|---|
+| [**Graphite**](https://github.com/mrhello291/graphite) | comes along | the example: neutral graphite shell and apps on light frosted glass, slate accent (GNOME 50) · [gallery](https://github.com/mrhello291/graphite#the-look) |
+| [**Nova**](https://github.com/mrhello291/nova) | `themer add https://github.com/mrhello291/nova` | Graphite taken further: cooler glass, a notch, desktop widgets, a side deck, a radial menu, a power screen and a shortcut sheet (GNOME 50) · [what it costs](https://github.com/mrhello291/nova#what-it-costs) |
+
+`themer new my-look` starts one of your own. → [Writing a profile](docs/profile-format.md)
 
 ## Requirements
 

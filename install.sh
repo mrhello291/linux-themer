@@ -6,7 +6,8 @@
 #
 # The engine is copied out of the clone so `themer remove` keeps working even
 # after the clone is deleted. `themer` goes in ~/.local/bin, and this clone's
-# profiles/ folder is added to the profile search path.
+# profiles/ folder is added to the profile search path. Graphite, the example in
+# it, is a repository of its own (a git submodule): it's fetched when it's missing.
 # Undo with: themer self-uninstall
 set -euo pipefail
 
@@ -47,6 +48,14 @@ echo "command  $BIN/themer"
 
 "$BIN/themer" -q path add "$REPO/profiles"
 echo "profiles $REPO/profiles"
+if [[ ! -f "$REPO/profiles/graphite/theme.toml" ]]; then      # a plain git clone leaves it empty
+  if [[ -e "$REPO/.git" ]] && command -v git >/dev/null \
+      && git -C "$REPO" submodule --quiet update --init profiles/graphite; then
+    echo "example  $REPO/profiles/graphite"
+  else
+    echo "example  Graphite isn't here yet. Get it with: themer add https://github.com/mrhello291/graphite"
+  fi
+fi
 
 case ":$PATH:" in
   *":$BIN:"*) ;;

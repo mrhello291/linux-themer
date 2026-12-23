@@ -187,6 +187,17 @@ def add_extensions(manifest: dict, uuids: list[str]) -> dict:
     return {**manifest, "extension": exts}
 
 
+def _base(root: Path, parent: str, paths: Paths, config: dict) -> Path:
+    """The folder of a profile that root extends: the one next to it, or on the search path."""
+    if (root.parent / parent / MANIFEST).is_file():
+        return (root.parent / parent).resolve()
+    try:
+        return locate(parent, paths, config)
+    except ManifestError:
+        raise ManifestError(f"{root.name} builds on the profile {parent!r}, which isn't here: get that one too "
+                            f"(`themer add <its git URL>`), or put it next to {root.name}") from None
+
+
 def _load_chain(root: Path, paths: Paths, config: dict, stack: list[str]):
     if str(root) in stack:
         raise ManifestError("profiles extend each other in a loop: " + " → ".join(stack + [str(root)]))
@@ -194,8 +205,7 @@ def _load_chain(root: Path, paths: Paths, config: dict, stack: list[str]):
     schema.validate(data, root / MANIFEST)
     manifest, layers, lock = {}, [], {}
     for parent in data.get("theme", {}).get("extends", []):
-        base_root = locate(parent, paths, config) if not (root.parent / parent / MANIFEST).is_file() \
-            else (root.parent / parent).resolve()
+        base_root = _base(root, parent, paths, config)
         m, l, k = _load_chain(base_root, paths, config, stack + [str(root)])
         base_theme = m.pop("theme", {})
         manifest = merge(manifest, m)

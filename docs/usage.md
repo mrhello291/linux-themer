@@ -31,6 +31,11 @@ refuses to run as root (themer changes your own desktop). It puts `themer` in
 `~/.local/bin` and adds the clone's `profiles/` to the folders themer searches
 (`themer path list`). Nothing comes from pip.
 
+One profile comes along: **Graphite**, the example. It's a repository of its own, so
+`install.sh` fetches it into `profiles/graphite` when a plain `git clone` left that folder
+empty. Other profiles are repositories too: `themer add <git URL>`, or clone them into
+`profiles/`, which git ignores. ([why](design-decisions.md#every-profile-is-its-own-repository))
+
 > **Why copy the engine?** If `themer` ran from the clone, deleting the clone
 > would delete the only thing that can take the theme off again.
 > ([decision](design-decisions.md#the-engine-lives-outside-the-clone))

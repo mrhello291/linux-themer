@@ -42,7 +42,7 @@ flowchart LR
 $ python3 -m unittest discover -s tests/unit -t .
 ```
 
-They use a temporary HOME and an in-memory dconf, and never start or signal a
+They need no profile: they make their own. They use a temporary HOME and an in-memory dconf, and never start or signal a
 process (`Context.effects = False`). ([why that matters](design-decisions.md#effects-stay-in-our-session))
 
 | file | covers |
@@ -70,6 +70,8 @@ $ tests/sandbox/run.sh                       # graphite, with a live headless GN
 $ tests/sandbox/run.sh graphite --quick      # skip the live-shell phases (B, G, H, I, J, O)
 $ tests/sandbox/run.sh graphite --only=F,J   # A (installs themer), just these, then D
 ```
+
+It needs Graphite in `profiles/graphite` (`git submodule update --init`).
 
 ### How it's isolated
 
@@ -176,10 +178,13 @@ is installed there, linked to the checkout, on first use.
 ## Screenshots and the demo video
 
 ```console
-$ tests/sandbox/showcase/showcase.sh shots --docs   # the README's screenshots, into docs/images/
+$ tests/sandbox/showcase/showcase.sh shots --docs   # the README's screenshots, and Graphite's own gallery
 $ tests/sandbox/showcase/showcase.sh video          # the demo: apply, log out, delete the folder, remove
 $ tests/sandbox/showcase/showcase.sh all --profile <id>   # both, for another profile in profiles/
 ```
+
+`--docs` writes a profile's pictures into its own `images/` folder. The three in themer's README
+(`docs/images/`) come from Graphite, and only change with it.
 
 Every picture in the docs comes from this, never from a real desktop
 ([why](design-decisions.md#screenshots-come-from-a-sandbox)). It's the sandbox again,

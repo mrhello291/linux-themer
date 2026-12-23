@@ -7,7 +7,8 @@
 #   tests/sandbox/showcase/showcase.sh video            apply, log out, delete the folder, remove
 #   tests/sandbox/showcase/showcase.sh all [--docs]
 #   --profile <id>   another profile in profiles/ (default: graphite)
-#   --docs           also write the screenshots as WebP into docs/images/
+#   --docs           also write them as WebP: the profile's into its own images/, and with
+#                    Graphite the three in themer's README into docs/images/
 #
 # Output goes to .sandbox/showcase-shots/: full-size PNGs and themer-demo.mp4.
 # Needs ffmpeg, and the apps in the scenes: Files, Text Editor, Ptyxis.
@@ -220,15 +221,20 @@ shots() {
   crop themer-ui 1560:880:180:80
   if (( DOCS )); then
     local f
-    for f in "$PROFILE-desktop" "$PROFILE-quick-settings" "$PROFILE-calendar" "$PROFILE-overview" \
-             "$PROFILE-app-grid" "$PROFILE-lock-screen" stock-ubuntu themer-ui; do
-      ffmpeg -v error -y -i "$SHOTS/$f.png" -c:v libwebp -quality 82 -compression_level 6 "$REPO/docs/images/$f.webp"
+    mkdir -p "$PROF/images"
+    for f in desktop quick-settings calendar overview app-grid lock-screen; do
+      webp "$PROFILE-$f" "$PROF/images/$f.webp"
     done
-    echo "wrote docs/images/*.webp"
+    echo "wrote ${PROF#"$REPO/"}/images/*.webp"
+    if [[ $PROFILE == graphite ]]; then
+      for f in graphite-desktop stock-ubuntu themer-ui; do webp "$f" "$REPO/docs/images/$f.webp"; done
+      echo "wrote docs/images/*.webp"
+    fi
   fi
   echo "screenshots in $SHOTS"
 }
 
+webp() { ffmpeg -v error -y -i "$SHOTS/$1.png" -c:v libwebp -quality 82 -compression_level 6 "$2"; }
 crop() { ffmpeg -v error -y -i "$SHOTS/$1.png" -vf "crop=$2" "$RUN/crop.png" && mv "$RUN/crop.png" "$SHOTS/$1.png"; }
 
 # --- the video ------------------------------------------------------------------------------
@@ -260,7 +266,7 @@ video() {
   rm -rf "$HOME/themes" "$RUN"/take*.mp4
   mkdir -p "$HOME/themes"
   cp -r "$PROF" "$HOME/themes/$PROFILE"
-  rm -rf "$HOME/themes/$PROFILE/dev"
+  rm -rf "$HOME/themes/$PROFILE"/{.git,build,dev,docs,images}      # what a profile needs none of
   dconf write /org/gnome/Ptyxis/use-system-font false
   dconf write /org/gnome/Ptyxis/font-name "'Ubuntu Sans Mono 15'"   # not "Monospace": profiles remap it
 

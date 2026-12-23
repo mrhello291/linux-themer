@@ -56,6 +56,18 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([e["uuid"] for e in p.section("extension", [])], ["one@x", "three@x"])
         self.assertEqual(p.layers, [self.pdir / "base", self.pdir / "child"])
 
+    def test_extends_a_profile_from_another_folder(self):
+        write(self.tmp / "own" / "mine" / "theme.toml", '[theme]\nname = "Mine"\nextends = ["base"]\n')
+        p = loader.load(str(self.tmp / "own" / "mine"), self.paths, self.config)
+        self.assertEqual(p.layers, [self.pdir / "base", self.tmp / "own" / "mine"])
+
+    def test_missing_base_says_who_needs_it(self):
+        write(self.pdir / "alone" / "theme.toml", '[theme]\nname = "Alone"\nextends = ["gone"]\n')
+        with self.assertRaises(ManifestError) as e:
+            loader.load("alone", self.paths, self.config)
+        self.assertIn("alone builds on the profile 'gone'", str(e.exception))
+        self.assertIn("themer add", str(e.exception))
+
     def test_files_last_layer_wins(self):
         p = loader.load("child", self.paths, self.config)
         files = p.files("shell")

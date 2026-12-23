@@ -71,7 +71,7 @@ area.
 
 ```console
 $ themer shortcuts
-Shortcuts in Graphite Nova
+Shortcuts in Nova
   Side deck       Super+C        toggle-deck
   Power screen    Super+Shift+E  toggle-power  ! also "Power Off" (your own shortcut)
   Shortcut sheet  off            toggle-keys
@@ -171,10 +171,10 @@ Added by you · in your overlay
 
 | row | what it does |
 |---|---|
-| **GTK 3 apps** | the profile's `gtk-3.0/gtk.css` and its GTK 3 theme (Graphite: Yaru-sage-dark), switched together because the CSS was made for that theme. The theme comes from the system, or from the profile's shell theme folder (Catppuccin Mocha: `shell/Catppuccin-Mocha/gtk-3.0/`) |
+| **GTK 3 apps** | the profile's `gtk-3.0/gtk.css` and its GTK 3 theme (Graphite: Yaru-sage-dark), switched together because the CSS was made for that theme. The theme comes from the system, or from the profile's shell theme folder (`shell/<Name>/gtk-3.0/`) |
 | **GTK 4 / libadwaita apps** | `gtk-4.0/gtk.css`; also the titlebars of X11 apps |
 | **Qt apps** | `qt/`: Graphite runs Qt apps through XWayland so their titlebars match |
-| **more for every app** | a folder in `apps/` that isn't about one app: Graphite Nova's vertical tabs, a file and a session variable behind one switch |
+| **more for every app** | a folder in `apps/` that isn't about one app: [Nova](https://github.com/mrhello291/nova)'s vertical tabs, a file and a session variable behind one switch |
 | **Flatpak apps** | lets every Flatpak read the theme's files (read-only) |
 | **Snap apps** | a check, ` i `: what reaches snaps. Snaps can't read `~/.local/share/icons`, so Graphite's icons and pointer don't reach inside their windows |
 | **a single app** | one app's settings, config files and script, in `apps/<name>/` |
