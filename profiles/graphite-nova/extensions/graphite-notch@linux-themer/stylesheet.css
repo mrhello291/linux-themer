@@ -6,7 +6,7 @@
 
 /* -- In the bar --------------------------------------------------------
    Nothing in it has a box of its own: the glass itself lights up under the pointer,
-   a whole part at a time (bar.js, _shine). */
+   over what a click there would hit (bar.js, _shine). */
 
 /* as tall as the glass (HEIGHT in bar.js), so a button reaches up to the edge of the screen */
 #panel.nova-ink-bar {

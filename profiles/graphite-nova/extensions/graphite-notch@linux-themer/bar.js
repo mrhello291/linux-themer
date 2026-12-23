@@ -148,7 +148,10 @@ export class Bar {
 
         for (const part of this.parts) {
             part.drop.moved = () => this._carry(part);
-            part.box.connectObject('notify::allocation', () => this._measure(part), this);
+            part.box.connectObject('notify::allocation', () => {
+                this._measure(part);
+                this._shine();          // the button under the pointer may have moved
+            }, this);
         }
         this._sensors = Object.fromEntries(this.parts.map(part => {
             const sensor = new Clutter.Actor({name: `nova-touch-${part.name}`, reactive: true});
@@ -199,7 +202,8 @@ export class Bar {
         global.stage.connectObject('notify::key-focus', () => {
             if (!this.parts.some(part => part.holds.has('focus')))
                 return;
-            if (!panel.contains(global.stage.key_focus))
+            const focus = global.stage.key_focus;
+            if (!focus || !panel.contains(focus))
                 this._holdAll('focus', false);
             this._shine();
         }, this);
@@ -366,20 +370,36 @@ export class Bar {
         box.set({opacity: Math.round(255 * opacity), translation_y: this.rest + drop.bottom.value - HEIGHT});
     }
 
-    // The part the pointer or the keyboard is on lights up, all of it: a box around one thing in
-    // it would only look lost there. With something hanging from a part the two are one piece,
-    // and it stays as it is.
+    // What the pointer or the keyboard is on lights up: in the corners one button, as far as it
+    // takes clicks, and the whole of the notch, which is one thing. It's the glass that gets
+    // lighter, from the top edge down, and not a box around an icon. With something hanging from
+    // a part the two are one piece, and it stays as it is.
     _shine() {
         const [x, y] = global.get_pointer(), focus = global.stage.key_focus;
+        const keys = part => part.holds.has('focus') && focus;
         const lit = this.monitor && this.parts.find(part => part.out &&
             !part.holds.has('menu') && !part.holds.has('media') && !(part === this.centre && this._guest) &&
-            (part.holds.has('focus') && focus ? part.box.contains(focus) : this._on(part, x, y)));
-        if (!lit) {
-            this._liquid.shine(null);
-            return;
-        }
-        const {middle, width} = this._shape(lit);
-        this._liquid.shine({from: middle - width / 2 - 30, to: middle + width / 2 + 30}, HEIGHT);
+            (keys(part) ? part.box.contains(focus) : this._on(part, x, y)));
+        const place = lit && this._stretch(lit, keys(lit) ? button => button.contains(focus) : x);
+        this._liquid.shine(place || null, HEIGHT);
+    }
+
+    // The stretch of a part's glass that belongs to one of its buttons: half way to the next one
+    // on either side, and to the end of the glass where there's none
+    _stretch(part, which) {
+        const {middle, width} = this._shape(part);
+        const all = {from: middle - width / 2 - 30, to: middle + width / 2 + 30};
+        if (part === this.centre)
+            return all;
+        const buttons = this._buttons(part);
+        const at = typeof which === 'function' ? buttons.findIndex(({button}) => which(button)) : this._closest(buttons, which);
+        if (at < 0)
+            return null;
+        const {left, right} = buttons[at], {x} = this.monitor, before = buttons[at - 1], after = buttons[at + 1];
+        return {
+            from: before ? (before.right + left) / 2 - x : all.from,
+            to: after ? (right + after.left) / 2 - x : all.to,
+        };
     }
 
     _on(part, x, y) {
@@ -424,19 +444,30 @@ export class Bar {
         }
     }
 
+    // The buttons on a part, from left to right
+    _buttons(part) {
+        return part.box.get_children().map(container => container.child)
+            .filter(button => button?.reactive && button.mapped && button.width > 0)
+            .map(button => {
+                const [left] = button.get_transformed_position();
+                return {button, left, right: left + button.width};
+            })
+            .sort((a, b) => a.left - b.left);
+    }
+
+    // The one at a place, or the nearest. On the pixel two of them share, a click may go to either
+    _closest(buttons, x) {
+        const off = ({left, right}) => Math.max(left - x, x - right, 0);
+        return buttons.reduce((best, button, i) => best < 0 || off(button) <= off(buttons[best]) ? i : best, -1);
+    }
+
     // What's on a part's glass but not on a button is meant for the nearest one: right in the
     // corner of the screen, or above them while the glass still wobbles
     _nearest(part, event) {
         if (!part.out || part === this.centre && this._guest)
             return null;
-        const [x] = event.get_coords();
-        const off = button => {
-            const [left] = button.get_transformed_position();
-            return Math.max(left - x, x - left - button.width, 0);
-        };
-        return part.box.get_children().map(container => container.child)
-            .filter(child => child?.reactive && child.mapped && child.width > 0)
-            .sort((a, b) => off(a) - off(b))[0] ?? null;
+        const buttons = this._buttons(part);
+        return buttons[this._closest(buttons, event.get_coords()[0])]?.button ?? null;
     }
 
     _point(button) {

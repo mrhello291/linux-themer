@@ -811,13 +811,17 @@ in solid ink with a shadow and a lit lower edge looked like a sticker on top of 
 The wallpaper is blurred at a quarter of its size, which takes a sixteenth of the memory
 and looks the same.
 
-### A part lights up as a whole
+### The glass lights up where a click would land
 
-**Decision.** Under the pointer the whole part of the bar gets lighter, and the one thing the
-pointer is on gets brighter text. GNOME's box around each button is gone.
+**Decision.** Under the pointer the glass itself gets lighter, from the top edge down: in the
+corners over the one button the pointer is on, in the notch all of it. The light slides from one
+button to the next, and its text gets brighter. GNOME's box around each button is gone.
 
 **Why.** Small boxes inside a rounded shape never line up with it, and they made the clock
-and the icons look placed on the notch instead of being part of it.
+and the icons look placed on the notch instead of being part of it. At first a corner lit up as
+a whole too. But it holds separate things (tray icons, the clipboard, quick settings), and with
+all of them lit nothing said which one a click would open. The light ends where the clicks do,
+half way between two buttons, and at the end of the glass in the corner itself.
 
 ### The outer parts belong to the corners
 
