@@ -30,12 +30,14 @@ Everything Graphite has, and:
 | **Notch** (`graphite-notch`) | the top bar as three shapes of frosted glass that come when you're near and move like a liquid ([below](#the-notch)) |
 | **Desktop** (`nova-widgets`) | a clock, the date and your next event; what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it |
 | **Panels** | `nova-deck`, `nova-radial`, `nova-power`, `nova-keys`, as above |
+| **Tabs** (`tabs.conf`) | Files, Text Editor, Ptyxis and other GTK 4 apps have their tabs in a vertical list that stays hidden in the window's right edge ([below](#the-tabs)) |
 | **Motion** (`nova-motion`) | windows open and close with a short lift. Minimising is left alone |
 | **Text Editor** | GNOME's dark syntax colours on Nova's window colour |
 | **Terminal** | a slate palette for Ptyxis, and a prompt, greeting, btop, bat and `ls` to match ([below](#the-terminal)) |
 
-Each part is an extension of its own: switch one off with Space in `themer ui`,
-or `themer disable extensions/nova-widgets@linux-themer --apply`.
+Nearly every part is an extension of its own: switch one off with Space in `themer ui`,
+or `themer disable extensions/nova-widgets@linux-themer --apply`. The tabs are
+`env/tabs.conf`, under Environment.
 
 Desktop Icons is kept off while Nova is applied. Its window covers the whole
 desktop and would take the clicks meant for the widgets.
@@ -59,6 +61,27 @@ Quick settings, the calendar and tray menus pour out of the part they belong to.
 Notifications drip from the edge and settle below it: hover to open one up. With animations
 switched off in GNOME's settings nothing moves: everything fades.
 
+## The tabs
+
+An app with one tab shows nothing. From the second one on, there's a short dash per tab
+in the middle of the window's right edge, the brightest for the tab you're on.
+
+| do this | to |
+|---|---|
+| move the pointer to the dashes | open the list: it flows out of the edge, and back when you leave |
+| click, middle-click, right-click a tab | switch to it, close it, open the app's own tab menu |
+| drag a tab up or down | move it |
+| hold files over the dashes, then over a tab | drop them there, or wait and the tab opens |
+| use the app's shortcuts, such as `Ctrl+PageDown` | switch as always; the list shows for a second so you see where you are |
+
+It works in every app with libadwaita's tab bar. GNOME Terminal and gedit still use GTK 3
+and keep their own tabs, and so do browsers. Apps pick it up when they start, after the
+first login with Nova. `NOVA_TABS=0 nautilus` starts one without it.
+
+Unlike the rest of Nova this is compiled code, for 64-bit Intel and AMD processors. Its source
+is [`dev/tabs/nova-tabs.c`](dev/tabs/nova-tabs.c). On anything else, build it with
+`dev/tabs/build.sh` or switch `env/tabs.conf` off.
+
 ## What it costs
 
 Measured in themer's sandbox (GNOME Shell 50.1, 1920x1200), next to Graphite:
@@ -74,6 +97,9 @@ Measured in themer's sandbox (GNOME Shell 50.1, 1920x1200), next to Graphite:
 The notch's ink adds nothing measurable at rest or with music. While it moves, for about a
 second each time, it works harder than GNOME's own fade: opening one menu after another
 without a pause took 50% of one CPU core instead of 29%.
+
+The tabs add no measurable memory to an app (42.1 MB for Ptyxis either way), and nothing
+runs while the list is hidden.
 
 The deck reads the system only while it's open. The rings read it every four
 seconds, and not while a window is over them.

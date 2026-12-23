@@ -790,6 +790,46 @@ going there is nearly always meant for the tabs.
 **Why.** Easing redraws the top bar at the screen's full rate for as long as music
 plays. Stepping keeps the shell at about 2% CPU meanwhile.
 
+### The tabs are a module inside the app
+
+**Decision.** Nova's vertical tabs are a small compiled module that GTK 4 loads into each app,
+found through `GTK_PATH` in `env/tabs.conf`. It collapses the app's tab bar and lays its own list
+over the pages. The app keeps its tab bar and its tabs, and every click goes through libadwaita's
+public functions.
+
+**Why.** libadwaita places tabs side by side in code, so CSS can hide the bar but not turn it.
+The other ways in were worse. Replacing libadwaita's or the app's interface files breaks with an
+update, and then the app doesn't start. A shell extension can't see an app's tabs. The public
+functions keep working for as long as there is a libadwaita 1. GTK reads the folder in GTK 4 apps
+only, unlike `LD_PRELOAD`, which reaches every program. If anything the module needs is missing,
+it leaves the app alone.
+
+**Trade-off.** It's the one part of a profile that's compiled, so the built file is in the
+repository, for x86-64 only. `dev/tabs/build.sh` makes the same bytes again from the source with
+the same compiler. A mistake in it would crash the file manager, so changes are tested with real
+pointer events under AddressSanitizer.
+
+### Hidden tabs still say where you are
+
+**Decision.** The tabs hide in the middle of the window's right edge, behind a dash per tab. They
+open after the pointer has been there for a moment, never while a button is held. Switching or
+opening a tab from the keyboard shows them for a second, and that glimpse takes no clicks.
+
+**Why.** The left edge is where text starts and where Files has its sidebar. The right edge has
+the scrollbar, whose handle is mostly at the top in a document and at the bottom in a terminal, so
+the middle is free most often. With no tab bar at all, nothing would tell which tab `Ctrl+PageDown`
+went to.
+
+Each tab reaches to the edge of the window and to the next tab, though it's drawn smaller. The
+pointer is at the very edge when the list opens, and a click there has to count.
+
+### The glass in an app cuts the page out
+
+**Decision.** Where the tab list lies, the page itself isn't drawn, only its blurred copy.
+
+**Why.** Graphite's Files window is see-through. Drawing the blur on top left the sharp file names
+showing underneath it.
+
 ### The terminal part is one line you add
 
 **Decision.** Nova ships `~/.config/graphite-nova/terminal.bash` and asks you to
