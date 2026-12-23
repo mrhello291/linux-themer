@@ -184,12 +184,14 @@ flowchart LR
 
 
 - **extensions before dconf**: settings need the extension's schema installed
+- **shortcuts and widgets before dconf**: they claim the keys they set, so a settings file that also
+  has one doesn't set it a second time
 - **icons before launchers**: the launcher fix needs the icon names
 - **scripts late**: they may use anything the others set up
 - **requires last**: it checks what the others produced (the icon theme it built)
 
 `themer show` lists areas in another order (`AREAS` in `themer/modules/__init__.py`),
-the one people think in: Extensions, Shell, Apps, Icons, Fonts, Wallpaper, Sounds,
+the one people think in: Extensions, Shortcuts, Widgets, Shell, Apps, Icons, Fonts, Wallpaper, Sounds,
 Settings, Environment, Home files, Launchers, Scripts, Requirements.
 
 Every op has an **id** (what it owns, such as `link:~/.config/gtk-4.0/gtk.css`)
@@ -449,6 +451,8 @@ The details, with real output, are in [extensions.md](extensions.md).
 | module | profile input | what it produces |
 |---|---|---|
 | `extensions` | `[[extension]]`, `extensions/<uuid>/`, `extensions.d/` | installs (store + link) or reuses your copy, enables via list items, keeps conflicting ones off, writes settings |
+| `shortcuts` | the `schemas/` of the extensions it ships; overlay `[shortcuts]` | a dconf write per shortcut that isn't as it comes; an empty list for one that's off |
+| `widgets` | `[[widget]]`; overlay `[cities]` | `false` for a widget that's off; the list of cities |
 | `shell` | `shell/<Name>/` | a `~/.themes/<Name>` link per theme; User Themes' name set to the pick |
 | `icons` | `[[icons.pack]]`, `icons/packs/`, `icons/cursors/`, `icons/overrides/`, `icons/aliases.txt`; overlay `[order]`, `[prefer]` | packs built into the store; one generated theme of links to each icon's winner; `icon-theme`; the picked pointer and `cursor-theme` |
 | `fonts` | `[[font]]`, `fonts/`, `[fonts]`, `fontconfig/` | font files linked into `~/.local/share/fonts/themer-<id>`; each role's font, size and smoothing as dconf keys; `61-themer-fonts.conf`, one `62-themer-fallback-NN-*.conf` per fallback, the profile's rules as `60-themer-*.conf` |
@@ -458,7 +462,7 @@ The details, with real output, are in [extensions.md](extensions.md).
 | `launchers` | `launchers/`, `[launchers]` | launchers linked into `~/.local/share/applications` and `~/.config/autostart`; marked copies of system launchers to hide one or fix its icon; `favorite-apps` |
 | `wallpaper` | `wallpapers/`, `[wallpaper]`; overlay `[choose] wallpaper` | the pick's `picture-uri`, `picture-uri-dark`, `picture-options`; `gnome-background-properties/themer-<id>.xml` for GNOME Settings |
 | `sounds` | `sounds/<Name>/`, `[sounds]`; overlay `[choose]` | one built theme `~/.local/share/sounds/themer-<id>/` from each event's pick; `theme-name` |
-| `apps` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]`, `qt/`, `[flatpak]`, `apps/<name>/` | `gtk.css` (link, or an inlined block), `settings.ini` keys, `gtk-theme`; Flatpak overrides; per app: settings, `environment.d`, `config/` linked or copied into its sandbox, its script; the snap check |
+| `apps` | `gtk-3.0/`, `gtk-4.0/`, `[gtk]`, `qt/`, `[flatpak]`, `apps/<name>/` | `gtk.css` (link, or an inlined block), `settings.ini` keys, `gtk-theme`; Flatpak overrides; per app: settings, `environment.d`, `config/` linked or copied into its sandbox, `home/` linked, its script; the snap check |
 | `scripts` | `scripts/<name>/` | a `run` op, with consent |
 | `requires` | `[requires]` | checks only: GTK/icon/cursor themes, commands, fonts, GNOME version; `settings` the look depends on |
 

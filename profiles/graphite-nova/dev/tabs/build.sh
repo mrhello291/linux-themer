@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build libnova-tabs.so from nova-tabs.c, into home/. Needs gcc and GTK's headers:
+# Build libnova-tabs.so from nova-tabs.c, into apps/vertical-tabs/. Needs gcc and GTK's headers:
 #   sudo apt install libgtk-4-dev
 # or, without root, SYSROOT=<folder> with the -dev packages unpacked in it (apt-get download, dpkg-deb -x).
 # CFLAGS and OUT can be set too, for a build to test with.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-out=${OUT:-$here/../../home/.local/lib/graphite-nova/gtk/4.0.0/immodules}
+out=${OUT:-$here/../../apps/vertical-tabs/home/.local/lib/graphite-nova/gtk/4.0.0/immodules}
 arch=$(gcc -print-multiarch) inc=${SYSROOT:-}/usr/include lib=/usr/lib/$arch
 [[ -d $inc/gtk-4.0 ]] || { echo "GTK 4's headers aren't in $inc: see the top of this script" >&2; exit 1; }
 

@@ -1,6 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.nova-widgets" path="/org/gnome/shell/extensions/nova-widgets/">
+    <key name="show-clock" type="b">
+      <default>true</default>
+      <summary>Clock and date</summary>
+    </key>
+    <key name="show-event" type="b">
+      <default>true</default>
+      <summary>Next event, under the clock</summary>
+    </key>
+    <key name="show-weather" type="b">
+      <default>true</default>
+      <summary>Weather</summary>
+    </key>
+    <key name="show-music" type="b">
+      <default>true</default>
+      <summary>What's playing</summary>
+    </key>
+    <key name="show-rings" type="b">
+      <default>true</default>
+      <summary>CPU, memory and battery rings</summary>
+    </key>
     <key name="cities" type="a(sdd)">
       <default>[]</default>
       <summary>Weather: cities to show, each with its latitude and longitude. None, no weather</summary>

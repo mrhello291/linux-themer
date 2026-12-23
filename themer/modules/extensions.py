@@ -28,7 +28,7 @@ from themer.core.errors import ManifestError, SourceError
 from themer.core.fs import lock_tree
 from themer.manifest.toggles import Switch
 from themer.modules import choices
-from themer.modules.base import Finding, Item, Module
+from themer.modules.base import Finding, Item, Module, Status
 from themer.modules.common import (disable_extension, enable_extension, first_sentence,
                                    settings_owner, tag)
 from themer.ops.link import LinkOp
@@ -259,6 +259,12 @@ class Extensions(Module):
             out.append(Item(item_key(uuid), meta.get("name") or _title(uuid), desc, where,
                             group="installed", addable=True))
         return out
+
+    def status(self, pc, item, profile):
+        from themer.modules import shortcuts
+        mine = [s for s in shortcuts.shortcuts(pc.profile) if item.key == item_key(s.uuid) and s.value]
+        return Status(notes=[f"{s.title}: {shortcuts.shown(s.value)} (Shortcuts changes it)" for s in mine]) \
+            if mine else None
 
     def _install(self, pc, uuid: str, source: str, ext: dict, local_dirs: dict) -> list:
         dest = pc.paths.extensions / uuid

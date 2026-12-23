@@ -8,7 +8,7 @@
 // clock behind a list of files makes both hard to read.
 //
 // Cheap on purpose: the rings are read every few seconds and not at all while they're out
-// of sight, and nothing is animated while it's idle.
+// of sight, and nothing is animated while it's idle. A widget that's switched off isn't built.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -35,6 +35,7 @@ const SWAP_MS = 110;                // one city out, and the next one in
 const TOUCH = 8;                    // a window's edge may come this close before a widget steps back
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
+const SWITCHES = ['show-clock', 'show-event', 'show-weather', 'show-music', 'show-rings'];
 
 const Ring = GObject.registerClass(
 class NovaRing extends St.DrawingArea {
@@ -124,6 +125,13 @@ export default class NovaWidgets extends Extension {
         // overlap it can enable one twice: the first set of widgets would stay on screen
         if (this._layer)
             this.disable();
+        this._settings = this.getSettings();
+        this._settings.connectObject(...SWITCHES.flatMap(key => [`changed::${key}`, () => this._rebuildSoon()]), this);
+        this._build();
+    }
+
+    _build() {
+        const on = key => this._settings.get_boolean(key);
         this._layer = new St.Widget({
             name: 'novaWidgets',
             style_class: 'nova-widgets',
@@ -132,10 +140,16 @@ export default class NovaWidgets extends Extension {
         Main.layoutManager._backgroundGroup.add_child(this._layer);
 
         this._blocks = new Map();                           // widget → is a window over it?
-        this._buildClock();
-        this._buildWeather();
-        this._buildMedia();
-        this._buildRings();
+        this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        if (on('show-clock') || on('show-event'))
+            this._buildClock(on('show-clock'), on('show-event'));
+        if (on('show-weather'))
+            this._buildWeather();
+        if (on('show-music'))
+            this._buildMedia();
+        if (on('show-rings'))
+            this._buildRings();
+        this._watchTime();
 
         Main.layoutManager.connectObject('monitors-changed', () => this._place(), this);
         this._place();
@@ -143,6 +157,27 @@ export default class NovaWidgets extends Extension {
     }
 
     disable() {
+        if (this._rebuildId)
+            GLib.source_remove(this._rebuildId);
+        this._rebuildId = 0;
+        this._settings?.disconnectObject(this);
+        this._settings = null;
+        this._clear();
+    }
+
+    // several switches changed together are one new set of widgets
+    _rebuildSoon() {
+        if (this._rebuildId)
+            return;
+        this._rebuildId = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 60, () => {
+            this._rebuildId = 0;
+            this._clear();
+            this._build();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _clear() {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
@@ -158,6 +193,7 @@ export default class NovaWidgets extends Extension {
         this._events?.disconnectObject(this);
         dropEvents(this._events);
         this._events = null;
+        this._time = this._date = this._event = null;
         this._weather?.destroy();
         this._weather = null;
         this._showWeather = null;
@@ -239,17 +275,24 @@ export default class NovaWidgets extends Extension {
 
     // -- the clock, the date and the next event ---------------------------------------------
 
-    _buildClock() {
+    _buildClock(clock, event) {
         const box = new St.BoxLayout({
             style_class: 'nova-clock',
             orientation: Clutter.Orientation.VERTICAL,
             x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.START,
         });
-        this._time = new St.Label({style_class: 'nova-clock-time'});
-        this._date = new St.Label({style_class: 'nova-clock-date'});
-        // the time's line box is taller than its figures: close the gap (St clips on a negative margin)
-        this._date.translation_y = -14 * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        if (clock) {
+            this._time = new St.Label({style_class: 'nova-clock-time'});
+            this._date = new St.Label({style_class: 'nova-clock-date'});
+            // the time's line box is taller than its figures: close the gap (St clips on a negative margin)
+            this._date.translation_y = -14 * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            box.add_child(this._time);
+            box.add_child(this._date);
+        }
+        this._addBlock(box);
+        if (!event)
+            return;
         this._event = new St.BoxLayout({style_class: 'nova-event', visible: false,
             x_align: Clutter.ActorAlign.START});
         this._eventTime = new St.Label({style_class: 'nova-event-time', y_align: Clutter.ActorAlign.CENTER});
@@ -257,35 +300,43 @@ export default class NovaWidgets extends Extension {
         this._eventName.y_align = Clutter.ActorAlign.CENTER;
         this._event.add_child(this._eventTime);
         this._event.add_child(this._eventName);
-        box.add_child(this._time);
-        box.add_child(this._date);
         box.add_child(this._event);
-        this._addBlock(box);
-
-        this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
-        this._interface.connectObject('changed::clock-format', () => {
-            this._tick();
-            this._showWeather?.();
-        }, this);
-        this._clock = new GnomeDesktop.WallClock();         // also right after waking up
-        this._clock.connectObject('notify::clock', () => this._tick(), this);
         this._events = new Calendar.DBusEventSource();
         this._events.connectObject('changed', () => this._showNextEvent(), this);
+    }
+
+    // every minute, for the clock, the next event and the weather
+    _watchTime() {
+        this._shown = null;
+        this._clock = new GnomeDesktop.WallClock();         // also right after waking up
+        this._clock.connectObject('notify::clock', () => this._tick(), this);
+        this._interface.connectObject('changed::clock-format', () => {
+            this._shown = null;                             // 10:30 is written the same either way
+            this._tick();
+        }, this);
         this._tick();
+    }
+
+    get _h24() {
+        return this._interface.get_string('clock-format') === '24h';
     }
 
     _tick() {
         const now = GLib.DateTime.new_now_local();
-        const h24 = this._interface.get_string('clock-format') === '24h';
-        const time = now.format(h24 ? '%H:%M' : '%-I:%M');
-        if (this._time.text === time)
+        const time = now.format(this._h24 ? '%H:%M' : '%-I:%M');
+        if (this._shown === time)
             return;
-        this._time.text = time;
-        this._date.text = now.format('%A, %-d %B');
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        this._events.requestRange(today, new Date(today.getTime() + 2 * DAY));
-        this._showNextEvent();
+        this._shown = time;
+        if (this._time) {
+            this._time.text = time;
+            this._date.text = now.format('%A, %-d %B');
+        }
+        if (this._events) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            this._events.requestRange(today, new Date(today.getTime() + 2 * DAY));
+            this._showNextEvent();
+        }
         this._weather?.check();
         this._showWeather?.();
     }
@@ -299,10 +350,9 @@ export default class NovaWidgets extends Extension {
         if (!next)
             return;
         const wait = Math.ceil((next.date - now) / MINUTE);
-        const h24 = this._interface.get_string('clock-format') === '24h';
         this._eventTime.text = wait <= 0 ? 'Now'
             : wait < 60 ? `In ${wait} min`
-                : GLib.DateTime.new_from_unix_local(next.date.getTime() / 1000).format(h24 ? '%H:%M' : '%-I:%M %p');
+                : GLib.DateTime.new_from_unix_local(next.date.getTime() / 1000).format(this._h24 ? '%H:%M' : '%-I:%M %p');
         this._eventName.text = next.summary || 'Event';
     }
 
@@ -353,11 +403,11 @@ export default class NovaWidgets extends Extension {
 
         this._gweather = new Gio.Settings({schema_id: 'org.gnome.GWeather4'});
         this._gweather.connectObject('changed::temperature-unit', () => this._showWeather(), this);
-        this._weather = new Weather(this.getSettings(), () => this._showWeather());
+        this._weather = new Weather(this._settings, () => this._showWeather());
 
         const fill = (city, reading) => {
             const d = describe(reading, Date.now(), {
-                h24: this._interface.get_string('clock-format') === '24h',
+                h24: this._h24,
                 fahrenheit: this._gweather.get_string('temperature-unit') === 'fahrenheit',
             });
             icon.icon_name = d.icon;

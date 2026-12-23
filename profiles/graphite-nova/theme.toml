@@ -25,23 +25,23 @@ description = "On the wallpaper: a clock, the next event, the weather in your ci
 
 [[extension]]
 uuid = "nova-deck@linux-themer"
-description = "Super+C: system graphs, the apps using the most memory, timers, notes and the power mode"
+description = "A side deck: system graphs, the apps using the most memory, timers, notes and the power mode"
 
 [[extension]]
 uuid = "nova-radial@linux-themer"
-description = "Super+X: your pinned apps in a ring around the pointer, with quick actions inside it"
+description = "Your pinned apps in a ring around the pointer, with quick actions inside it"
 
 [[extension]]
 uuid = "nova-power@linux-themer"
-description = "Super+E: lock, suspend, log out, restart or power off, full screen"
+description = "Lock, suspend, log out, restart or power off, full screen"
 
 [[extension]]
 uuid = "nova-keys@linux-themer"
-description = "Super+/: every keyboard shortcut on one card, as they're set now; type to filter"
+description = "Every keyboard shortcut on one card, as they're set now; type to filter"
 
 [[extension]]
 uuid = "nova-join@linux-themer"
-description = "Super+G: the app's windows become tabs of the one in front. Or drag a window to another one's right edge"
+description = "An app's windows become tabs of the one in front, with a shortcut. Or drag a window to another one's right edge"
 
 [[extension]]
 uuid = "nova-dialogs@linux-themer"
@@ -51,6 +51,38 @@ description = "Log-out, password, Run and other dialogs on a card of the same gl
 uuid = "nova-motion@linux-themer"
 description = "Windows, menus, Alt+Tab, dialogs and the lock screen come and go with one short, soft lift"
 
+# What nova-widgets draws, each with a switch of its own under Widgets.
+[[widget]]
+name = "Clock"
+extension = "nova-widgets@linux-themer"
+key = "/org/gnome/shell/extensions/nova-widgets/show-clock"
+description = "The time and the date, top left"
+
+[[widget]]
+name = "Next event"
+extension = "nova-widgets@linux-themer"
+key = "/org/gnome/shell/extensions/nova-widgets/show-event"
+description = "What's next in your calendar, under the clock. There's nothing to see on a day without events"
+
+[[widget]]
+name = "Weather"
+extension = "nova-widgets@linux-themer"
+key = "/org/gnome/shell/extensions/nova-widgets/show-weather"
+cities = "/org/gnome/shell/extensions/nova-widgets/cities"
+description = "Now and the next five hours, top right, from Open-Meteo. With more than one city, a click goes to the next"
+
+[[widget]]
+name = "Music"
+extension = "nova-widgets@linux-themer"
+key = "/org/gnome/shell/extensions/nova-widgets/show-music"
+description = "What's playing, with its cover and buttons, bottom left while something plays"
+
+[[widget]]
+name = "Rings"
+extension = "nova-widgets@linux-themer"
+key = "/org/gnome/shell/extensions/nova-widgets/show-rings"
+description = "CPU, memory and battery, bottom right"
+
 [conflicts]
 disable-extensions = [
   "ubuntu-dock@ubuntu.com",   # Dash to Dock replaces it
@@ -59,5 +91,4 @@ disable-extensions = [
 
 [descriptions]
 "shell/Graphite-Nova" = "Graphite's borderless frosted cards on cooler, deeper glass; slate accent"
-"home/.local/lib/graphite-nova/gtk/4.0.0/immodules/libnova-tabs.so" = "The vertical tabs themselves. Apps find them through Environment's tabs.conf"
 "extensions/off:ding@rastersoft.com" = "Desktop Icons lies over the whole desktop and would take the clicks meant for Nova's widgets. Kept off while Nova is applied, and put back as it was when it's removed"

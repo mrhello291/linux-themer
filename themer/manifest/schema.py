@@ -27,6 +27,7 @@ SECTIONS: dict[str, dict | type] = {
               "smoothing": str, "fallbacks": list, "every-app": bool, "hinting": str, "antialiasing": str},
     "font": list,
     "extension": list,
+    "widget": list,
     "conflicts": {"disable-extensions": list},
     "settings": dict,
     "dconf": {"dict": dict, "list-add": dict, "list-remove": dict},
@@ -49,9 +50,11 @@ SECTIONS: dict[str, dict | type] = {
     "choose": dict,               # overlay.toml only: {group: name}, the one picked where one of several is used
     "order": dict,                # overlay.toml only: {area: [names]}, your order (icon packs, first first)
     "prefer": dict,               # overlay.toml only: {icon name: pack}, an icon from a pack that wouldn't win
+    "shortcuts": dict,            # overlay.toml only: {"<uuid>/<key>": "<Super>p"}, a shortcut's keys
+    "cities": dict,               # overlay.toml only: {name: [latitude, longitude]}, the weather's, in order
 }
 
-OVERLAY_ONLY = ("disable", "add", "resolve", "choose", "order", "prefer")
+OVERLAY_ONLY = ("disable", "add", "resolve", "choose", "order", "prefer", "shortcuts", "cities")
 RENAMED_SECTIONS = {"hooks": "scripts",          # hooks/ became scripts/<name>/
                     "desktop-entries": "launchers"}
 RESOLVE_CHOICES = ("mine", "profile", "off", "keep")
@@ -61,6 +64,8 @@ ITEM_KEYS = {
              "description": str, "roles": list},
     "extension": {"uuid": str, "source": str, "version": ANY, "enable": bool, "build": str,
                   "subdir": str, "prefer": str, "remove": bool, "description": str},
+    # something on the desktop: the extension that draws it, its on/off key, its key for a list of cities
+    "widget": {"name": str, "extension": str, "key": str, "cities": str, "description": str, "remove": bool},
     "icons.pack": {"name": str, "source": str, "sha256": str, "strip": int, "steps": list,
                    "kind": str, "remove": bool, "description": str, "variants": list},
 }
@@ -103,6 +108,11 @@ def validate(data: dict, file: Path, overlay: bool = False) -> None:
             for icon, pack in value.items():
                 if not isinstance(pack, str):
                     raise ManifestError(f"{file}: [prefer] {icon} should be a pack's name in quotes")
+        if section == "shortcuts":
+            for name, keys in value.items():
+                if not isinstance(keys, str) or not keys:
+                    raise ManifestError(f"{file}: [shortcuts] {name} should be keys in quotes, like \"<Super>p\" "
+                                        "([disable] switches one off)")
         spec = SECTIONS.get(section)
         if section in RENAMED_SECTIONS:
             raise ManifestError(f"{file}: [{section}] is now [{RENAMED_SECTIONS[section]}]")

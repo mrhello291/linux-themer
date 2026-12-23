@@ -30,6 +30,12 @@
     [prefer]                            # one icon from a pack that wouldn't win it
     firefox = "Graphite-Colloid"
 
+    [shortcuts]                         # the keys that open a part of the profile
+    "nova-power@linux-themer/toggle-power" = "<Super>p"
+
+    [cities]                            # the weather's cities, in the order they're shown
+    Oslo = [59.91, 10.75]
+
 The file may hold anything else an overlay can (extra [[extension]] tables,
 settings, comments). Writing touches only these tables and keeps the rest
 of the text exactly as it was; the result is parsed again before it's saved,
@@ -107,27 +113,30 @@ def _table(name: str, values) -> str:
     return f"[{name}]\n{TABLES[name]} = [\n{body}]\n"
 
 
-def _set(text: str, name: str, values) -> str:
+def _set(text: str, name: str, values, empty: bool = False) -> str:
+    """text with its [name] table holding values. Without any, the table goes; empty keeps its
+    heading ("no cities" isn't the same as not saying)."""
     values = dict(values) if isinstance(values, dict) else list(dict.fromkeys(values))
     m = re.search(rf"(?m)^[ \t]*\[{name}\][ \t]*(#.*)?\n", text)
     if m:
         end = _NEXT.search(text, m.end())
         stop = end.start() if end else len(text)
-        new = _table(name, values)
+        new = _table(name, values) or (f"[{name}]\n" if empty else "")
         tail = text[stop:]
         return text[:m.start()] + new + ("\n" if new and tail else "") + tail
-    if not values:
+    if not values and not empty:
         return text
     base = text if text.strip() else HEADER
     sep = "" if base.endswith("\n\n") else ("\n" if base.endswith("\n") else "\n\n")
-    return base + sep + _table(name, values)
+    return base + sep + (_table(name, values) or f"[{name}]\n")
 
 
 def render(text: str, keys: list[str], added: list[str] | None = None,
            resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None,
-           order: dict | None = None, prefer: dict | None = None) -> str:
+           order: dict | None = None, prefer: dict | None = None, shortcuts: dict | None = None,
+           cities: dict | None = None) -> str:
     """text with its [disable] table listing keys ([add], [resolve], [choose], [order],
-    [prefer] too, when given)."""
+    [prefer], [shortcuts], [cities] too, when given)."""
     out = _set(text, "disable", keys)
     if added is not None:
         out = _set(out, "add", added)
@@ -139,6 +148,10 @@ def render(text: str, keys: list[str], added: list[str] | None = None,
         out = _set(out, "order", {k: v for k, v in order.items() if v})
     if prefer is not None:
         out = _set(out, "prefer", prefer)
+    if shortcuts is not None:
+        out = _set(out, "shortcuts", shortcuts)
+    if cities is not None:
+        out = _set(out, "cities", cities, empty=True)
     out = re.sub(r"\n{3,}", "\n\n", out)
     try:
         tomllib.loads(out)
@@ -149,17 +162,20 @@ def render(text: str, keys: list[str], added: list[str] | None = None,
 
 def write(path: Path, keys: list[str], added: list[str] | None = None,
           resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None,
-          order: dict | None = None, prefer: dict | None = None) -> None:
+          order: dict | None = None, prefer: dict | None = None, shortcuts: dict | None = None,
+          cities: dict | None = None) -> None:
     """Save the [disable] keys, and the other tables when given (None keeps them)."""
     text = path.read_text() if path.is_file() else ""
-    if not keys and not added and not resolve and not chosen and not order and not prefer and not text:
+    if not text and cities is None and not any((keys, added, resolve, chosen, order, prefer, shortcuts)):
         return
-    atomic_write(path, render(text, keys, added, resolve, chosen, order, prefer))
+    atomic_write(path, render(text, keys, added, resolve, chosen, order, prefer, shortcuts, cities))
 
 
 def update(path: Path, disabled: list[str] | None = None, added: list[str] | None = None,
            resolve: dict[str, str] | None = None, chosen: dict[str, str] | None = None,
-           order: dict | None = None, prefer: dict | None = None) -> None:
+           order: dict | None = None, prefer: dict | None = None, shortcuts: dict | None = None,
+           cities: dict | None = None) -> None:
     """Change some tables, keep the others as they are."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    write(path, read(path) if disabled is None else disabled, added, resolve, chosen, order, prefer)
+    write(path, read(path) if disabled is None else disabled, added, resolve, chosen, order, prefer,
+          shortcuts, cities)

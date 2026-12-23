@@ -12,6 +12,8 @@ means, as one or more switches:
     Switch("file", "dconf/ptyxis.ini")  hide a file or folder in every layer
     Switch("module", "flatpak")         turn a whole module off
     Switch("flag", "fonts.every-app")   set a key to false (something that's on unless said otherwise)
+    Switch("flag", "shortcuts", "nova-power@linux-themer/toggle-power")
+                                        the same, for a key that has dots of its own
 
 restrict() applies switches to a loaded profile and returns a new one; the
 planner then simply never sees what was switched off. Nothing here knows what
@@ -63,7 +65,7 @@ def restrict(profile: Profile, switches: list[Switch]) -> Profile:
             manifest.setdefault("modules", {})[sw.target] = False
         elif sw.kind == "flag":
             node = manifest
-            *parents, last = sw.target.split(".")
+            *parents, last = sw.target.split(".") + ([sw.value] if sw.value is not None else [])
             for part in parents:
                 node = node.setdefault(part, {})
             node[last] = False

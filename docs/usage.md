@@ -277,8 +277,9 @@ shows them all, what each one changes, and whether that's still in place:
 | a | save, show what an apply would change, ask, apply, come back |
 | u | drop unsaved switches |
 | q | quit (asks if something isn't saved) |
-| `[` `]` | move an icon pack or a fallback font up or down |
+| `[` `]` | move an icon pack, a fallback font or a city up or down |
 | `/` | find an icon (Icons) |
+| `e` | type other keys for a shortcut (Shortcuts); Enter on an empty line: as it comes |
 | `p` | play the selected sound (Sounds) |
 | 1 2 | answer a conflict (Extensions → Conflicts) |
 | ? | every key, mark and state |
@@ -294,6 +295,7 @@ shows them all, what each one changes, and whether that's still in place:
 | ` · ` | installed here, not part of the profile (Space adds it) |
 | ` ✗ ` | kept off, or can't run here |
 | ` ? ` | a decision to make |
+| ` + ` | adds something: Space or Enter, then type (Widgets → Add a city) |
 
 ### States
 
@@ -307,6 +309,8 @@ shows them all, what each one changes, and whether that's still in place:
 | `changed by you` | released (see [above](#when-you-change-something-yourself)) |
 | `off` | you switched it off |
 | `off, still applied` | switched off; the next apply undoes it |
+| `off at the next apply` | switched off; the next apply is what switches it off (a shortcut, a widget) |
+| `as it comes`, `shown` | on, and there's nothing to change for it (a shortcut, a widget) |
 
 Each of its changes says `ok`, `to apply`, `to update`, `to undo` or `yours`.
 
@@ -341,6 +345,8 @@ $ themer disable apps                           # a whole area
 $ themer enable extensions/blur-my-shell@aunetx --apply
 $ themer pick shell                             # list the options where one is used
 $ themer pick shell Graphite-Solid --apply      # pick one
+$ themer shortcuts set toggle-power super+p     # other keys for a shortcut
+$ themer cities add Lisbon --apply              # a city for the weather
 ```
 
 Item keys are the last column of `themer show`; the full list is in
@@ -385,7 +391,7 @@ To take one out, delete it (or switch it off, which keeps it) and apply again.
 
 ### overlay.toml
 
-`themer ui`, `enable`, `disable`, `pick`, `resolve` and `icons` write your choices
+`themer ui`, `enable`, `disable`, `pick`, `shortcuts`, `cities`, `resolve` and `icons` write your choices
 here. You can edit it by hand too; themer keeps your comments and other lines.
 
 ```toml
@@ -410,6 +416,13 @@ fonts = ["Symbols Nerd Font", "Noto Color Emoji"]   # fallbacks
 
 [prefer]                                    # one icon from a pack that wouldn't win it
 firefox = "Graphite-Colloid"
+
+[shortcuts]                                 # other keys for what the profile brings
+"nova-power@linux-themer/toggle-power" = "<Super>p"
+
+[cities]                                    # the weather's, in this order
+Oslo = [59.91, 10.75]
+Lisbon = [38.73, -9.15]
 
 [resolve]                                   # your answers to extension conflicts
 "dash-to-dock@micxgx.gmail.com" = "mine"    # or "profile"

@@ -31,6 +31,7 @@ class Session(Protocol):
     def find(self, name: str) -> dict: ...      # an icon's lookup (modules/icons.py lookup)
     def open(self, key: str) -> Catalog: ...    # show another profile (a Profiles row's key)
     def add(self, text: str) -> tuple[Catalog, str]: ...   # get one from a folder, archive or URL
+    def city(self, text: str) -> list[dict]: ...           # the places a city's name can mean
 
 
 def run(session: Session, snapshot_size: str | None = None, keys: str = "") -> int:
@@ -86,6 +87,8 @@ def snapshot(session: Session, size: str, keys: str) -> int:
             _find(st, session)
         elif action in ("open", "add"):
             _open(st, session, action)
+        elif action == "city":
+            _city(st, session)
     scr = TextScreen(rows, cols)
     draw(scr, st)
     print(scr.text())
@@ -126,6 +129,10 @@ def _loop(win, st: State, session: Session) -> str:
             st.message = f"Reading {st.opening}…" if action == "open" else f"Getting {st.opening}…"
             scr.redraw(st)
             _open(st, session, action)
+        elif action == "city":
+            st.message = f"Looking up {st.opening}…"
+            scr.redraw(st)
+            _city(st, session)
         elif action == "play":
             st.message = play(st.item.preview) or f"Playing {st.item.title}"
         elif action == "refresh":
@@ -181,6 +188,21 @@ def _open(st: State, session: Session, action: str) -> None:
             st.message = message
     except ThemerError as e:
         st.message = f"couldn't {'read' if action == 'open' else 'get'} it: {e}"
+
+
+def _city(st: State, session: Session) -> None:
+    try:
+        rows = session.city(st.opening)
+    except ThemerError as e:
+        st.message = f"couldn't look it up: {e}"
+        return
+    st.message = ""
+    if len(rows) == 1:
+        st.add_city(rows[0])
+    elif rows:
+        st.city_rows = rows
+    else:
+        st.message = f"No city called {st.opening} found. \"{st.opening}, latitude, longitude\" adds it all the same"
 
 
 def _find(st: State, session: Session) -> None:

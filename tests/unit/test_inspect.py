@@ -98,6 +98,16 @@ class Base(unittest.TestCase):
         overlay.write(self.overlay_file, list(keys))
 
 
+class WholeAreaTest(Base):
+    def test_an_area_switched_off_reads_as_off(self):
+        """It used to be shown as on with every item off, and saving in themer ui then wrote the items."""
+        self.disable("icons")
+        cat = view.build(self.app, self.full())
+        self.assertFalse(cat.area("icons").on)
+        self.assertFalse(any(i.on for i in cat.area("icons").items))
+        self.assertEqual(cat.disabled, ["icons"])
+
+
 class TogglesTest(Base):
     def test_switch_kinds(self):
         p = self.full()

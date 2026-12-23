@@ -80,7 +80,8 @@ my-theme/
   gtk-3.0/  gtk-4.0/    gtk.css + assets; settings.ini keys
                         (gtk-3.0/settings.ini's gtk-theme-name is the GTK 3 theme)
   qt/                   Qt apps: an app folder (below) for every Qt app
-  apps/<name>/          one app: app.toml, dconf.ini, env.conf, config/, scripts
+  apps/<name>/          one app: app.toml, dconf.ini, env.conf, config/, home/, scripts;
+                        or something for every app (every-app = true)
   icons/overrides/      your own icons, laid out like a theme: scalable/apps/foo.svg
   icons/aliases.txt     "app-icon-name  existing-icon-name" per line
   icons/packs/<Name>/   an icon pack as a folder (a downloaded theme, as it is), or one
@@ -275,6 +276,7 @@ apps/ptyxis/
   dconf.ini       its settings, dconf dump format ({placeholders} allowed)
   env.conf        session environment variables (read at login)
   config/         files for ~/.config, put where each installed copy reads them
+  home/           files anywhere else in the home folder: home/.local/x → ~/.local/x
   apply, remove, check    its script (see Scripts), run after its files and settings
 ```
 
@@ -297,6 +299,17 @@ An app that isn't installed changes nothing and shows "not installed here"; the
 next apply after it's installed sets it up. Without an id, an app folder is set up
 as if installed with the system (that's how `qt/` works). `dconf.ini` settings go
 to dconf whichever way it's installed.
+
+**Something for every app** gets a folder too, so its files, settings and variables are one row
+with one switch. Say so in `app.toml`, without an `id`, and it's listed under "Every app" next to
+GTK and Qt:
+
+```toml
+# apps/vertical-tabs/app.toml
+name = "Vertical tabs"
+description = "Tabs in GTK 4 apps are a list hidden in the window's right edge"
+every-app = true
+```
 
 **Snap apps** have nothing themer can set. Snaps take GTK themes from the
 gtk-common-themes snap and can't read `~/.local/share/icons` or `~/.icons`, so
@@ -518,6 +531,37 @@ disable-extensions = ["ubuntu-dock@ubuntu.com"]   # kept off while the profile i
 
 The whole extension story, from the user's side: [extensions.md](extensions.md).
 
+**Shortcuts** need nothing here. A key of type `as` in the `schemas/` of an extension the profile
+ships, with a shortcut as its default, is listed in the Shortcuts area. Its `<summary>` is the
+title, so write one a person understands:
+
+```xml
+<key name="toggle-power" type="as">
+  <default><![CDATA[['<Super>e']]]></default>
+  <summary>Power screen</summary>
+</key>
+```
+
+To have other keys in one profile, set them in `extensions.d/`. Users change theirs in the
+overlay's `[shortcuts]`, which a profile can't use.
+
+### Widgets
+
+An extension that draws several things on the desktop can have a switch for each:
+
+```toml
+[[widget]]
+name = "Weather"
+extension = "nova-widgets@linux-themer"    # one of the profile's
+key = "/org/gnome/shell/extensions/nova-widgets/show-weather"       # a boolean, true = shown
+cities = "/org/gnome/shell/extensions/nova-widgets/cities"          # optional: an a(sdd) setting
+description = "Now and the next five hours"
+```
+
+The extension builds only what's on, and follows the setting while it runs. `cities` is for a widget
+that shows places: themer fills the setting with `(name, latitude, longitude)` from the list the user
+keeps.
+
 ### Settings (dconf)
 
 The simplest way is a `dconf dump`-style file:
@@ -628,6 +672,8 @@ between versions of a profile**: a renamed item loses the user's switch.
 |---|---|
 | an `[[extension]]` (with its folder and `extensions.d/` settings) | `extensions/<uuid>` |
 | a `[conflicts]` extension | `extensions/off:<uuid>` |
+| a shortcut | `shortcuts/<uuid>/<its setting>` |
+| a `[[widget]]`; a city (in a list, not a switch) | `widgets/<name>`; `widgets/city/<name>` |
 | a shell theme (picked) | `shell/<Name>` |
 | `gtk-3.0/` (with its GTK theme), `gtk-4.0/`, `[gtk.settings]` | `apps/gtk-3.0`, `apps/gtk-4.0`, `apps/gtk-settings` |
 | `qt/`, an `apps/<name>/` folder | `apps/qt`, `apps/<name>` |

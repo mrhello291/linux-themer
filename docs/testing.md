@@ -58,6 +58,7 @@ process (`Context.effects = False`). ([why that matters](design-decisions.md#eff
 | `test_drop_in.py` | adding to a profile is dropping a file or folder in and applying |
 | `test_extensions.py`, `test_choices.py` | installed extensions, `[add]`, incompatibilities, health checks; versions, clashes, answers, settings a version lacks |
 | `test_stale.py` | an extension the shell runs whose folder went away is let go of first |
+| `test_shortcuts.py`, `test_widgets.py` | shortcuts found, typed, changed, switched off, compared with others in use; widgets, cities and looking them up; both in the ui |
 | `test_shell.py`, `test_apps.py`, `test_icons.py`, `test_fonts.py`, `test_wallpaper.py`, `test_sounds.py`, `test_launchers.py` | one area each |
 | `test_leaving.py` | fonts a running shell may still draw with are kept until logout |
 | `test_needs.py` | the Settings area's key descriptions, and settings a look depends on |

@@ -25,6 +25,11 @@ class DconfBackend:
         """The schema's one-line summary of a key ("Color scheme"), if a schema is known for it."""
         return None
 
+    def bindings(self, extensions: dict) -> list:
+        """The keyboard shortcuts in use (platform/keybindings.py Binding): GNOME's, your own, and
+        those of extensions, {uuid: (name, folder)}."""
+        return []
+
 
 def split(key: str) -> tuple[str, str]:
     path, _, name = key.rpartition("/")
@@ -64,6 +69,10 @@ class DconfCLI(DconfBackend):
         schema_key = self._schema_key(key)
         return (schema_key.get_summary() or None) if schema_key else None
 
+    def bindings(self, extensions):
+        from themer.platform import keybindings
+        return keybindings.used(extensions)
+
     def _schema_key(self, key):
         """The schema key for a dconf path (Gio.SettingsSchemaKey), or None. The schema
         id is guessed from the path, which is how non-relocatable schemas
@@ -88,7 +97,8 @@ class MemoryDconf(DconfBackend):
     """dconf in a dict, for tests. `defaults` plays the role of schemas."""
 
     def __init__(self, values: dict | None = None, defaults: dict | None = None,
-                 summaries: dict | None = None):
+                 summaries: dict | None = None, bound: list | None = None):
+        self.bound = list(bound or [])
         self.values = dict(values or {})
         self.defaults = dict(defaults or {})
         self.summaries = dict(summaries or {})
@@ -107,6 +117,9 @@ class MemoryDconf(DconfBackend):
 
     def summary(self, key):
         return self.summaries.get(key)
+
+    def bindings(self, extensions):
+        return list(self.bound)
 
 
 class Buffered(DconfBackend):
@@ -139,6 +152,9 @@ class Buffered(DconfBackend):
 
     def summary(self, key):
         return self.inner.summary(key)
+
+    def bindings(self, extensions):
+        return self.inner.bindings(extensions)
 
     def flush(self, key: str) -> None:
         """One write (or reset) of key, if anything changed it."""

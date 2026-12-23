@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import textwrap
 
-from themer.ui.state import ADD_KEY, AREAS, DETAILS, ITEMS, PROFILES, State
+from themer.modules import widgets
+from themer.platform import accelerators
+from themer.ui.state import ADD_CITY, ADD_KEY, AREAS, DETAILS, ITEMS, PROFILES, State
 
 MIN_ROWS, MIN_COLS = 16, 64
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
@@ -25,7 +27,7 @@ STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error
                "off, still applied": "warn", "partly applied": "warn", "not applied": "info",
                "out of date": "info", "undone at the next apply": "warn", "in use": "ok", "in use, set outside themer": "warn",
                "in use until the next apply": "info",
-               "can't be read": "error",
+               "can't be read": "error", "off at the next apply": "info", "needs a city": "warn",
                "the theme reaches them": "ok", "partly reaches them": "warn", "not installed here": "dim"}
 STATUS_STYLE = {"ok": "ok", "to apply": "info", "to update": "info", "to undo": "warn", "yours": "warn",
                 "unknown": "dim"}
@@ -35,7 +37,8 @@ HELP = [
     ("→ ← Tab", "areas · items · details"),
     ("Enter", "show what the item changes"),
     ("Space  x", "switch the area or item off / on, or pick it; in Profiles, show that profile here"),
-    ("[  ]", "move an icon pack or a fallback font up / down: the first that has it wins"),
+    ("e", "type other keys for a shortcut (Shortcuts)"),
+    ("[  ]", "move an icon pack, a fallback font or a city up / down"),
     ("/", "find an icon: which packs have it, which wins; 1-9 takes it from one"),
     ("p", "play a sound (Sounds), without picking it"),
     ("s", "save the switches to your overlay"),
@@ -116,6 +119,13 @@ def item_state(st: State, item) -> tuple[str, str]:
         if on != item.on:
             return ("→ in use (unsaved)" if on else "→ not in use (unsaved)"), "warn"
         return item.state, STATE_STYLE.get(item.state, "dim")
+    if item.listed:
+        on = st.item_on(item)
+        if on != item.on:
+            return ("→ added (unsaved)" if on else "→ taken out (unsaved)"), "warn"
+        return item.state, "dim"
+    if item.value is not None and st.item_on(item) and st.shortcut_id(item) in st.shortcuts_changed():
+        return f"→ {accelerators.label(st.keys_of(item))} (unsaved)", "warn"
     if item.choices:
         mine = st.choice_of(item)
         if mine and mine != item.choice:
@@ -149,7 +159,7 @@ def item_mark(st: State, item, area=None) -> str:
         return "[+]" if on else " · "
     if item.check:
         return " i "
-    if item.key == ADD_KEY:
+    if item.key in (ADD_KEY, ADD_CITY):
         return " + "
     return " - " if item.locked else ("[x]" if on else "[ ]")
 
@@ -191,7 +201,7 @@ def area_tag(st: State, area) -> str:
     n, groups = 0, set()
     for i in area.items:
         if (i.group in ("installed", "incompatible") or i.check or i.locked
-                or i.key.startswith("extensions/off:") or i.group.startswith("variants:")):
+                or i.listed or i.key.startswith("extensions/off:") or i.group.startswith("variants:")):
             continue                     # a pack's variants: the pack is counted
         if i.pick is not None and i.pick_group and i.pick_group != area.name:
             groups.add(i.pick_group)
@@ -255,17 +265,21 @@ def _items(scr, st, y, x, h, w):
         scr.put(y + 1 + n, x + 1, line.ljust(inner)[:inner], row_style)
         scr.put(y + 1 + n, x + 1 + len(line), clip(text, inner - len(line) - 1),
                 row_style if row_style == "sel" else style)
-        if item.summary and len(line) + max(len(text), state_w) + 3 < inner:
+        if item.summary and "(unsaved)" not in text and len(line) + max(len(text), state_w) + 3 < inner:
             at = len(line) + max(len(text), state_w) + 2
+            clash = item.value is not None and any(note.startswith("! ") for note in item.notes)
             scr.put(y + 1 + n, x + 1 + at, clip(item.summary, inner - at - 1),
-                    row_style if row_style == "sel" else "dim")
+                    row_style if row_style == "sel" else "warn" if clash else "dim")
 
 
 def _details(scr, st, y, x, h, w):
     if st.search is not None or (st.found and st.focus == DETAILS):
         return _lookup(scr, st, y, x, h, w)
     if st.entry is not None:
-        return _entry(scr, st, y, x, h, w)
+        return (_entry if st.in_profiles else _entry_keys if st.item.value is not None else _entry_city)(
+            scr, st, y, x, h, w)
+    if st.city_rows:
+        return _city_rows(scr, st, y, x, h, w)
     item = st.item
     box(scr, y, x, h, w, item.title if item else "Details", st.focus == DETAILS)
     if not item:
@@ -282,11 +296,17 @@ def _details(scr, st, y, x, h, w):
         warn = note.startswith("! ")
         for n, ln in enumerate(textwrap.wrap(note.removeprefix("! "), inner - 2)):
             lines.append((("! " if warn else "· ") + ln if n == 0 else "  " + ln, "warn" if warn else ""))
-    if item.summary:
-        lines.append((item.summary, ""))
     text, style = item_state(st, item)
-    lines.append((f"state: {text}" + ("   (a check: it changes nothing)" if item.check else
+    if item.summary and "(unsaved)" not in text:
+        lines.append((item.summary, ""))
+    if item.key != ADD_CITY:
+        lines.append((f"state: {text}" + ("   (a check: it changes nothing)" if item.check else
                                        "   (always part of its area)" if item.locked else ""), style))
+    if item.value is not None:
+        if "(unsaved)" in text and st.keys_of(item):
+            lines += [(f"! also {o}: only one of them gets it", "warn") for o in st.clashes(item, st.keys_of(item))]
+        lines.append((f"e types other keys" + (f"; as it comes: {accelerators.label(item.comes)}" if item.comes
+                                               else ""), "info"))
     lines.append(("", ""))
     if item.choices:
         if item.question:
@@ -313,6 +333,10 @@ def _details(scr, st, y, x, h, w):
         lines.append((f"What it changes ({len(item.changes)}):", "title"))
         for ch in item.changes:
             lines.append((f"{ch.status:<10} {ch.text}", STATUS_STYLE.get(ch.status, "error")))
+    elif item.key == ADD_CITY:
+        lines.append(("Space or Enter: type a city.", "info"))
+    elif item.listed:
+        lines.append(("Space takes it out or puts it back · [ ] moves it.", "info"))
     elif not item.check:
         lines.append(("Changes nothing right now" + ("" if st.item_on(item) else
                       " (not the one picked)" if item.pick is not None else " (switched off)"), "dim"))
@@ -348,6 +372,50 @@ def _entry(scr, st, y, x, h, w):
              ("https://github.com/you/look   a git repository (…@tag for one release), cloned there", "dim")]
     for n, (ln, style) in enumerate(lines[:h - 2]):
         scr.put(y + 1 + n, x + 2, clip(ln, w - 4), style)
+
+
+def _put_lines(scr, lines, y, x, h, w):
+    for n, (ln, style) in enumerate(lines[:h - 2]):
+        scr.put(y + 1 + n, x + 2, clip(ln, w - 4), style)
+
+
+def _entry_keys(scr, st, y, x, h, w):
+    """Typing a shortcut: what it comes to, and what else those keys do, on every key."""
+    item = st.item
+    box(scr, y, x, h, w, f"Keys for {item.title}", True)
+    comes = accelerators.label(item.comes) if item.comes else "none"
+    now = st.keys_of(item)
+    lines = [(f"Keys: {st.entry}▏", "title")]
+    if not st.entry.strip():
+        lines += [(f"now {accelerators.label(now) if now else 'off'}", "dim"), ("", "")]
+    else:
+        try:
+            accel = accelerators.typed(st.entry)
+            other = st.clashes(item, accel)
+            lines.append((f"{accelerators.label(accel)}: " + (f"also {' and '.join(other)}. Only one of them gets it"
+                                                              if other else "free"), "warn" if other else "ok"))
+        except ValueError as e:
+            lines += [(ln, "dim") for ln in textwrap.wrap(str(e), w - 4)]
+        lines.append(("", ""))
+    lines += [(f"Enter takes it, and on an empty line goes back to {comes} · Esc cancels", "dim"),
+              ("Write it out, like super+shift+e or ctrl+alt+space: a terminal can't see the Super key", "dim")]
+    _put_lines(scr, lines, y, x, h, w)
+
+
+def _entry_city(scr, st, y, x, h, w):
+    box(scr, y, x, h, w, "Add a city", True)
+    _put_lines(scr, [(f"City: {st.entry}▏", "title"), ("", ""), ("Enter looks it up · Esc cancels", "dim"),
+                     ("Oslo                  Open-Meteo is asked where it is", "dim"),
+                     ("Oslo, 59.91, 10.75    its latitude and longitude: nobody is asked", "dim")], y, x, h, w)
+
+
+def _city_rows(scr, st, y, x, h, w):
+    box(scr, y, x, h, w, f"Which {st.opening}?", True)
+    names = [r["name"] + (f", {r['where']}" if r["where"] else "") for r in st.city_rows]
+    wide = min(max(map(len, names)), w - 34)
+    lines = [(f"  {n}  {clip(name, wide):<{wide}}   {widgets.coordinates(r['at'])}", "")
+             for n, (name, r) in enumerate(zip(names, st.city_rows), 1)]
+    _put_lines(scr, lines + [("", ""), ("A number adds that one · Esc goes back", "dim")], y, x, h, w)
 
 
 def _lookup(scr, st, y, x, h, w):
@@ -398,10 +466,14 @@ def _status(scr, st, y, cols):
                 ([f"{len(st.picks_changed())} picked"] if st.picks_changed() else []) + \
                 (["order changed"] if st.orders_changed() else []) + \
                 ([f"{len(st.prefers_changed())} exception{'s' if len(st.prefers_changed()) != 1 else ''}"]
-                 if st.prefers_changed() else [])
+                 if st.prefers_changed() else []) + \
+                ([f"{len(st.shortcuts_changed())} shortcut{'s' if len(st.shortcuts_changed()) != 1 else ''}"]
+                 if st.shortcuts_changed() else []) + (["cities"] if st.cities_changed() else [])
         text, style = f"Unsaved: {', '.join(parts)} · s save · a save & apply · u undo", "warn"
     elif st.in_profiles:
         text, style = "Space show a profile here · a switch to the one shown · ? keys and marks · q quit", "dim"
+    elif st.focus == ITEMS and st.item and st.item.value is not None:
+        text, style = "Space switch · e change the keys · Enter details · a apply · ? keys and marks", "dim"
     else:
         text, style = "Space switch · Enter details · a apply · ? keys and marks · q quit", "dim"
     scr.put(y, 0, clip(" " + text, cols).ljust(cols)[:cols - 1], style)

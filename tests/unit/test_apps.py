@@ -63,6 +63,40 @@ class AppsBase(Base):
             launcher(self.snap_launchers, f"{n}_{n}")
 
 
+class EveryAppFolderTest(AppsBase):
+    """An app folder that's for every app: listed with GTK and Qt, with files outside ~/.config."""
+
+    def setUp(self):
+        super().setUp()
+        self.tabs = self.alpha / "apps" / "tabs"
+        write(self.tabs / "app.toml", 'name = "Tabs"\ndescription = "Tabs on the side"\nevery-app = true\n')
+        write(self.tabs / "env.conf", "GTK_PATH=x\n")
+        write(self.tabs / "home" / ".local" / "lib" / "tabs" / "tabs.so", "code")
+
+    def test_one_row_for_all_of_it(self):
+        self.apply()
+        so, env = self.home / ".local/lib/tabs/tabs.so", self.home / ".config/environment.d/60-themer-app-tabs.conf"
+        self.assertEqual((so.read_text(), env.read_text()), ("code", "GTK_PATH=x\n"))
+        items, _ = self.items()
+        row = items["apps/tabs"]
+        self.assertEqual((row.group, row.state, len(row.changes)), ("", "applied", 2))
+        self.assertIn("1 file in your home folder", row.source)
+        self.assertEqual(items["apps/demo"].group, "single")
+        self.disable("apps/tabs")
+        self.apply()
+        self.assertFalse(so.exists() or so.is_symlink() or env.is_symlink())
+
+    def test_in_the_overlay_its_added_by_you(self):
+        write(self.paths.overlay("alpha") / "apps" / "mine" / "app.toml", "every-app = true\n")
+        write(self.paths.overlay("alpha") / "apps" / "mine" / "home" / ".minerc", "x")
+        self.assertEqual(self.items()[0]["apps/mine"].group, "added")
+
+    def test_not_about_one_app_too(self):
+        write(self.tabs / "app.toml", 'every-app = true\nid = "org.example.Demo"\n')
+        with self.assertRaises(ManifestError):
+            apps.app_folders(self.full(), self.paths)
+
+
 class GtkThemeTest(AppsBase):
     def test_the_theme_name_in_settings_ini_also_sets_gnomes_setting(self):
         self.apply()

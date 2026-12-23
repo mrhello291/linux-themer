@@ -7,7 +7,7 @@
     themer enable  dconf/ptyxis.ini    and back on
     themer pick shell Graphite-Solid   where the profile has several and one is used, pick it
     themer pick wallpaper yours        or leave yours (the wallpaper, the sounds, the pointer, fonts)
-    themer ui                          all of the above, browsable
+    themer ui                          all of the above, browsable (and `themer shortcuts`, `themer cities`)
 
 Switching only edits ~/.config/themer/overlay/<profile>/overlay.toml; the next
 `themer apply` (or --apply) puts it into effect.
@@ -56,6 +56,8 @@ def item_mark(it) -> str:
     · (•) the one in use · ( ) one that could be picked."""
     if it.pick is not None:
         return "(•)" if it.on else "( )"
+    if it.listed:
+        return " · "
     if it.group == "conflicts":
         return " ? "
     if it.group == "incompatible":
@@ -69,6 +71,7 @@ STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error
                "fails to start": "error", "can't run here": "dim", "kept off": "dim",
                "off, still applied": "warn", "partly applied": "warn",
                "out of date": "info", "in use": "ok", "in use, set outside themer": "warn",
+               "off at the next apply": "info", "set outside themer": "warn", "needs a city": "warn",
                "the theme reaches them": "ok", "partly reaches them": "warn", "not installed here": "dim"}
 STATUS_STYLE = {"ok": "ok", view.TO_APPLY: "info", view.TO_UPDATE: "info", view.TO_UNDO: "warn",
                 view.YOURS: "warn"}
@@ -221,6 +224,8 @@ def switch(app: App, ref: str | None, keys: list[str], on: bool) -> tuple[str, l
         if it and it.locked and not on:
             raise ThemerError(f"{key} is part of its area and can't be switched off alone; "
                               f"switch the area off instead: themer disable {key.split('/', 1)[0]}")
+        if it and it.listed:
+            raise ThemerError(f"{it.title} is in a list, not a switch: `themer cities remove {it.title}` takes it out")
         if it and it.pick is not None:
             raise ThemerError(f"{it.title} is one of several, of which one is used: "
                               f"`themer pick {it.choose_key} {it.pick}` picks it")
@@ -446,11 +451,16 @@ class Session:
         f = app.paths.overlay(self.profile_id) / loader.OVERLAY_MANIFEST
         f.parent.mkdir(parents=True, exist_ok=True)
         overlay.write(f, st.wanted, st.wanted_added, st.wanted_resolve, st.wanted_chosen,
-                      st.wanted_order, st.wanted_prefer)
+                      st.wanted_order, st.wanted_prefer, st.wanted_shortcuts,
+                      st.wanted_cities if st.cities_changed() else None)
         for uuid in st.wanted_added:
             if uuid not in st.saved_added:
                 records.forget_failure(app.paths, uuid)
         return app.paths.show(f)
+
+    def city(self, text: str) -> list[dict]:
+        from themer.commands import cities
+        return cities.lookup(text)
 
     def find(self, name: str) -> dict:
         from themer.modules import icons

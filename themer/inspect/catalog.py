@@ -54,7 +54,10 @@ def switches_for(keys, area_list: list[Area]) -> list[toggles.Switch]:
     items = by_key(area_list)
     out: list[toggles.Switch] = []
     for key in keys:
-        if key in BY_NAME:
+        if key in BY_NAME and BY_NAME[key].spread:      # each part has to be switched off
+            for k in under(key, items):
+                out += items[k].switches
+        elif key in BY_NAME:
             out.append(toggles.Switch("module", key))
         elif key in items and not items[key].locked:
             out += items[key].switches

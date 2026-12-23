@@ -31,9 +31,9 @@ Everything Graphite has, and:
 |---|---|
 | **Glass** | one frosted glass for the notch, menus, the dock, dialogs and panels, and Graphite's styling with its neutral greys turned cooler and deeper. Slate stays the one accent |
 | **Notch** (`graphite-notch`) | the top bar as three shapes of frosted glass that come when you're near and move like a liquid ([below](#the-notch)) |
-| **Desktop** (`nova-widgets`) | a clock, the date and your next event; the weather, once you name a city ([below](#the-weather)); what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it |
+| **Desktop** (`nova-widgets`) | a clock, the date and your next event; the weather, once you name a city ([below](#the-weather)); what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it, and has its own switch under Widgets |
 | **Panels** | `nova-deck`, `nova-radial`, `nova-power`, `nova-keys`, as above |
-| **Tabs** (`tabs.conf`) | Files, Text Editor, Ptyxis and other GTK 4 apps have their tabs in a vertical list that stays hidden in the window's right edge ([below](#the-tabs)) |
+| **Tabs** (`vertical-tabs`) | Files, Text Editor, Ptyxis and other GTK 4 apps have their tabs in a vertical list that stays hidden in the window's right edge ([below](#the-tabs)) |
 | **Joining windows** (`nova-join`) | `Super+G`, or drag a window to another one's right edge, and they're one window with tabs ([below](#the-tabs)) |
 | **Dialogs** (`nova-dialogs`) | log out, passwords, Run and the shell's other dialogs on a card of the same glass, with the desktop lightly dimmed |
 | **Motion** (`nova-motion`) | windows, dialogs and Alt+Tab come and go with one short lift, and menus grow out of the icon or the pointer they belong to. The lock screen fades in while its clock settles, and fades away when you unlock. Minimising is left alone |
@@ -41,8 +41,11 @@ Everything Graphite has, and:
 | **Terminal** | a slate palette for Ptyxis, and a prompt, greeting, btop, bat and `ls` to match ([below](#the-terminal)) |
 
 Nearly every part is an extension of its own: switch one off with Space in `themer ui`,
-or `themer disable extensions/nova-widgets@linux-themer --apply`. The tabs are
-`env/tabs.conf`, under Environment.
+or `themer disable extensions/nova-motion@linux-themer --apply`. The widgets have a switch each
+(`themer disable widgets/rings --apply`), and the tabs are under Apps, as Vertical tabs.
+
+**Other keys?** `e` under Shortcuts in `themer ui`, or `themer shortcuts set toggle-power super+p
+--apply`. Both say when something else on your computer has the keys already.
 
 Desktop Icons is kept off while Nova is applied. Its window covers the whole
 desktop and would take the clicks meant for the widgets.
@@ -69,19 +72,17 @@ everything fades.
 
 ## The weather
 
-It shows nothing until it knows a city. Put yours in a file of your own, which themer keeps
-apart from the profile, and run `themer apply`:
+It shows nothing until it knows a city. Add yours under Widgets in `themer ui`, or here:
 
-```ini
-# ~/.config/themer/overlay/graphite-nova/dconf/weather.ini
-[org/gnome/shell/extensions/nova-widgets]
-cities=[('Oslo', 59.91, 10.75), ('Lisbon', 38.72, -9.14)]
+```console
+$ themer cities add Oslo
+$ themer cities add Lisbon --apply
 ```
 
-Each city has a name, a latitude and a longitude. In the top right corner you then get the
+themer keeps them apart from the profile, in your own overlay. In the top right corner you then get the
 temperature, the sky, the day's highest and lowest, and the next five hours.
 
-- **Several cities:** click the widget for the next one. It stays on the one you left it on.
+- **Several cities:** click the widget for the next one, in the order of your list. It stays on the one you left it on.
 - **Location switched on** in GNOME's settings: it goes to the city you're in, when that's
   within 150 km. Switched off: the last city stays.
 - **No internet:** the last reading stays, for as long as it takes. After an hour and a half it
@@ -125,7 +126,7 @@ screen a dragged window is still tiled; the place to join is just inside it.
 
 Unlike the rest of Nova this is compiled code, for 64-bit Intel and AMD processors. Its source
 is [`dev/tabs/nova-tabs.c`](dev/tabs/nova-tabs.c). On anything else, build it with
-`dev/tabs/build.sh` or switch `env/tabs.conf` off.
+`dev/tabs/build.sh` or switch Vertical tabs off.
 
 ## What it costs
 

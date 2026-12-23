@@ -13,6 +13,9 @@ key is owned on its own; nothing else in dconf is touched.
 `themer show` lists each file's keys with what they do: a # comment right above
 a key says it in the profile's words, else GNOME's own summary of the key is used.
 Keys named in [requires] settings say that the profile's look depends on them.
+
+Shortcuts and Widgets keep your choice for some of these keys: they claim() a key they set
+themselves, and it isn't set from here.
 """
 from __future__ import annotations
 
@@ -91,28 +94,47 @@ def make_op(pc, where: str, make):
     return None
 
 
+def settings_files(profile) -> list[tuple[str, str, Path]]:
+    """(item key, profile path, file) for every settings file; extensions.d files of
+    listed extensions belong to that extension's item."""
+    out = []
+    for sub, pattern in (("dconf", "*.ini"), ("dconf", "*.toml"),
+                         ("extensions.d", "*.ini"), ("extensions.d", "*.toml")):
+        for rel, f in profile.files(sub, pattern).items():
+            owner = settings_owner(profile, rel) if sub == "extensions.d" else None
+            key = f"extensions/{owner}" if owner else \
+                (f"dconf/{rel}" if sub == "dconf" else f"dconf/extensions.d/{rel}")
+            out.append((key, f"{sub}/{rel}", f))
+    return out
+
+
+def profile_settings(profile) -> dict[str, tuple[str, str, str]]:
+    """{key: (value, where, item)} for every single key the profile sets; a later file wins."""
+    keys = {}
+    for item, where, f in settings_files(profile):
+        if f.suffix == ".ini":
+            for k, v in read_ini(f).items():
+                keys[k] = (v, str(f), item)
+    for k, v in profile.section("settings").items():
+        keys[k if k.startswith("/") else "/" + k] = (str(v), "[settings]", "dconf/settings")
+    return keys
+
+
+def claim(pc, key: str, area: str) -> None:
+    """An area that sets key itself, from a choice of yours, takes it over from the settings
+    files. Areas that do plan before this one."""
+    pc.facts.setdefault("claimed", {})[key] = area
+
+
 class Dconf(Module):
     name = "dconf"
     title = "Settings"
     summary = "Desktop settings (dconf); each key is restored when switched off"
     triggers = ("dconf", "extensions.d", "settings")
 
-    def _files(self, profile) -> list[tuple[str, str, Path]]:
-        """(item key, profile path, file) for every settings file; extensions.d files of
-        listed extensions belong to that extension's item."""
-        out = []
-        for sub, pattern in (("dconf", "*.ini"), ("dconf", "*.toml"),
-                             ("extensions.d", "*.ini"), ("extensions.d", "*.toml")):
-            for rel, f in profile.files(sub, pattern).items():
-                owner = settings_owner(profile, rel) if sub == "extensions.d" else None
-                key = f"extensions/{owner}" if owner else \
-                    (f"dconf/{rel}" if sub == "dconf" else f"dconf/extensions.d/{rel}")
-                out.append((key, f"{sub}/{rel}", f))
-        return out
-
     def items(self, profile, paths):
         out = []
-        for key, where, f in self._files(profile):
+        for key, where, f in settings_files(profile):
             if key.startswith("dconf/"):
                 n = len(read_ini(f)) if f.suffix == ".ini" else None
                 desc = file_summary(f) or "Settings"
@@ -128,26 +150,15 @@ class Dconf(Module):
                             "theme.toml", (Switch("key", "dconf"),)))
         return out
 
-    def _keys(self, profile) -> dict[str, tuple[str, str, str]]:
-        """{key: (value, where, item)} for every single key the profile sets; a later file wins."""
-        keys = {}
-        for item, where, f in self._files(profile):
-            if f.suffix == ".ini":
-                for k, v in read_ini(f).items():
-                    keys[k] = (v, str(f), item)
-        for k, v in profile.section("settings").items():
-            keys[k if k.startswith("/") else "/" + k] = (str(v), "[settings]", "dconf/settings")
-        return keys
-
     def status(self, pc, item, profile):
         """Each key the item sets, with what it does, and whether the look depends on it."""
         if not item.key.startswith("dconf/"):
             return None
-        keys = {k: v for k, (v, _, owner) in self._keys(profile).items() if owner == item.key}
+        keys = {k: v for k, (v, _, owner) in profile_settings(profile).items() if owner == item.key}
         if not keys:
             return None
         comments = {}
-        for key, where, f in self._files(profile):
+        for key, where, f in settings_files(profile):
             if key == item.key and f.suffix == ".ini":
                 comments.update(ini_comments(f))
         needs = profile.needs()
@@ -159,19 +170,23 @@ class Dconf(Module):
                 line += f" · {profile.name} depends on it: {needs[k]}"
                 if f"dconf-key:{k}" in pc.ledger.released:
                     line = f"! you changed it to {pc.dconf.effective(k)}. {line}"
+            area = pc.facts.get("claimed", {}).get(k)
+            if area:
+                line += f" · not used: your choice in {area} is"
             notes.append(line)
         return Status(notes=notes)
 
     def checks(self, pc):
-        keys = self._keys(pc.profile)
+        keys = profile_settings(pc.profile)
         return [Finding(self.name, "warn", k.rsplit("/", 1)[1],
                         f"{pc.profile.name} depends on it ({why}), but nothing in the profile sets it now: a "
                         "settings file switched off, or a typo in [requires] settings")
                 for k, why in pc.profile.needs().items() if k not in keys]
 
     def plan(self, pc):
-        keys = self._keys(pc.profile)
-        tomls = [(item, f) for item, _, f in self._files(pc.profile) if f.suffix == ".toml"]
+        taken = pc.facts.get("claimed", {})
+        keys = {k: v for k, v in profile_settings(pc.profile).items() if k not in taken}
+        tomls = [(item, f) for item, _, f in settings_files(pc.profile) if f.suffix == ".toml"]
         ops = []
         for k, (v, where, item) in keys.items():
             op = make_op(pc, where, lambda k=k, v=v: DconfKeyOp(pc.resolver.fill(k), pc.resolver.fill(v),

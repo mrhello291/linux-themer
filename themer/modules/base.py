@@ -52,6 +52,9 @@ class Item:
     check      a row that reports how far the theme reaches something (snap apps) and
                changes nothing itself; its state comes from Module.status()
     preview    sound files `p` plays in themer ui, one after the other (a sound's options)
+    value      what it's set to, when that's typed in with `e` (a shortcut: '<Super>e'; "" = off)
+    comes      … and what it is as the profile comes
+    listed     a row of a list you keep yourself (the weather's cities): Space takes it out
     """
     key: str
     title: str
@@ -65,6 +68,9 @@ class Item:
     check: bool = False
     pick_group: str = ""
     preview: tuple[str, ...] = ()
+    value: str | None = None
+    comes: str | None = None
+    listed: bool = False
 
     @property
     def module(self) -> str:
@@ -109,6 +115,9 @@ class Module:
     summary: ClassVar[str] = ""        # one line: what this area of the desktop is
     # The section(s)/folders that switch this module on; empty = always runs.
     triggers: ClassVar[tuple[str, ...]] = ()
+    # Switching the whole area off switches each of its items off, instead of leaving it out of
+    # the plan: for areas whose parts are there unless something says otherwise.
+    spread: ClassVar[bool] = False
     # Headings for item groups this area uses besides the shared ones ({group: title}).
     groups: ClassVar[dict[str, str]] = {}
 
@@ -159,6 +168,11 @@ class Module:
         installed, what a check row found. profile is the whole one (items switched off
         included); pc plans the switched one. Reads only."""
         return None
+
+    def facts(self, pc: PlanContext, profile: Profile) -> dict:
+        """Facts about the area as a whole that themer ui needs while you change things in it
+        (Shortcuts: which keys are taken). Plain data; reads only."""
+        return {}
 
     def checks(self, pc: PlanContext) -> list[Finding]:
         """Extra health checks for doctor (ledger entries are checked separately)."""

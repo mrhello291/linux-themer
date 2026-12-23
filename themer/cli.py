@@ -5,7 +5,8 @@ import argparse
 import sys
 
 from themer import __version__
-from themer.commands import apply, doctor, fonts, icons, inspect, maintain, profiles, remove, resolve, status, system
+from themer.commands import (apply, cities, doctor, fonts, icons, inspect, maintain, profiles, remove, resolve,
+                             shortcuts, status, system)
 from themer.core.errors import ThemerError
 
 
@@ -21,6 +22,8 @@ def parser() -> argparse.ArgumentParser:
     inspect.add_parsers(sub)
     icons.add_parsers(sub)
     fonts.add_parsers(sub)
+    shortcuts.add_parsers(sub)
+    cities.add_parsers(sub)
     resolve.add_parsers(sub)
     profiles.add_parsers(sub)
     maintain.add_parsers(sub)

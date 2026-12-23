@@ -135,6 +135,8 @@ flowchart LR
 | area | the profile brings | you choose |
 |---|---|---|
 | **Extensions** | extensions from extensions.gnome.org (pinned, hash-checked), git, bundled, or the system's | switch any off; add your own installed ones; answer conflicts once |
+| **Shortcuts** | the keys that open what its extensions bring | other keys, or off; it says when something else has them |
+| **Widgets** | what's drawn on the desktop | switch any off; the weather's cities, by name |
 | **Shell** | one or more shell themes | which one is used, live, no logout |
 | **Apps** | GTK 3, GTK 4, Qt, Flatpak; one folder per app, found however it's installed | switch any off; add your own apps |
 | **Icons** | icon packs built from upstream (no install scripts run), its own icons, pointers | pack order, single icons from another pack, a pack's variant, the pointer |
@@ -255,6 +257,8 @@ instead of a blanket "log out and back in".
 | `themer show [area \| item]` | every area and item as text (`--json`) |
 | `themer disable \| enable <key>…` | switch items or areas off / on; `enable` also adds an installed extension (`--apply`) |
 | `themer pick <what> [name]` | the one in use: `shell`, `cursor`, `icons/<pack>`, `wallpaper`, `sounds`, `sounds/<event>`, `fonts/<role>`; `yours` leaves yours (`--apply`) |
+| `themer shortcuts [set \| reset]` | the keys that open what the profile brings, and what else uses them; change them (`--apply`) |
+| `themer cities [add \| remove \| order]` | the cities the weather shows (`--apply`) |
 | `themer icons which \| prefer \| order` | which pack an icon comes from; take one from another pack; the packs' order |
 | `themer fonts which \| order` | what fontconfig really gives for each role; the fallback order |
 | `themer resolve [uuid choice]` | the extension conflicts to decide (`--forget`, `--apply`) |

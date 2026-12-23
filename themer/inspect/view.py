@@ -25,7 +25,7 @@ from themer.core.console import Console
 from themer.inspect import catalog
 from themer.manifest.loader import renamed_key
 from themer.manifest.profile import Profile
-from themer.modules import MODULES
+from themer.modules import BY_NAME, MODULES
 from themer.modules import choices
 from themer.modules.base import Item
 from themer.ops.base import OK, RELEASED, REPAIRABLE, TAKEN_OVER, UNKNOWN, op_class
@@ -72,6 +72,9 @@ class ItemView:
     notes: list = field(default_factory=list)       # facts from its module ("found as a Flatpak"); "! …" warns
     summary: str = ""          # a short fact shown after its state ("supplies 11,679 of 16,328")
     preview: tuple = ()        # sound files `p` plays (modules/base.py Item)
+    value: str | None = None   # what it's set to, when `e` types that in (a shortcut's keys)
+    comes: str | None = None   # … and what it is as the profile comes
+    listed: bool = False       # a row of a list you keep (the weather's cities)
 
     @property
     def area(self) -> str:
@@ -90,6 +93,7 @@ class AreaView:
     groups: dict = field(default_factory=dict)     # headings for groups only this area has
     order: list = field(default_factory=list)      # keys of the items that can be moved, in order
     order_prefix: str = ""                         # what [order] leaves off those keys ("icons/")
+    facts: dict = field(default_factory=dict)      # modules/base.py Module.facts
 
     @property
     def picked(self) -> str | None:
@@ -116,6 +120,8 @@ class Catalog:
     chosen: dict = field(default_factory=dict)         # the overlay's [choose] picks
     order: dict = field(default_factory=dict)          # the overlay's [order]: {area: [names]}
     prefer: dict = field(default_factory=dict)         # the overlay's [prefer]: {icon: pack}
+    shortcuts: dict = field(default_factory=dict)      # the overlay's [shortcuts]: {id: keys}
+    cities: dict | None = None      # the weather's cities in effect (None: the profile shows none)
 
     def item(self, key: str) -> ItemView | None:
         for area in self.areas:
@@ -137,7 +143,9 @@ def _text(paths, kind: str, description: str) -> str:
 
 def _state(on: bool, changes: list[Change], error: str) -> str:
     statuses = [c.status for c in changes]
-    if not on:
+    if not on:          # off can be something themer sets (a shortcut without keys, a hidden widget)
+        if TO_APPLY in statuses or TO_UPDATE in statuses:
+            return "off at the next apply"
         return "off, still applied" if TO_UNDO in statuses else "off"
     if error and not changes:
         return "unknown"
@@ -233,7 +241,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
     items_by_key = catalog.by_key(area_list)
     disabled = set()
     for k in full.disabled:          # a part of an area ("fonts/rules") stands for each item in it
-        disabled.update([k] if k in items_by_key else catalog.under(k, items_by_key) or [k])
+        disabled.update([k] if k in items_by_key or k in BY_NAME else catalog.under(k, items_by_key) or [k])
     decided = {}
     live = extension_states(app)
     # from the profile as switched: an extension you switched off has nothing to decide
@@ -268,7 +276,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
             on = area_on and item.key not in disabled and area.module.active(pc)
             ch = changes_for(item.key, on)
             state = _state(on, ch, errors.get(name, ""))
-            if status and status.state and on and state == "nothing to do":
+            if status and status.state and (on or item.listed) and state == "nothing to do":
                 state = status.state            # not installed here; what a check found
             v = _view(item, on, state, ch)
             v.check, v.notes = item.check, list(status.notes) if status else []
@@ -305,7 +313,8 @@ def build(app, profile: Profile | None = None) -> Catalog:
         areas_out.append(AreaView(name, area.module.title or name, area.module.summary, area_on, views,
                                   errors.get(name, ""), {g: list(p) for g, p in picks.items()},
                                   area.module.group_titles(full, paths), area.module.movable(full, paths),
-                                  area.module.order_prefix(full, paths)))
+                                  area.module.order_prefix(full, paths),
+                                  area.module.facts(pc, full) if name not in errors else {}))
     stray = [e for entries in leftovers.values() for e in entries]
     if stray:
         ch = [Change(_text(paths, e["kind"], op_class(e["kind"]).label(e)), TO_UNDO) for e in stray]
@@ -316,11 +325,12 @@ def build(app, profile: Profile | None = None) -> Catalog:
     return Catalog(full.id, full.name, applied, active["id"] if active else None, sorted(disabled),
                    catalog.unknown(full.disabled, area_list), areas_out,
                    list(dict.fromkeys(quiet.warnings + pc.notices)), list(full.added), dict(full.resolve),
-                   dict(full.chosen), dict(full.order), dict(full.prefer))
+                   dict(full.chosen), dict(full.order), dict(full.prefer), dict(full.section("shortcuts")),
+                   next((a.facts["cities"] for a in areas_out if "cities" in a.facts), None))
 
 
 GROUP_ORDER = {"conflicts": -1, "other": 3, "": 0, "sandboxed": 0.4, "single": 0.6, "added": 1, "installed": 1,
-               "yours": 1.5, "settings": 2.5,
+               "yours": 1.5, "settings": 2.5, "cities": 0.5,
                "incompatible": 2}
 PICK_STATES = {"applied": "ready", "not applied": "ready at the next apply"}   # linked, but not the one in use
 
@@ -401,5 +411,5 @@ def _enabled(ctx) -> list[str]:
 def _view(item: Item, on: bool, state: str, changes: list[Change]) -> ItemView:
     v = ItemView(item.key, item.title, item.description, item.source, item.locked, on, state, changes,
                  item.group, item.addable)
-    v.preview = item.preview
+    v.preview, v.value, v.comes, v.listed = item.preview, item.value, item.comes, item.listed
     return v

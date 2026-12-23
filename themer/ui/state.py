@@ -10,10 +10,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from themer.inspect.view import AreaView, Catalog, ItemView
+from themer.modules import widgets
+from themer.platform import accelerators
 
 AREAS, ITEMS, DETAILS = "areas", "items", "details"
 PROFILES = "profiles"                    # the area listing the profiles (commands/inspect.py Session)
 ADD_KEY = "profiles/+add"                # its last row: get another one
+ADD_CITY = "widgets/+city"               # the last row of the weather's cities
 
 
 def _copy(d: dict) -> dict:
@@ -44,7 +47,13 @@ class State:
     saved_prefer: dict = field(default_factory=dict)        # [prefer]: {icon: pack}, as saved
     wanted_prefer: dict = field(default_factory=dict)       # … as taken here
     search: str | None = None              # what's typed after / (None: not typing)
-    entry: str | None = None               # a folder, archive or URL being typed (Profiles · Add)
+    saved_shortcuts: dict = field(default_factory=dict)     # [shortcuts]: {id: keys}, as saved
+    wanted_shortcuts: dict = field(default_factory=dict)    # … as typed here
+    saved_cities: dict | None = None       # {name: [lat, lon]} in order, as saved (None: no widget has any)
+    wanted_cities: dict | None = None      # … as changed here
+    entry: str | None = None               # what's being typed for the selected row (None: not typing):
+                                           # a folder, archive or URL; a shortcut; a city
+    city_rows: list = field(default_factory=list)           # the places a typed name can mean
     opening: str = ""                      # the profile row to show ("open"), or what was typed ("add")
     query: str = ""                        # the icon name last looked up
     found: dict | None = None              # its lookup (modules/icons.py lookup), shown in details
@@ -62,9 +71,17 @@ class State:
                  list(catalog.added), list(catalog.added), dict(catalog.resolve), dict(catalog.resolve),
                  dict(catalog.chosen), dict(catalog.chosen), _copy(catalog.order), _copy(catalog.order),
                  dict(catalog.prefer), dict(catalog.prefer))
+        st._read_choices()
         if catalog.areas and catalog.areas[0].name == PROFILES:
             st.area_index = min(1, len(catalog.areas) - 1)   # the profile's own areas first
         return st
+
+    def _read_choices(self) -> None:
+        cat = self.catalog
+        self.saved_shortcuts, self.wanted_shortcuts = dict(cat.shortcuts), dict(cat.shortcuts)
+        self.saved_cities = None if cat.cities is None else dict(cat.cities)
+        self.wanted_cities = None if cat.cities is None else dict(cat.cities)
+        self.city_rows = []
 
     @property
     def in_profiles(self) -> bool:
@@ -85,6 +102,7 @@ class State:
         self.wanted_chosen = dict(catalog.chosen)
         self.saved_order, self.wanted_order = _copy(catalog.order), _copy(catalog.order)
         self.saved_prefer, self.wanted_prefer = dict(catalog.prefer), dict(catalog.prefer)
+        self._read_choices()
         self.found = None
         names = [a.name for a in catalog.areas]
         self.area_index = names.index(area) if area in names else min(self.area_index, len(names) - 1)
@@ -107,12 +125,25 @@ class State:
         area = self.area
         if not area:
             return []
+        if "cities" in area.facts:
+            return [i for i in area.items if not i.listed and i.group != "other"] + self._city_items(area) + \
+                [i for i in area.items if i.group == "other"]
         if not area.order:
             return area.items
         order = self.order_of(area)
         movable = {i.key: i for i in area.items if i.key in order}
         seq = iter([movable[k] for k in order if k in movable])
         return [next(seq) if i.key in movable else i for i in area.items]
+
+    def _city_items(self, area: AreaView) -> list[ItemView]:
+        """The weather's cities as changed here (the ones taken out last), and the row that adds one."""
+        have = {i.title: i for i in area.items if i.listed}
+        names = list(self.wanted_cities) + [n for n in self.saved_cities if n not in self.wanted_cities]
+        rows = [have.get(n) or ItemView(widgets.CITY + n, n, widgets.coordinates(self.wanted_cities[n]), "",
+                                        False, False, "", group="cities", listed=True) for n in names]
+        return rows + [ItemView(ADD_CITY, "Add a city…", "Type its name. Open-Meteo, where the weather comes from "
+                                "too, is asked where it is; with \"Oslo, 59.91, 10.75\" nobody is asked.", "",
+                                False, True, "", group="cities")]
 
     def order_of(self, area: AreaView) -> list[str]:
         """Keys of the area's movable items, in the order as moved here."""
@@ -143,6 +174,8 @@ class State:
             return False
         if item.pick is not None:
             return area is not None and item.pick == self.pick_of(area, item.pick_group)
+        if item.listed:
+            return item.title in (self.wanted_cities or {})
         if item.addable:
             return uuid_of(item) in self.wanted_added
         if item.group == "incompatible" and item.locked:
@@ -210,6 +243,9 @@ class State:
         area, item = self.area, self.item
         if not area or not item or self.focus == AREAS:
             return
+        if item.listed:
+            self._move_city(item, d)
+            return
         order = self.order_of(area)
         if item.key not in order:
             self.message = ("Only the ones under an order move: [ ] on an icon pack or a fallback font"
@@ -233,6 +269,96 @@ class State:
         self.message = f"{item.title}: moved {'up' if d < 0 else 'down'}" + \
             (" (not saved yet) · it wins over the ones below it" if area.name in self.orders_changed()
              else ", back to what's saved")
+
+    # --- the weather's cities -------------------------------------------------
+    def cities_changed(self) -> bool:
+        return self.wanted_cities is not None and \
+            list(self.wanted_cities.items()) != list(self.saved_cities.items())
+
+    def _move_city(self, item: ItemView, d: int) -> None:
+        names = list(self.wanted_cities)
+        if item.title not in names:
+            self.message = f"{item.title} is taken out: Space puts it back"
+            return
+        i, j = names.index(item.title), names.index(item.title) + d
+        if not 0 <= j < len(names):
+            self.message = f"{item.title} is already {'first' if d < 0 else 'last'}"
+            return
+        names[i], names[j] = names[j], names[i]
+        self.wanted_cities = {n: self.wanted_cities[n] for n in names}
+        self._select(item.key)
+        self.message = f"{item.title}: moved {'up' if d < 0 else 'down'}" + \
+            (" (not saved yet) · a click on the weather goes to the next one down" if self.cities_changed()
+             else ", back to what's saved")
+
+    def _toggle_city(self, item: ItemView) -> None:
+        name = item.title
+        if name in self.wanted_cities:
+            del self.wanted_cities[name]
+            self.message = f"{name}: taken out (not saved yet)"
+        else:                                   # back where it was: after what came before it
+            before = list(self.saved_cities)[:list(self.saved_cities).index(name)]
+            names = list(self.wanted_cities)
+            at = max((names.index(n) + 1 for n in before if n in names), default=0)
+            names.insert(at, name)
+            self.wanted_cities = {n: self.wanted_cities.get(n, self.saved_cities.get(n)) for n in names}
+            self.message = f"{name}: put back"
+        self._select(item.key)
+
+    def add_city(self, row: dict) -> None:
+        """Take one of the places a name can mean: {"name", "where", "at"}."""
+        name = widgets.free_name(row["name"], row.get("where", ""), row["at"], self.wanted_cities)
+        self.city_rows, self.focus = [], ITEMS
+        if name in self.wanted_cities:
+            self.message = f"{name} is in the list already"
+        else:
+            self.wanted_cities[name] = list(row["at"])
+            self.message = f"{name}: added (not saved yet) · s saves, a applies it, straight away"
+        self._select(widgets.CITY + name)
+
+    def _select(self, key: str) -> None:
+        keys = [i.key for i in self.items]
+        self.item_index = keys.index(key) if key in keys else min(self.item_index, len(keys) - 1)
+
+    # --- shortcuts ------------------------------------------------------------
+    @staticmethod
+    def shortcut_id(item: ItemView) -> str:
+        return item.key.split("/", 1)[1]
+
+    def shortcuts_changed(self) -> list[str]:
+        ids = set(self.wanted_shortcuts) | set(self.saved_shortcuts)
+        return sorted(i for i in ids if self.wanted_shortcuts.get(i) != self.saved_shortcuts.get(i))
+
+    def keys_of(self, item: ItemView) -> str:
+        """The shortcut's keys as typed here, saved, or as it comes ("" when it's off)."""
+        return (self.wanted_shortcuts.get(self.shortcut_id(item)) or item.comes or "") if self.item_on(item) else ""
+
+    def clashes(self, item: ItemView, accel: str) -> list[str]:
+        """What else those keys do, with what's changed here counted."""
+        canon = accelerators.canon(accel)
+        return list(self.area.facts.get("taken", {}).get(canon, [])) + \
+            [f'"{i.title}"' for i in self.area.items if i.value is not None and i.key != item.key
+             and accelerators.canon(self.keys_of(i)) == canon]
+
+    def _set_keys(self, item: ItemView, text: str) -> None:
+        sid = self.shortcut_id(item)
+        if text.strip():
+            accel = accelerators.typed(text)            # ValueError: stays in the prompt
+            if accelerators.canon(accel) == accelerators.canon(item.comes or ""):
+                self.wanted_shortcuts.pop(sid, None)
+            elif accelerators.canon(accel) != accelerators.canon(self.wanted_shortcuts.get(sid, "")):
+                self.wanted_shortcuts[sid] = accel
+        else:
+            self.wanted_shortcuts.pop(sid, None)
+        if item.key in self.wanted:
+            self.wanted.remove(item.key)                # typing keys for one that's off means wanting it
+        keys = self.keys_of(item)
+        other = self.clashes(item, keys)
+        changed = sid in self.shortcuts_changed() or item.key in self.saved
+        self.message = f"{item.title}: {accelerators.label(keys)}" + \
+            (" (not saved yet)" if changed else ", as saved") + \
+            (f" · also {other[0]}, and only one of them gets it" if other else
+             " · a applies it, straight away" if changed else "")
 
     def prefer(self, n: int) -> None:
         """With a lookup shown: take the icon from its n-th candidate (0: drop your exception)."""
@@ -281,7 +407,7 @@ class State:
     def dirty(self) -> bool:
         off, on = self.pending()
         return bool(off or on or self.decided() or self.picks_changed() or self.orders_changed()
-                    or self.prefers_changed())
+                    or self.prefers_changed() or self.shortcuts_changed() or self.cities_changed())
 
     def toggle(self) -> str | None:
         if self.in_profiles:
@@ -292,6 +418,12 @@ class State:
             if self.item.pick is not None:
                 self.pick(self.item)
                 return None
+            if self.item.key == ADD_CITY:
+                self.entry = ""
+                return
+            if self.item.listed:
+                self._toggle_city(self.item)
+                return
             if self.item.addable and not self.item.choices:
                 self._toggle_added(self.item)
                 return
@@ -344,12 +476,19 @@ class State:
         return "open"
 
     def _entry_typing(self, k: str) -> str | None:
-        """Keys while typing a folder, archive or URL to add."""
+        """Keys while typing: a profile to add, a shortcut, or a city."""
         if k == "enter":
+            if self.item and self.item.value is not None:
+                try:
+                    self._set_keys(self.item, self.entry)
+                    self.entry = None
+                except ValueError:                      # the prompt says what's wrong with it
+                    pass
+                return None
             text, self.entry = self.entry.strip(), None
             if text:
                 self.opening = text
-                return "add"
+                return "add" if self.in_profiles else "city"
         elif k == "esc":
             self.entry = None
         elif k == "backspace":
@@ -388,6 +527,14 @@ class State:
             self.message = ""
             return None
         self.message = ""
+        if self.city_rows:
+            if k.isdigit() and 1 <= int(k) <= len(self.city_rows):
+                self.add_city(self.city_rows[int(k) - 1])
+            elif k in ("esc", "left", "backspace", "q", "h"):
+                self.city_rows, self.focus = [], ITEMS
+            else:
+                self.message = "A number takes that one · Esc goes back"
+            return None
         if k == "?":
             self.help = True
         elif k in ("q", "esc") and not (k == "esc" and self.focus != AREAS):
@@ -408,9 +555,15 @@ class State:
             self._move(-10_000)
         elif k in ("end", "G"):
             self._move(10_000)
-        elif k == "enter" and self.in_profiles and self.focus == ITEMS and self.item \
-                and self.item.key == ADD_KEY:
+        elif k == "enter" and self.focus == ITEMS and self.item and self.item.key in (ADD_KEY, ADD_CITY):
             self.entry = ""
+        elif k == "e":
+            if self.focus == AREAS or not self.item or self.item.value is None:
+                self.message = "e changes a shortcut's keys: pick one in Shortcuts first"
+            elif self.area.name in self.wanted:
+                self.message = f"{self.area.title} is switched off as a whole: switch it on first"
+            else:
+                self.entry = ""
         elif k in ("right", "l", "tab", "enter"):
             self._right(k)
         elif k in ("left", "h", "btab", "esc", "backspace"):
@@ -437,6 +590,8 @@ class State:
             self.wanted_chosen = dict(self.saved_chosen)
             self.wanted_order = _copy(self.saved_order)
             self.wanted_prefer = dict(self.saved_prefer)
+            self._read_choices()
+            self.item_index = min(self.item_index, max(len(self.items) - 1, 0))
             self.message = "Unsaved switches dropped"
         elif k == "p":
             if self.item and self.item.preview:

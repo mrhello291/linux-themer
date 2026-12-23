@@ -17,6 +17,9 @@ built and what's next.
 | | [Adding is dropping in](#adding-is-dropping-in) | a folder in the right place is enough |
 | | [An area earns its place](#an-area-earns-its-place) | why there's no Appearance area |
 | | [Picks where GNOME uses one](#picks-where-gnome-uses-one) | `(•)` instead of `[x]` for the shell theme, the pointer, fonts … |
+| | [Shortcuts are found, not declared](#shortcuts-are-found-not-declared) | an extension's settings already say what they are |
+| | [One place decides a setting](#one-place-decides-a-setting) | a shortcut you change isn't also under Settings |
+| | [Cities are looked up once](#cities-are-looked-up-once) | the weather service gets a name, never where you are |
 | **Undo and safety** | [Every change is a recorded operation](#every-change-is-a-recorded-operation) | the ledger is the source of truth |
 | | [Removal never reads the profile](#removal-never-reads-the-profile) | delete the folder, `remove` still works |
 | | ["Before" means before themer](#before-means-before-themer) | the original value is carried forward |
@@ -153,6 +156,51 @@ switching the whole area off, and it puts back what you had if themer set it
 before. Planning reads the pick; nothing is restricted.
 
 **Where.** `Item.pick` in `themer/modules/base.py`; `[choose]` in the overlay.
+
+---
+
+### Shortcuts are found, not declared
+
+**Decision.** The Shortcuts area lists every setting that holds a shortcut in the extensions a
+profile ships. There's no list of them in `theme.toml`. In the ui you write the keys out
+(`super+shift+e`) instead of pressing them.
+
+**Why.** The extension's schema already has the name, the default and the type. A second list would
+be forgotten the first time a shortcut is added. Pressing the keys can't work: a terminal never
+sees the Super key, because GNOME takes it.
+
+Extensions from extensions.gnome.org aren't listed. They have a preferences window for this, and
+some have dozens of shortcuts that have nothing to do with the look.
+
+**Off is an empty list.** That's how GNOME itself stores "no shortcut", and what's behind it can
+still be opened in other ways. Switching the whole area off therefore switches every shortcut off,
+instead of leaving them at their defaults.
+
+**In code:** `themer/modules/shortcuts.py`, `themer/platform/keybindings.py` (what's in use).
+
+### One place decides a setting
+
+**Decision.** A shortcut or widget you change is kept in `overlay.toml` and set by its own area.
+If a settings file has the same key, the file's line says how it comes, and Settings marks it as not
+used. Nothing is written for one that's left as it comes.
+
+**Why.** Two areas setting one key would undo each other. Before, a clash with a shortcut of your
+own could only be fixed with a hand-written settings file, and nothing told you about the clash.
+Fewer writes also mean less work for the shell during a live switch.
+
+**In code:** `claim` in `themer/modules/dconf.py`.
+
+### Cities are looked up once
+
+**Decision.** Adding a city sends the name you typed to Open-Meteo's place search, once, when you
+ask. The position is rounded to about a kilometre and kept in your overlay. With the position typed
+in, nothing is sent.
+
+**Why.** Before, you had to find out latitude and longitude yourself. Open-Meteo gets the positions
+for the forecast anyway, so nobody new learns anything. The list is in the overlay because where you
+live doesn't belong in a profile you may share.
+
+**In code:** `themer/sources/cities.py`, `themer/modules/widgets.py`.
 
 ---
 
@@ -923,7 +971,7 @@ plays. Stepping keeps the shell at about 2% CPU meanwhile.
 ### The tabs are a module inside the app
 
 **Decision.** Nova's vertical tabs are a small compiled module that GTK 4 loads into each app,
-found through `GTK_PATH` in `env/tabs.conf`. It collapses the app's tab bar and lays its own list
+found through `GTK_PATH`. Both are in `apps/vertical-tabs/`, one row under Apps → Every app. It collapses the app's tab bar and lays its own list
 over the pages. The app keeps its tab bar and its tabs, and every click goes through libadwaita's
 public functions.
 

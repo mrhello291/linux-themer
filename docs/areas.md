@@ -12,8 +12,10 @@ How `themer ui` works in general is in [usage.md](usage.md#see-and-choose-every-
 | area | what it covers | you choose by | "leave mine"? |
 |---|---|---|---|
 | [Extensions](#extensions) | GNOME Shell extensions, theirs and yours | switches, conflicts you answer | n/a: yours are never touched |
+| [Shortcuts](#shortcuts) | the keys that open what the profile brings | other keys, or off, per shortcut | switch the area off |
+| [Widgets](#widgets) | what's on the desktop, behind the windows | switches; a list of cities for the weather | switch a widget off |
 | [Shell](#shell) | the top bar, menus, quick settings, overview | a pick: one shell theme | switch the area off |
-| [Apps](#apps) | GTK 3, GTK 4, Qt, Flatpak, snaps, single apps | switches | switch a row off |
+| [Apps](#apps) | GTK 3, GTK 4, Qt, Flatpak, snaps, what's in every app, single apps | switches | switch a row off |
 | [Icons](#icons) | one icon theme built from packs, and the pointer | order, exceptions, a pick per variant and pointer | pointer: yes |
 | [Fonts](#fonts) | a font per role, size, smoothing, fallbacks | a pick per role, order of fallbacks | yes, per role |
 | [Wallpaper](#wallpaper) | the desktop picture (and so the lock screen) | a pick | yes |
@@ -62,6 +64,63 @@ This area has its own page with the whole story: **[extensions.md](extensions.md
 
 ---
 
+## Shortcuts
+
+The keys that open what a profile's extensions bring. A profile without any doesn't have this
+area.
+
+```console
+$ themer shortcuts
+Shortcuts in Graphite Nova
+  Side deck       Super+C        toggle-deck
+  Power screen    Super+Shift+E  toggle-power  ! also "Power Off" (your own shortcut)
+  Shortcut sheet  off            toggle-keys
+$ themer shortcuts set toggle-power super+p --apply
+```
+
+- **Other keys:** `e` in `themer ui`, then write them out, like `super+shift+e`. Or
+  `themer shortcuts set <shortcut> <keys>`. It works at once, no logout.
+- **Back to the profile's:** `e` and Enter on an empty line, or `themer shortcuts reset <shortcut>`.
+- **Switch one off:** Space, or `themer disable shortcuts/<key>`. What it opened stays; only the
+  keys go.
+- **Taken already?** While you type, and in the list, it says what else has the keys: GNOME's
+  shortcuts, your own from Settings → Keyboard, other extensions' and the profile's.
+  `themer apply` and `themer doctor` say it too. Only one of the two would get the keys.
+
+**Nothing is declared.** themer reads the shortcuts from the extensions' own settings, so an
+extension you drop in brings its shortcuts along. Extensions from extensions.gnome.org keep theirs
+in their own preferences. ([why](design-decisions.md#shortcuts-are-found-not-declared))
+
+---
+
+## Widgets
+
+What a profile draws on the desktop, behind the windows, and the cities its weather shows.
+
+```
+On the desktop
+[x] Clock         shown
+[x] Weather       applied
+[ ] Rings         off
+Weather: cities · [ ] moves one, Space takes it out
+[x] Oslo          in the list               59.91° N, 10.75° E
+[x] Lisbon        in the list               38.73° N, 9.15° W
+ +  Add a city…
+```
+
+- **Switch one off:** Space, or `themer disable widgets/<name>`. The others stay as they are.
+- **Add a city:** "Add a city…", or `themer cities add Lisbon`. If the name can be several places
+  you choose one.
+- **Order:** `[` and `]`, or `themer cities order Lisbon Oslo`. A click on the weather goes
+  through them in this order.
+- **Take one out:** Space, or `themer cities remove Oslo`.
+
+The name you type goes to Open-Meteo, where the weather comes from too, and nowhere else. With the
+position in it, as in `themer cities add "Oslo, 59.91, 10.75"`, nobody is asked. Your cities are in
+your overlay, never in the profile. ([why](design-decisions.md#cities-are-looked-up-once))
+
+---
+
 ## Shell
 
 GNOME Shell's own look: the top bar, menus, quick settings, the overview.
@@ -99,6 +158,7 @@ Every app
 [x] GTK 3 apps                applied
 [x] GTK 4 / libadwaita apps   applied
 [x] Qt apps                   applied
+[x] Vertical tabs             applied
 Sandboxed apps
 [x] Flatpak apps              applied
  i  Snap apps                 partly reaches them
@@ -114,6 +174,7 @@ Added by you · in your overlay
 | **GTK 3 apps** | the profile's `gtk-3.0/gtk.css` and its GTK 3 theme (Graphite: Yaru-sage-dark), switched together because the CSS was made for that theme. The theme comes from the system, or from the profile's shell theme folder (Catppuccin Mocha: `shell/Catppuccin-Mocha/gtk-3.0/`) |
 | **GTK 4 / libadwaita apps** | `gtk-4.0/gtk.css`; also the titlebars of X11 apps |
 | **Qt apps** | `qt/`: Graphite runs Qt apps through XWayland so their titlebars match |
+| **more for every app** | a folder in `apps/` that isn't about one app: Graphite Nova's vertical tabs, a file and a session variable behind one switch |
 | **Flatpak apps** | lets every Flatpak read the theme's files (read-only) |
 | **Snap apps** | a check, ` i `: what reaches snaps. Snaps can't read `~/.local/share/icons`, so Graphite's icons and pointer don't reach inside their windows |
 | **a single app** | one app's settings, config files and script, in `apps/<name>/` |

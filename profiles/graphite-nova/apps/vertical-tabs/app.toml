@@ -1,0 +1,3 @@
+name = "Vertical tabs"
+description = "Tabs in Files, Text Editor, Ptyxis and other GTK 4 apps are a list hidden in the window's right edge. Off: GNOME's own tab bar. Apps follow after the next login"
+every-app = true
