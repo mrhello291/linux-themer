@@ -66,6 +66,7 @@ export class Bar {
         this._summonId = 0;
         this._cursor = global.backend.get_cursor_tracker();
         this._pointed = null;       // a button lit up by the glass next to it
+        this._mixing = false;       // windows are always drawn together with what's above them
 
         const {panel} = Main;
         this.left = new Part('left', panel._leftBox, liquid.drop());
@@ -214,17 +215,20 @@ export class Bar {
                 this._follow(window);
                 this._lookSoon();
             },
-            'restacked', () => this._lookSoon(), this);
+            'restacked', () => this._lookSoon(),
+            'in-fullscreen-changed', () => this._mix(!this.monitor?.inFullscreen), this);
         global.workspace_manager.connectObject('active-workspace-changed', () => this._lookSoon(), this);
         layoutManager.connectObject('monitors-changed', () => {
             this._barrierOff();
             this._barrierOn();
             this.parts.forEach(part => this._sync(part, true));
+            this._mix(!this.monitor?.inFullscreen);
             this._lookSoon();
         }, this);
 
         global.get_window_actors().forEach(actor => this._follow(actor.meta_window));
         this._barrierOn();
+        this._mix(!this.monitor?.inFullscreen);
         if (overview.visible)
             this._holdAll('overview', true);
         this._look();
@@ -239,6 +243,7 @@ export class Bar {
         this._leaveId = this._lookId = this._summonId = 0;
         this._watch(false);
         this._barrierOff();
+        this._mix(false);
         const {layoutManager, overview, panel} = Main;
         for (const source of [global.stage, global.display, global.workspace_manager, layoutManager, overview])
             source.disconnectObject(this);
@@ -536,6 +541,16 @@ export class Bar {
     }
 
     // -- Windows below it ---------------------------------------------------------------
+
+    // The bar takes no room, so a maximised window covers all of the screen. The compositor puts
+    // a solid one (Chrome, for one) straight on the display and skips what's drawn above it: this
+    // bar, messages, the dock. GNOME only expects that of full-screen windows, so only they get it.
+    _mix(on) {
+        if (on === this._mixing)
+            return;
+        this._mixing = on;
+        global.compositor[on ? 'disable_unredirect' : 'enable_unredirect']();
+    }
 
     _follow(window) {
         if (!window || this._windows.has(window) || !WINDOWS.has(window.window_type))

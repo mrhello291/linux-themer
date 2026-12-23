@@ -840,6 +840,21 @@ going there is nearly always meant for the tabs.
 to read the clock and the battery, or to get there with the pointer, which then keeps the part
 it's on. A bar that stayed until the next press would be one more thing to put away.
 
+### Maximised windows are never shown directly
+
+**Decision.** While the notch is on, the compositor may only put a window straight on the display
+(`unredirect`) when it's really full screen.
+
+**Why.** The bar takes no room, so a maximised window covers the whole screen. When it's solid, as
+Chrome is, GNOME's compositor shows it without drawing anything above it: the notch and messages
+didn't appear, and the dock flickered. In plain GNOME this can't happen, because the top bar keeps
+a strip for itself, so nothing is lost compared to that. See-through windows were never affected,
+which is why GNOME's own apps looked fine.
+
+A sandbox has no display to show a window on, so it never has the bug. What it can tell is whether
+the compositor would try: start the shell with `MUTTER_DEBUG=render` and look for
+"unredirect inhibited".
+
 ### The bars in the notch step instead of glide
 
 **Decision.** The music bars jump to a new height every 280 ms, without easing.
