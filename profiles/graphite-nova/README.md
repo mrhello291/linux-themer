@@ -16,9 +16,11 @@ $ themer apply graphite           # and back again
 | `Super+C` | **Side deck**: CPU and memory graphs, the apps using the most memory (with a button that asks one to quit), timers, notes, the power mode |
 | `Super+X` | **Radial menu** around the pointer: your pinned apps, and inside them screenshot, record, pick a colour, stay awake, lock |
 | `Super+E` | **Power screen**: lock, suspend, log out, restart, power off. The last three ask for a second press |
+| `Super+T` | **Top bar**: all three parts of [the notch](#the-notch) for four seconds; press again to send them away |
 | `Super+/` | **Shortcut sheet**: every shortcut as it's set on your machine; type to filter |
 
-Escape, a click beside it or the same keys close each one.
+The same keys close each one again. So do Escape and a click beside it, except for the top bar,
+which goes by itself.
 
 ## What's in it
 
@@ -55,7 +57,7 @@ edge and the two corners of the screen when the pointer gets close, and go again
 
 With a window up there, touch the very edge for the centre and push against it for the
 sides, so the bar stays out of the way of tabs. In the overview all three show, over a
-full-screen window none.
+full-screen window none. `Super+T` calls all three out for four seconds, wherever the pointer is.
 
 Quick settings, the calendar and tray menus pour out of the part they belong to.
 Notifications drip from the edge and settle below it: hover to open one up. With animations

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.graphite-notch" path="/org/gnome/shell/extensions/graphite-notch/">
+    <key name="summon-bar" type="as">
+      <default><![CDATA[['<Super>t']]]></default>
+      <summary>Top bar, for a moment</summary>
+    </key>
+  </schema>
+</schemalist>

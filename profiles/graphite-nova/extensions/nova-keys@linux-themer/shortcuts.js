@@ -73,6 +73,7 @@ const EXTENSIONS = [
     ['Graphite Nova', 'nova-deck@linux-themer', {'toggle-deck': 'Side deck'}],
     ['Graphite Nova', 'nova-radial@linux-themer', {'toggle-radial': 'Radial menu'}],
     ['Graphite Nova', 'nova-power@linux-themer', {'toggle-power': 'Power screen'}],
+    ['Graphite Nova', 'graphite-notch@linux-themer', {'summon-bar': 'Top bar, for a moment'}],
     ['Graphite Nova', 'nova-keys@linux-themer', {'toggle-keys': 'This sheet'}],
     ['Tiling', 'tiling-assistant@ubuntu.com', {
         'tile-left-half': 'Left half', 'tile-right-half': 'Right half',

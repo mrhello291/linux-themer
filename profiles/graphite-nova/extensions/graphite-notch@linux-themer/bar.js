@@ -6,6 +6,8 @@
 // the bare desktop coming close to the top edge is enough. With a window there the middle one
 // waits for a touch of the edge itself and the sides for a push against it.
 //
+// Its shortcut calls out all three for a moment, wherever the pointer is.
+//
 // A part is out for as long as something holds it ('pointer', 'menu', 'overview', ...).
 // The bar takes no room from windows: they use the full height of the screen.
 
@@ -28,6 +30,7 @@ const SLACK = 6;                // the clock's width changes by a pixel or two e
 const NEAR = 40;                // how close to the edge calls a part out on the bare desktop
 const TOUCH = 4;                // and with a window there
 const LEAVE_MS = 320;
+const SUMMON_MS = 4000;         // how long the shortcut keeps it: a look, or the way there with the pointer
 const DEBOUNCE_MS = 70;
 const PRESSURE = 36;
 const PRESSURE_MS = 450;
@@ -60,6 +63,7 @@ export class Bar {
         this._windows = new Map();
         this._leaveId = 0;
         this._lookId = 0;
+        this._summonId = 0;
         this._cursor = global.backend.get_cursor_tracker();
         this._pointed = null;       // a button lit up by the glass next to it
 
@@ -94,6 +98,22 @@ export class Bar {
         this._guest = guest;
         this.hold(this.centre, 'guest', !!guest);
         this._sync(this.centre, true);
+    }
+
+    // The shortcut: all of it for a moment, or away again when pressed once more. What the pointer
+    // is on or a menu hangs from by then stays.
+    summon() {
+        const on = !this._summonId;
+        if (on && this.monitor?.inFullscreen)
+            return;
+        if (this._summonId)
+            GLib.source_remove(this._summonId);
+        this._summonId = on ? GLib.timeout_add(GLib.PRIORITY_DEFAULT, SUMMON_MS, () => {
+            this._summonId = 0;
+            this._holdAll('summon', false);
+            return GLib.SOURCE_REMOVE;
+        }) : 0;
+        this._holdAll('summon', on);
     }
 
     // Where the notch ends, once it's still
@@ -212,11 +232,11 @@ export class Bar {
     }
 
     disable() {
-        for (const id of [this._leaveId, this._lookId]) {
+        for (const id of [this._leaveId, this._lookId, this._summonId]) {
             if (id)
                 GLib.source_remove(id);
         }
-        this._leaveId = this._lookId = 0;
+        this._leaveId = this._lookId = this._summonId = 0;
         this._watch(false);
         this._barrierOff();
         const {layoutManager, overview, panel} = Main;

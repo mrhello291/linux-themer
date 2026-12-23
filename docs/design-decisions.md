@@ -783,6 +783,10 @@ of the edge, and the sides a push against it.
 **Why.** Windows use the full height, so a browser's tabs lie at the very top. A pointer
 going there is nearly always meant for the tabs.
 
+`Super+T` calls all three parts out without the pointer. They stay for four seconds: long enough
+to read the clock and the battery, or to get there with the pointer, which then keeps the part
+it's on. A bar that stayed until the next press would be one more thing to put away.
+
 ### The bars in the notch step instead of glide
 
 **Decision.** The music bars jump to a new height every 280 ms, without easing.

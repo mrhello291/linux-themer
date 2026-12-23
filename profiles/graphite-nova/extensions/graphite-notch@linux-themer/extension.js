@@ -9,6 +9,9 @@
 // Other extensions can use it through this object: setActivity(id, {icon, endsAt,
 // activate}) and flash({icon, title, subtitle, level, swatch}).
 
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as OsdWindow from 'resource:///org/gnome/shell/ui/osdWindow.js';
@@ -89,6 +92,8 @@ export default class GraphiteNotchExtension extends Extension {
         notch.enable();
         mpris.enable();
         bar.enable();
+        Main.wm.addKeybinding('summon-bar', this.getSettings(), Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL, () => bar.summon());
 
         this._liquid = liquid;
         this._bar = bar;
@@ -116,6 +121,7 @@ export default class GraphiteNotchExtension extends Extension {
         if (!this._injections)
             return;
 
+        Main.wm.removeKeybinding('summon-bar');
         this._menus.destroy();
         this._injections.clear();
         this._injections = null;
