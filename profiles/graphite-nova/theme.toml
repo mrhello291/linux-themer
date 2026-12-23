@@ -21,7 +21,7 @@ description = "The top bar as three shapes of liquid glass that come when you're
 
 [[extension]]
 uuid = "nova-widgets@linux-themer"
-description = "On the wallpaper: a clock, the next event, what's playing, and CPU, memory and battery rings"
+description = "On the wallpaper: a clock, the next event, the weather in your cities, what's playing, and CPU, memory and battery rings"
 
 [[extension]]
 uuid = "nova-deck@linux-themer"

@@ -753,6 +753,27 @@ instead, like the notch, and need none of this.
 its sidebar. An extension can't tell which windows are see-through, and a clock with
 a corner cut off by an opaque one isn't worth keeping either.
 
+### The weather never sends your position
+
+**Decision.** With GNOME's location switch on, the desktop's weather only picks which of your
+cities to show. It asks for a position once per update, compares it with the cities on the
+computer itself, and always asks the forecast service for the same cities.
+
+**Why.** A forecast for where you are would send your whereabouts to someone else's server every
+half hour. Asking once, instead of following, also keeps GNOME's "location in use" sign from
+staying on. A city you click on stays until you're in another one: otherwise the next update
+would take it away again.
+
+### Old weather is better than none
+
+**Decision.** The last reading stays on the desktop however old it is, and says when it's from.
+All cities come in one request.
+
+**Why.** A widget that vanishes without internet looks broken, and one that shows yesterday's
+temperature as today's is wrong. With all cities in the file, clicking through them works
+offline too. The profile ships without a city: any default would be wrong for nearly everyone,
+and would ask a server for something nobody wanted.
+
 ### Window motion borrows GNOME's bookkeeping
 
 **Decision.** `nova-motion` takes a window over only after GNOME has started to

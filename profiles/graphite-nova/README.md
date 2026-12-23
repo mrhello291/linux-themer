@@ -31,7 +31,7 @@ Everything Graphite has, and:
 |---|---|
 | **Glass** | one frosted glass for the notch, menus, the dock, dialogs and panels, and Graphite's styling with its neutral greys turned cooler and deeper. Slate stays the one accent |
 | **Notch** (`graphite-notch`) | the top bar as three shapes of frosted glass that come when you're near and move like a liquid ([below](#the-notch)) |
-| **Desktop** (`nova-widgets`) | a clock, the date and your next event; what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it |
+| **Desktop** (`nova-widgets`) | a clock, the date and your next event; the weather, once you name a city ([below](#the-weather)); what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it |
 | **Panels** | `nova-deck`, `nova-radial`, `nova-power`, `nova-keys`, as above |
 | **Tabs** (`tabs.conf`) | Files, Text Editor, Ptyxis and other GTK 4 apps have their tabs in a vertical list that stays hidden in the window's right edge ([below](#the-tabs)) |
 | **Joining windows** (`nova-join`) | `Super+G`, or drag a window to another one's right edge, and they're one window with tabs ([below](#the-tabs)) |
@@ -66,6 +66,31 @@ Quick settings, the calendar and tray menus pour out of the part they belong to.
 Notifications drip from the edge and settle below it: hover to open one up. The calendar keeps
 them as the same cards. With animations switched off in GNOME's settings nothing moves:
 everything fades.
+
+## The weather
+
+It shows nothing until it knows a city. Put yours in a file of your own, which themer keeps
+apart from the profile, and run `themer apply`:
+
+```ini
+# ~/.config/themer/overlay/graphite-nova/dconf/weather.ini
+[org/gnome/shell/extensions/nova-widgets]
+cities=[('Oslo', 59.91, 10.75), ('Lisbon', 38.72, -9.14)]
+```
+
+Each city has a name, a latitude and a longitude. In the top right corner you then get the
+temperature, the sky, the day's highest and lowest, and the next five hours.
+
+- **Several cities:** click the widget for the next one. It stays on the one you left it on.
+- **Location switched on** in GNOME's settings: it goes to the city you're in, when that's
+  within 150 km. Switched off: the last city stays.
+- **No internet:** the last reading stays, for as long as it takes. After an hour and a half it
+  says when it's from.
+- **Fahrenheit:** `gsettings set org.gnome.GWeather4 temperature-unit fahrenheit`
+
+The forecast comes from [Open-Meteo](https://open-meteo.com), free and without an account. It's
+asked every half hour, for all your cities at once, and gets their positions, never yours. The last
+answer is kept in `~/.local/share/graphite-nova/weather.json`.
 
 ## The tabs
 
@@ -120,6 +145,9 @@ without a pause took 50% of one CPU core instead of 29%.
 
 The tabs add no measurable memory to an app (42.1 MB for Ptyxis either way), and nothing
 runs while the list is hidden.
+
+The weather makes no measurable difference to memory. It fetches about 7 KB every half hour, for
+three cities.
 
 The deck reads the system only while it's open. The rings read it every four
 seconds, and not while a window is over them.

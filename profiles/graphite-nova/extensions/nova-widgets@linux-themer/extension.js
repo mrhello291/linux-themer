@@ -1,7 +1,7 @@
 // Nova widgets (linux-themer profile "graphite-nova")
 //
-// A clock with the date and the next event, what's playing, and three rings (CPU, memory,
-// battery), drawn in the shell's background layer: above the wallpaper, below every window.
+// A clock with the date and the next event, the weather, what's playing, and three rings (CPU,
+// memory, battery), drawn in the shell's background layer: above the wallpaper, below every window.
 // Right-clicking between them still opens the desktop's own menu.
 //
 // A widget fades out while a window is over it: Graphite's windows are see-through, and a
@@ -27,9 +27,11 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Battery} from './battery.js';
 import {NowPlaying, showCover} from './media.js';
 import {SystemReader} from './system.js';
+import {Weather, describe} from './weather.js';
 
 const READ_EVERY_S = 4;
 const FADE_MS = 180;
+const SWAP_MS = 110;                // one city out, and the next one in
 const TOUCH = 8;                    // a window's edge may come this close before a widget steps back
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -131,6 +133,7 @@ export default class NovaWidgets extends Extension {
 
         this._blocks = new Map();                           // widget → is a window over it?
         this._buildClock();
+        this._buildWeather();
         this._buildMedia();
         this._buildRings();
 
@@ -155,6 +158,11 @@ export default class NovaWidgets extends Extension {
         this._events?.disconnectObject(this);
         dropEvents(this._events);
         this._events = null;
+        this._weather?.destroy();
+        this._weather = null;
+        this._showWeather = null;
+        this._gweather?.disconnectObject(this);
+        this._gweather = null;
         this._playing?.destroy();
         this._playing = null;
         this._battery?.destroy();
@@ -255,7 +263,10 @@ export default class NovaWidgets extends Extension {
         this._addBlock(box);
 
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
-        this._interface.connectObject('changed::clock-format', () => this._tick(), this);
+        this._interface.connectObject('changed::clock-format', () => {
+            this._tick();
+            this._showWeather?.();
+        }, this);
         this._clock = new GnomeDesktop.WallClock();         // also right after waking up
         this._clock.connectObject('notify::clock', () => this._tick(), this);
         this._events = new Calendar.DBusEventSource();
@@ -275,6 +286,8 @@ export default class NovaWidgets extends Extension {
         today.setHours(0, 0, 0, 0);
         this._events.requestRange(today, new Date(today.getTime() + 2 * DAY));
         this._showNextEvent();
+        this._weather?.check();
+        this._showWeather?.();
     }
 
     _showNextEvent() {
@@ -291,6 +304,110 @@ export default class NovaWidgets extends Extension {
             : wait < 60 ? `In ${wait} min`
                 : GLib.DateTime.new_from_unix_local(next.date.getTime() / 1000).format(h24 ? '%H:%M' : '%-I:%M %p');
         this._eventName.text = next.summary || 'Event';
+    }
+
+    // -- the weather ------------------------------------------------------------------------
+
+    _buildWeather() {
+        const box = new St.BoxLayout({
+            style_class: 'nova-weather-text',
+            orientation: Clutter.Orientation.VERTICAL,
+        });
+        const widget = new St.Button({
+            style_class: 'nova-weather',
+            child: box,
+            x_expand: true, y_expand: true,
+            x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START,
+            visible: false,
+        });
+        const end = {x_align: Clutter.ActorAlign.END};
+        const now = new St.BoxLayout({style_class: 'nova-weather-now', ...end});
+        const icon = new St.Icon({style_class: 'nova-weather-icon', y_align: Clutter.ActorAlign.CENTER});
+        const temp = new St.Label({style_class: 'nova-weather-temp', y_align: Clutter.ActorAlign.CENTER});
+        now.add_child(icon);
+        now.add_child(temp);
+        const place = new St.Label({style_class: 'nova-weather-place', ...end});
+        const sky = new St.Label({style_class: 'nova-weather-sky', ...end});
+        const hours = new St.BoxLayout({style_class: 'nova-weather-hours', ...end});
+        for (const part of [now, place, sky, hours])
+            box.add_child(part);
+        // as under the clock, and the degree sign's own space at the end of the line
+        const {scale_factor: scale} = St.ThemeContext.get_for_stage(global.stage);
+        for (const part of [place, sky, hours])
+            part.translation_y = -14 * scale;
+        temp.translation_x = 6 * scale;
+        this._addBlock(widget);
+
+        // the wallpaper's own menu, as anywhere else on it
+        const menu = new Clutter.ClickGesture({
+            required_button: Clutter.BUTTON_SECONDARY,
+            recognize_on_press: true,
+        });
+        menu.connect('recognize', () => {
+            const {x, y} = menu.get_coords_abs();
+            const {_bgManagers: managers, primaryIndex} = Main.layoutManager;
+            Main.layoutManager.setDummyCursorGeometry(x, y, 0, 0);
+            managers[primaryIndex]?.backgroundActor._backgroundMenu?.open();
+        });
+        widget.add_action(menu);
+
+        this._gweather = new Gio.Settings({schema_id: 'org.gnome.GWeather4'});
+        this._gweather.connectObject('changed::temperature-unit', () => this._showWeather(), this);
+        this._weather = new Weather(this.getSettings(), () => this._showWeather());
+
+        const fill = (city, reading) => {
+            const d = describe(reading, Date.now(), {
+                h24: this._interface.get_string('clock-format') === '24h',
+                fahrenheit: this._gweather.get_string('temperature-unit') === 'fahrenheit',
+            });
+            icon.icon_name = d.icon;
+            temp.text = d.temp;
+            place.text = d.asOf ? `${city.name}, as of ${d.asOf}` : city.name;
+            sky.text = [d.text, d.range].filter(Boolean).join('  ·  ');
+            hours.visible = d.hours.length > 0;
+            hours.destroy_all_children();
+            for (const h of d.hours) {
+                const hour = new St.BoxLayout({
+                    style_class: 'nova-weather-hour',
+                    orientation: Clutter.Orientation.VERTICAL,
+                });
+                const middle = {x_align: Clutter.ActorAlign.CENTER};
+                hour.add_child(new St.Label({style_class: 'nova-weather-hour-time', text: h.time, ...middle}));
+                hour.add_child(new St.Icon({style_class: 'nova-weather-hour-icon', icon_name: h.icon, ...middle}));
+                hour.add_child(new St.Label({style_class: 'nova-weather-hour-temp', text: h.temp, ...middle}));
+                hours.add_child(hour);
+            }
+            widget.accessible_name = `${place.text}: ${d.temp}, ${sky.text}`;
+        };
+
+        this._showWeather = () => {
+            const {city, reading, cities} = this._weather;
+            box.remove_all_transitions();
+            box.opacity = 255;
+            widget.reactive = widget.track_hover = cities.length > 1;
+            if (reading && !widget.visible) {
+                // as in _addBlock: a window may be over it
+                widget.opacity = 0;
+                this._blocks.set(widget, null);
+                this._coverSoon();                      // its size may be what it was: nothing else would ask
+            }
+            widget.visible = !!reading;
+            if (reading)
+                fill(city, reading);
+        };
+        widget.connect('clicked', () => {
+            box.ease({
+                opacity: 0,
+                duration: SWAP_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => {
+                    this._weather.next();           // shows it, at full opacity
+                    box.opacity = 0;
+                    box.ease({opacity: 255, duration: 2 * SWAP_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+                },
+            });
+        });
+        this._showWeather();
     }
 
     // -- what's playing ---------------------------------------------------------------------

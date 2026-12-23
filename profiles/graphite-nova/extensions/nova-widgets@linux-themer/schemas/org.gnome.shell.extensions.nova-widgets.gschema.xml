@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.nova-widgets" path="/org/gnome/shell/extensions/nova-widgets/">
+    <key name="cities" type="a(sdd)">
+      <default>[]</default>
+      <summary>Weather: cities to show, each with its latitude and longitude. None, no weather</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -55,6 +55,86 @@
     max-width: 330px;
 }
 
+/* -- Weather: the clock's counterpart on the other side ----------------- */
+
+/* the padding is room for the light under the pointer: the text lines up
+   with the rings below it */
+.nova-weather {
+    margin: 82px 48px 0 0;
+    padding: 10px 24px 6px 24px;
+    border-radius: 28px;
+    transition-duration: 160ms;
+}
+
+.nova-weather:hover {
+    background-color: rgba(168, 184, 202, 0.12);
+}
+
+.nova-weather:active {
+    background-color: rgba(168, 184, 202, 0.20);
+}
+
+.nova-weather-now {
+    spacing: 18px;
+}
+
+.nova-weather-icon {
+    icon-size: 52px;
+    color: #ffffff;
+    icon-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+}
+
+.nova-weather-temp {
+    font-size: 84px;
+    font-weight: 200;
+    letter-spacing: -3px;
+    text-shadow: 0 2px 28px rgba(0, 0, 0, 0.40);
+}
+
+.nova-weather-place {
+    font-size: 19px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45);
+}
+
+.nova-weather-sky {
+    font-size: 15px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.74);
+    margin-top: 3px;
+    text-shadow: 0 1px 12px rgba(0, 0, 0, 0.50);
+}
+
+.nova-weather-hours {
+    margin-top: 20px;
+    spacing: 13px;
+}
+
+.nova-weather-hour {
+    width: 31px;            /* the same for every city, so the light under the pointer is too */
+    spacing: 7px;
+}
+
+.nova-weather-hour-time {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.66);
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+}
+
+.nova-weather-hour-icon {
+    icon-size: 18px;
+    color: rgba(255, 255, 255, 0.90);
+    icon-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+}
+
+.nova-weather-hour-temp {
+    font-size: 14px;
+    font-weight: 600;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+}
+
 /* -- What's playing --------------------------------------------------- */
 
 .nova-media {
