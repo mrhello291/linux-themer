@@ -637,8 +637,9 @@ leaves that folder alone and builds the pinned release beside it (`v78-…-2`).
 next login, by emptying the extension's folder and moving the new files in. It
 follows themer's link into the store while doing it. Blur My Shell 80 went over the
 pinned 78 that way, in a folder still called `v78-…`: it changed the popup style
-Graphite's slate rules look for, and quick settings turned sage green. Dash to Dock
-had been replaced the same way without anyone noticing.
+Graphite's slate rules looked for, and quick settings turned sage green. Dash to Dock
+had been replaced the same way without anyone noticing. Graphite has since moved to 80,
+once its rules matched it: that's the order this keeps.
 
 **How it holds.** GNOME can't delete anything in a read-only folder. It logs
 "Failed to install extension updates", drops the download and starts the release
