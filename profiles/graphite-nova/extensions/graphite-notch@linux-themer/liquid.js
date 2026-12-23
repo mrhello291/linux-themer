@@ -3,7 +3,7 @@
 // Where drops come close to each other or to the edge of the screen, the shader melts them
 // together: that's what makes the necks, the bulges and the curved shoulders.
 //
-// What it's made of is frosted glass: the wallpaper, blurred once and kept, under a tint. It is
+// What it's made of is Nova's glass (glass.js): the wallpaper, blurred once and kept. It is
 // not a live blur on purpose. That would have to repaint everything behind it on every frame,
 // and it picks up its own picture again when only a part of the screen is redrawn.
 //
@@ -15,14 +15,13 @@ import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
-import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {GLSL, frostedWallpaper} from './glass.js';
 
 const DROPS = 8;
 const MARGIN = 44;              // room for springs that overshoot
 const FADE = 0.12;              // seconds, with animations off
-const BLUR = 60;
-const SMALL = 4;                // the wallpaper is blurred at a quarter of its size: it looks the same
 const STEP = 1 / 240;           // springs are integrated in steps this long, whatever the frame rate
 const SHOULDER = '12.0';        // the curve between a drop at rest and the edge it hangs from
 export const OFF = -40;         // a drop whose lower edge is here is behind the edge of the screen
@@ -36,7 +35,7 @@ uniform vec4 view;              // where the texture lies on the monitor: x, y, 
 uniform float wide;             // the monitor
 uniform vec2 ripple;            // its size; its phase
 uniform vec4 light;             // on what the pointer is on: from, to, how bright, how far down
-
+${GLSL}
 float drop(vec2 p, vec4 b, float r) {
   vec2 h = max((b.zw - b.xy) * 0.5, vec2(0.0));
   vec2 q = abs(p - (b.xy + b.zw) * 0.5) - h + min(r, min(h.x, h.y));
@@ -87,16 +86,13 @@ if (calm > 0.5) {
     }
 }
 
-vec3 colour = texture2D(cogl_sampler0, cogl_tex_coord_in[0].xy).rgb;
-colour = mix(vec3(dot(colour, vec3(0.299, 0.587, 0.114))), colour, 0.8);
-colour = mix(mix(colour, vec3(1.0), 0.10), vec3(0.078, 0.092, 0.122), 0.56);
+vec3 colour = glass(texture2D(cogl_sampler0, cogl_tex_coord_in[0].xy).rgb);
 
 float lit = smoothstep(light.x - 9.0, light.x + 9.0, p.x) * (1.0 - smoothstep(light.y - 9.0, light.y + 9.0, p.x));
 lit *= light.z * (1.0 - smoothstep(light.w - 6.0, light.w + 10.0, p.y));
 colour = mix(colour, vec3(0.70, 0.77, 0.86), 0.17 * lit);
 
-colour += 0.055 * smoothstep(-1.9, -0.9, d);
-colour += (fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+colour += rim(d) + grain(p);
 cogl_color_out = vec4(colour, 1.0) * inside * cogl_color_in.a;
 `;
 
@@ -243,30 +239,11 @@ export class Liquid {
         }, this);
     }
 
-    // The blurred wallpaper. The effect keeps its picture until the wallpaper changes.
     _frost() {
-        this._wallpaper?.destroy();
         this._glass?.destroy();
-        this._wallpaper = this._glass = null;
-        const {primaryMonitor: monitor, primaryIndex} = Main.layoutManager;
-        if (!monitor)
-            return;
-        this._glass = new Clutter.Actor({
-            width: Math.ceil(monitor.width / SMALL), height: Math.ceil(monitor.height / SMALL),
-            scale_x: SMALL, scale_y: SMALL, clip_to_allocation: true,
-        });
-        const {scaleFactor} = St.ThemeContext.get_for_stage(global.stage);
-        this._glass.add_effect(new Shell.BlurEffect({
-            mode: Shell.BlurMode.ACTOR, radius: BLUR * scaleFactor / SMALL, brightness: 1,
-        }));
-        const whole = new Clutter.Actor({
-            width: monitor.width, height: monitor.height, scale_x: 1 / SMALL, scale_y: 1 / SMALL,
-        });
-        this._glass.add_child(whole);
-        this._wallpaper = new Background.BackgroundManager({
-            container: whole, monitorIndex: primaryIndex, controlPosition: false,
-        });
-        this.actor.add_child(this._glass);
+        this._glass = frostedWallpaper();
+        if (this._glass)
+            this.actor.add_child(this._glass);
     }
 
     // Lights up the ink between two places, down to a depth; null puts the light out
@@ -456,8 +433,7 @@ export class Liquid {
         this._clock = null;
         Main.layoutManager.disconnectObject(this);
         Main.layoutManager.removeChrome(this.actor);
-        this._wallpaper?.destroy();
-        this._wallpaper = this._glass = null;
+        this._glass = null;
         this.actor.destroy();
         this.actor = null;
         this._drops = [];

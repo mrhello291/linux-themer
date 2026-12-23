@@ -696,18 +696,54 @@ waiting to be installed. Otherwise GNOME's dialog opens as always.
 **Why.** Two confirmations in a row are one too many, but GNOME's dialog is the
 place that lists apps with unsaved work. Skipping it then would lose that work.
 
+### One glass, and one place for its numbers
+
+**Decision.** The notch, menus, the dock, dialogs and Nova's panels are the same glass. Its colour,
+frost and tint are written down once, in `dev/shared/glass.js`. The notch and the panels use
+that file directly, and `dev/build.py` turns it into Blur My Shell's pipelines for the menus and
+the dock.
+
+**Why.** Every surface had numbers of its own, and they had drifted apart. On one wallpaper the
+notch came out 27% light, the panels 12 to 17%, dialogs 10% and the dock 60%. Now they're all
+between 19 and 30%, depending on what part of the wallpaper is behind them. Blur My Shell takes
+colour away towards the brightest channel and the shader towards grey, so the pipelines need
+slightly different numbers to look the same.
+
+In Power Saver Blur My Shell pauses. Menus and the dock then get a flat colour about as light as
+the glass, because the notch next to them keeps its own.
+
+### Menus have no gradient
+
+**Decision.** Graphite's menus are one flat colour.
+
+**Why.** Blur My Shell makes a menu's background transparent, but that only clears its colour. A
+gradient stays, and what was left of it faded the glass to near-black at the lower end. The top
+bar had the same problem once.
+
+### Dialogs bring their own card
+
+**Decision.** `nova-dialogs` puts GNOME's dialogs on a sheet of the glass and dims the desktop
+evenly, by 42%. Blur My Shell's two layers for dialogs are off.
+
+**Why.** Blur My Shell blurs and tints the whole screen behind a dialog and puts the dialog's own
+blur below GNOME's dimming. GNOME then darkens all of it again towards the edges, and the dialog
+was lost on a screen that was nearly black. If the sheet can't be made, the dialog opens anyway,
+on a flat colour: it may be asking for a password.
+
 ### Panels draw whole frames while they're open
 
-**Decision.** While one of Nova's panels is open, GNOME's partial redraws are switched off
-(`DISABLE_CLIPPED_REDRAWS`), and switched on again when the last one has closed. The blur's
+**Decision.** While a panel with a live blur is open (the shortcut sheet, the radial menu), GNOME's partial
+redraws are switched off (`DISABLE_CLIPPED_REDRAWS`), and on again when the last one has closed. The blur's
 strength is animated too.
 
 **Why.** GNOME repaints only what changed, such as a button under the pointer. A live blur
 reads the screen around that spot, which already holds the blurred panel, so it was blurred
 and darkened again: a dark box around everything you hovered. GNOME's own screenshots repaint
 everything and never show this, so check it by reading the compositor's buffer. Drawing whole
-frames cost 0.2% CPU with the side deck open, and nothing while no panel is. The panel's
-opacity doesn't reach a live blur, which is why it needs an animation of its own.
+frames cost 0.2% CPU with the side deck open, when that still had a live blur, and nothing while
+no panel is. The panel's opacity doesn't reach a live blur, which is why it needs an animation of
+its own. The side deck, the power screen and dialogs lie on a kept picture of the wallpaper
+instead, like the notch, and need none of this.
 
 ### Widgets step back for windows
 

@@ -3,13 +3,13 @@
    ===================================================================== */
 
 .nova-radial-layer .nova-layer-backdrop {
-    background-color: rgba(9, 11, 15, 0.22);
+    background-color: rgba(9, 11, 15, 0.10);
 }
 
 .nova-radial-item {
     border-radius: 999px;
     color: #e6e9ee;
-    background-color: rgba(18, 22, 29, 0.62);
+    background-color: rgba(38, 46, 63, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.08);
     transition-duration: 130ms;
 }

@@ -1,6 +1,7 @@
 // The glass layer Nova's panels open on: it covers the primary monitor, takes the keyboard
 // and the pointer while it's open, and closes on Escape or a click beside the content.
-// The blur behind it is live, so it costs GPU time only while a panel is open.
+// The blur behind it is live, so it costs GPU time only while a panel is open. What a panel's
+// content lies on is a Sheet (glass.js), which isn't.
 
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
@@ -28,9 +29,9 @@ function drawWholeFrames(on) {
         Clutter.remove_debug_flags(0, WHOLE_FRAMES, 0);
 }
 
-const RADIUS = 60, BRIGHTNESS = 0.72;
+const RADIUS = 60, BRIGHTNESS = 0.80;
 
-export function blurEffect(radius = RADIUS, brightness = BRIGHTNESS) {
+function blurEffect(radius, brightness) {
     const {scaleFactor} = St.ThemeContext.get_for_stage(global.stage);
     return new Shell.BlurEffect({
         mode: Shell.BlurMode.BACKGROUND,
@@ -81,9 +82,9 @@ export class GlassLayer {
             can_focus: true,
             opacity: 0,
         });
-        drawWholeFrames(true);
         this.actor.add_constraint(new Layout.MonitorConstraint({primary: true}));
         if (this._blur) {
+            drawWholeFrames(true);
             this.backdrop = new St.Widget({
                 style_class: 'nova-layer-backdrop',
                 x_expand: true,
@@ -178,7 +179,8 @@ export class GlassLayer {
         this.backdrop = null;
         this._onClosed();
         actor.destroy();
-        drawWholeFrames(false);
+        if (this._blur)
+            drawWholeFrames(false);
     }
 }
 

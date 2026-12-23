@@ -29,12 +29,13 @@ Everything Graphite has, and:
 
 | part | what |
 |---|---|
-| **Glass** | Graphite's shell and GTK styling with its neutral greys turned cooler and deeper. Slate stays the one accent |
+| **Glass** | one frosted glass for the notch, menus, the dock, dialogs and panels, and Graphite's styling with its neutral greys turned cooler and deeper. Slate stays the one accent |
 | **Notch** (`graphite-notch`) | the top bar as three shapes of frosted glass that come when you're near and move like a liquid ([below](#the-notch)) |
 | **Desktop** (`nova-widgets`) | a clock, the date and your next event; what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it |
 | **Panels** | `nova-deck`, `nova-radial`, `nova-power`, `nova-keys`, as above |
 | **Tabs** (`tabs.conf`) | Files, Text Editor, Ptyxis and other GTK 4 apps have their tabs in a vertical list that stays hidden in the window's right edge ([below](#the-tabs)) |
 | **Joining windows** (`nova-join`) | `Super+G`, or drag a window to another one's right edge, and they're one window with tabs ([below](#the-tabs)) |
+| **Dialogs** (`nova-dialogs`) | log out, passwords, Run and the shell's other dialogs on a card of the same glass, with the desktop lightly dimmed |
 | **Motion** (`nova-motion`) | windows open and close with a short lift. Minimising is left alone |
 | **Text Editor** | GNOME's dark syntax colours on Nova's window colour |
 | **Terminal** | a slate palette for Ptyxis, and a prompt, greeting, btop, bat and `ls` to match ([below](#the-terminal)) |
@@ -145,7 +146,7 @@ The icons need a [Nerd Font](https://www.nerdfonts.com).
 flowchart LR
     G["Graphite<br/>shell and GTK styling, glass"]:::base --> B["dev/build.py"]:::tool
     P["dev/parts/<br/>rules only Nova has"]:::src --> B
-    S["dev/shared/<br/>glass layer, covers,<br/>system readings"]:::src --> B
+    S["dev/shared/<br/>the glass, covers,<br/>system readings"]:::src --> B
     B --> C["shell/, gtk-3.0/, gtk-4.0/,<br/>extensions.d/"]:::out
     B --> E["extensions/<br/>a copy of what each one uses"]:::out
     classDef base fill:#e2e8f0,stroke:#475569,color:#0f172a
@@ -155,6 +156,6 @@ flowchart LR
 ```
 
 Run `dev/build.py` after changing Graphite's styling or a file in `dev/shared/`.
-A file in `shell/`, `gtk-*/` and `extensions.d/` is generated, so an edit there is
-lost. Why it works this way is in
+A file in `shell/` and `gtk-*/`, and `extensions.d/blur-my-shell-pipelines.toml`, is generated,
+so an edit there is lost. How the glass looks is set at the top of `dev/shared/glass.js`. Why it works this way is in
 [design decisions](../../docs/design-decisions.md#graphite-nova).

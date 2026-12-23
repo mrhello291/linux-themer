@@ -1,0 +1,9 @@
+{
+  "uuid": "nova-dialogs@linux-themer",
+  "name": "Nova dialogs",
+  "description": "Log-out, password, Run and other dialogs of the shell on a card of Nova's glass, with the desktop lightly dimmed behind them.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer"
+}

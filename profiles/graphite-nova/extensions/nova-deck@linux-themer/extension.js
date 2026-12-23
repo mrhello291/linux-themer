@@ -19,7 +19,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Battery, CHARGING, FULL} from './battery.js';
-import {GlassLayer, bindKey, blurEffect, unbindKey} from './layer.js';
+import {Sheet} from './glass.js';
+import {GlassLayer, bindKey, unbindKey} from './layer.js';
 import {Notes} from './notes.js';
 import {SystemReader, appMemory, bytes} from './system.js';
 import {Timers, clock} from './timers.js';
@@ -132,9 +133,10 @@ export default class NovaDeck extends Extension {
             x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.FILL,
         });
-        deck.add_child(new St.Widget({
-            style_class: 'nova-deck-glass', x_expand: true, y_expand: true, effect: blurEffect(70, 0.8),
-        }));
+        const glass = new Sheet();
+        deck.add_child(glass);
+        // the wallpaper in the glass stays put while the deck slides over it
+        deck.connect('notify::translation-x', () => glass.align(deck.translation_x));
         const scroll = new St.ScrollView({
             style_class: 'nova-deck-scroll',
             overlay_scrollbars: true,

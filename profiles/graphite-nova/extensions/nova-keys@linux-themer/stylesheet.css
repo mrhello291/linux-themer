@@ -3,13 +3,10 @@
    ===================================================================== */
 
 .nova-keys-layer .nova-layer-backdrop {
-    background-color: rgba(9, 11, 15, 0.38);
+    background-color: rgba(9, 11, 15, 0.10);
 }
 
 .nova-keys {
-    background-color: rgba(15, 18, 24, 0.66);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 26px;
     padding: 26px 32px 30px 32px;
     spacing: 22px;
     color: #e6e9ee;

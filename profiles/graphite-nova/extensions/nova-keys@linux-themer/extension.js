@@ -10,11 +10,13 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Sheet} from './glass.js';
 import {GlassLayer, bindKey, unbindKey} from './layer.js';
 import {shortcuts} from './shortcuts.js';
 
 const COLUMN_WIDTH = 350;
 const MAX_COLUMNS = 4;
+const ROUND = 26;
 
 export default class NovaKeys extends Extension {
     enable() {
@@ -46,13 +48,15 @@ export default class NovaKeys extends Extension {
         this._count = Math.max(1, Math.min(MAX_COLUMNS, fits));
         this._groups = shortcuts();
 
-        const card = new St.BoxLayout({
-            style_class: 'nova-keys',
-            orientation: Clutter.Orientation.VERTICAL,
+        const sheet = new St.Widget({
+            layout_manager: new Clutter.BinLayout(),
             reactive: true,
             x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
         });
+        sheet.add_child(new Sheet({round: ROUND}));
+        const card = new St.BoxLayout({style_class: 'nova-keys', orientation: Clutter.Orientation.VERTICAL});
+        sheet.add_child(card);
         const head = new St.BoxLayout({style_class: 'nova-keys-head'});
         head.add_child(new St.Label({
             style_class: 'nova-keys-title', text: 'Keyboard shortcuts', x_expand: true,
@@ -74,13 +78,13 @@ export default class NovaKeys extends Extension {
         holder.add_child(this._columns);
         scroll.set_child(holder);
         card.add_child(scroll);
-        parent.add_child(card);
+        parent.add_child(sheet);
         this._query = '';
         this._fill();
 
-        card.set_pivot_point(0.5, 0.5);
-        card.set({scale_x: 0.96, scale_y: 0.96});
-        card.ease({scale_x: 1, scale_y: 1, duration: 220, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
+        sheet.set_pivot_point(0.5, 0.5);
+        sheet.set({scale_x: 0.96, scale_y: 0.96});
+        sheet.ease({scale_x: 1, scale_y: 1, duration: 220, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
     }
 
     _fill() {

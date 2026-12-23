@@ -1,0 +1,38 @@
+/* =====================================================================
+   NOVA ONLY
+   ===================================================================== */
+
+/* Blur My Shell pauses in Power Saver. The notch keeps its glass then, so what the others
+   fall back to is a flat colour as light as glass usually comes out, not Graphite's near-black.
+   The dock's is in extensions.d/dash-to-dock.ini. */
+.popup-menu-content,
+.candidate-popup-content,
+.app-folder-dialog,
+.modal-dialog,
+.osd-window,
+.resize-popup,
+.switcher-list,
+.workspace-switcher,
+.screenshot-ui-panel {
+    background-color: #283042;
+}
+
+/* names under windows and over the dock's icons: black in Yaru */
+.window-caption,
+.dash-label,
+.screenshot-ui-tooltip,
+#dashtodockContainer #dash .number-overlay {
+    background-color: rgba(40, 48, 66, 0.94);
+    border: none;
+    color: #e6e9ee;
+}
+
+/* the round button on the screenshot tool's corner: a brownish grey in Yaru */
+.screenshot-ui-close-button {
+    background-color: #353f55;
+    color: #e6e9ee;
+}
+
+.screenshot-ui-close-button:hover {
+    background-color: #434f69;
+}

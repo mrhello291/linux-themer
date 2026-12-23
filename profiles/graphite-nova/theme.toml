@@ -44,6 +44,10 @@ uuid = "nova-join@linux-themer"
 description = "Super+G: the app's windows become tabs of the one in front. Or drag a window to another one's right edge"
 
 [[extension]]
+uuid = "nova-dialogs@linux-themer"
+description = "Log-out, password, Run and other dialogs on a card of the same glass, with the desktop lightly dimmed behind them"
+
+[[extension]]
 uuid = "nova-motion@linux-themer"
 description = "Windows open and close with a short, soft lift instead of GNOME's zoom"
 

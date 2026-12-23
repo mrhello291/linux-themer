@@ -14,6 +14,7 @@ import * as EndSessionDialog from 'resource:///org/gnome/shell/ui/endSessionDial
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Sheet} from './glass.js';
 import {GlassLayer, bindKey, unbindKey} from './layer.js';
 
 const CONFIRMED_FOR_S = 10;         // how long a second press stands in for GNOME's dialog
@@ -33,6 +34,7 @@ export default class NovaPower extends Extension {
         this._settings = this.getSettings();
         this._confirmed = null;
         this._layer = new GlassLayer({
+            blur: false,
             styleClass: 'nova-power-layer',
             onOpen: layer => this._build(layer.actor),
             onKey: symbol => this._key(symbol),
@@ -127,6 +129,7 @@ export default class NovaPower extends Extension {
         });
         column.add_child(row);
         column.add_child(this._hint);
+        parent.add_child(new Sheet());
         parent.add_child(column);
         this._arm(null);
     }

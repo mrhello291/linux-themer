@@ -124,10 +124,8 @@ stage {
 
 .popup-menu-content,
 .candidate-popup-content {
-    background-color: #171718;
-    background-gradient-start: #19191a;
-    background-gradient-end: #161617;
-    background-gradient-direction: vertical;
+    background-color: #171718;      /* no gradient: Blur My Shell only clears the colour, and
+                                       what's left of a gradient turned the glass black */
     border: none;
     box-shadow: none;
 }

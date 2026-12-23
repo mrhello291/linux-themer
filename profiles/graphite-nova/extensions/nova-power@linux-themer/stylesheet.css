@@ -2,10 +2,6 @@
    NOVA POWER SCREEN
    ===================================================================== */
 
-.nova-power-layer .nova-layer-backdrop {
-    background-color: rgba(9, 11, 15, 0.40);
-}
-
 .nova-power {
     color: #ffffff;
     spacing: 52px;
