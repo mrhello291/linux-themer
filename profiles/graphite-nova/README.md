@@ -63,8 +63,9 @@ sides, so the bar stays out of the way of tabs. In the overview all three show, 
 full-screen window none. `Super+T` calls all three out for four seconds, wherever the pointer is.
 
 Quick settings, the calendar and tray menus pour out of the part they belong to.
-Notifications drip from the edge and settle below it: hover to open one up. With animations
-switched off in GNOME's settings nothing moves: everything fades.
+Notifications drip from the edge and settle below it: hover to open one up. The calendar keeps
+them as the same cards. With animations switched off in GNOME's settings nothing moves:
+everything fades.
 
 ## The tabs
 

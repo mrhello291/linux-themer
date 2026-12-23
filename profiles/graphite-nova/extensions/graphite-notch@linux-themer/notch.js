@@ -89,8 +89,6 @@ export class NotchUI {
         this._chrome = null;
         this._surface = null;
         this._body = null;
-        this._progressTrack = null;
-        this._progressFill = null;
         this._cardEq = null;
     }
 
@@ -346,28 +344,13 @@ export class NotchUI {
             orientation: Clutter.Orientation.VERTICAL,
         });
 
-        this._progressTrack = new St.Widget({
-            style_class: 'graphite-notch-progress-track',
-            layout_manager: new Clutter.BinLayout(),
-            visible: false,
-        });
-        this._progressFill = new St.Widget({
-            style_class: 'graphite-notch-progress-fill',
-            x_expand: true,
-            x_align: Clutter.ActorAlign.START,
-            width: 0,
-        });
-        this._progressTrack.add_child(this._progressFill);
-
         this._surface.add_child(this._body);
-        this._surface.add_child(this._progressTrack);
         this._chrome.add_child(this._surface);
 
         this._surface.connect('enter-event', () => {
             this._cardHovered = true;
             this._cancelHoverBridge();
             this._cancelAutoHide();
-            this._progressFill.remove_all_transitions();
 
             if (this._mode === 'media-peek') {
                 this._openMode('media-expanded');
@@ -384,7 +367,6 @@ export class NotchUI {
 
             if (this._currentNotif) {
                 this._scheduleAutoHide(2400);
-                this._animateCountdown(2400);
             } else if (this._mode === 'media-expanded' && !this._pinned) {
                 this._scheduleHoverBridge();
             } else if (this._mode === 'media-peek') {
@@ -419,12 +401,10 @@ export class NotchUI {
         this._syncGeometry();
         this._syncEqualizerTimer();
 
-        if (autoHideMs > 0) {
+        if (autoHideMs > 0)
             this._scheduleAutoHide(autoHideMs);
-            this._animateCountdown(autoHideMs);
-        } else {
+        else
             this._cancelAutoHide();
-        }
     }
 
     // Where the card goes, and its ink with it
@@ -623,7 +603,6 @@ export class NotchUI {
             controls.add_child(closeBtn);
             this._body.add_child(controls);
 
-            this._progressTrack.visible = false;
             this._refreshMediaProgress();
         }
     }
@@ -677,15 +656,15 @@ export class NotchUI {
             x_expand: true,
         });
 
-        const iconWrap = new St.Bin({
-            style_class: 'graphite-notif-icon-wrap',
+        const icon = new St.Icon({
+            style_class: 'graphite-notif-icon',
+            gicon: n.gicon ?? n.source?.icon ?? new Gio.ThemedIcon({name: 'dialog-information-symbolic'}),
             y_align: Clutter.ActorAlign.START,
         });
-        const icon = new St.Icon({
-            gicon: n.gicon ?? n.source?.icon ?? new Gio.ThemedIcon({name: 'dialog-information-symbolic'}),
-        });
-        iconWrap.set_child(icon);
-        row.add_child(iconWrap);
+        // it's only known once the icon has been looked up
+        icon.connect('notify::is-symbolic', () =>
+            icon[icon.is_symbolic ? 'add_style_class_name' : 'remove_style_class_name']('symbolic'));
+        row.add_child(icon);
 
         const textCol = new St.BoxLayout({
             style_class: 'graphite-notif-text',
@@ -786,19 +765,6 @@ export class NotchUI {
     }
 
     // -- Animations & Timers ----------------------------------------------
-
-    _animateCountdown(durationMs) {
-        this._progressTrack.visible = true;
-        this._progressFill.remove_all_transitions();
-
-        const trackWidth = Math.max(120, (this._surface.width || 344) - 48);
-        this._progressFill.width = trackWidth;
-        this._progressFill.ease({
-            width: 0,
-            duration: durationMs,
-            mode: Clutter.AnimationMode.LINEAR,
-        });
-    }
 
     _syncEqualizerTimer() {
         const playing = this._mediaState?.status === 'Playing';

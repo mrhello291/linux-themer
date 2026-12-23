@@ -148,28 +148,13 @@
 }
 
 .graphite-notch-body {
-    padding: 14px 16px 12px 16px;
-    spacing: 10px;
+    padding: 16px;
+    spacing: 12px;
 }
 
 .graphite-notch-surface.compact .graphite-notch-body {
-    padding: 12px 14px 9px 14px;
+    padding: 13px 14px;
     spacing: 8px;
-}
-
-/* -- Progress / Countdown Bar along Bottom Edge ----------------------- */
-
-.graphite-notch-progress-track {
-    height: 2px;
-    background-color: rgba(255, 255, 255, 0.07);
-    margin: 0 24px 8px 24px;
-    border-radius: 2px;
-}
-
-.graphite-notch-progress-fill {
-    height: 2px;
-    background-color: #a8b8ca;
-    border-radius: 2px;
 }
 
 /* -- Media Card Content ----------------------------------------------- */
@@ -307,23 +292,32 @@
     icon-size: 16px;
 }
 
-/* -- Notification Card Content ---------------------------------------- */
+/* -- Notifications: the card, and the calendar's list (list.js) --------
+   Both show a message the same way: the app's icon as it is, without a box, beside the text;
+   one button filled, the others quiet; and a cross that only gets a disc under the pointer.
+   The list's rules start with #uiGroup to rank above Blur My Shell's for the same parts. */
 
-.graphite-notif-main {
-    spacing: 12px;
+.graphite-notif-main,
+.nova-message .nova-message-row {
+    spacing: 13px;
 }
 
-.graphite-notif-icon-wrap {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    background-color: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+.graphite-notif-icon,
+#uiGroup .nova-message .message-icon {
+    icon-size: 42px;
+    min-width: 42px;
+    min-height: 42px;
+    /* centred on a short message, and staying there when a longer one opens */
+    margin: 6px 0 0 0;
 }
 
-.graphite-notif-icon-wrap StIcon {
-    icon-size: 24px;
-    color: #e6e6e6;
+.graphite-notif-icon.symbolic,
+#uiGroup .nova-message .message-icon.message-themed-icon {
+    icon-size: 28px;
+    color: #d5dce4;
+    warning-color: #e0b072;
+    error-color: #dc8184;
+    background-color: transparent;
 }
 
 .graphite-notif-text {
@@ -334,8 +328,9 @@
     spacing: 6px;
 }
 
-.graphite-notif-app {
-    font-size: 0.78em;
+.graphite-notif-app,
+#uiGroup .nova-message .message-header .message-header-content .message-source-title {
+    font-size: 0.82em;
     font-weight: 600;
     color: #a8b8ca;
 }
@@ -349,60 +344,164 @@
     padding: 0 6px;
 }
 
-.graphite-notif-title {
+.graphite-notif-title,
+#uiGroup .nova-message .message-box .message-content .message-title {
     font-size: 0.98em;
     font-weight: 700;
     color: #f2f2f4;
 }
 
-.graphite-notif-body {
+.graphite-notif-body,
+#uiGroup .nova-message .message-box .message-content .message-body {
     font-size: 0.88em;
     color: rgba(230, 230, 230, 0.74);
+}
+
+.graphite-notif-body {
     max-height: 7.6em;
 }
 
-.graphite-notif-close {
+.graphite-notif-close,
+#uiGroup .nova-message .message-header .message-close-button,
+#uiGroup .nova-message .message-header .message-expand-button {
     width: 24px;
     height: 24px;
+    padding: 0;
+    margin: 0;
+    border: none;
     border-radius: 99px;
-    background-color: rgba(255, 255, 255, 0.07);
-    color: rgba(230, 230, 230, 0.72);
+    background-color: transparent !important;
+    color: rgba(230, 230, 230, 0.60);
     transition-duration: 130ms;
 }
 
-.graphite-notif-close:hover {
-    background-color: rgba(255, 255, 255, 0.16);
+.graphite-notif-close:hover,
+#uiGroup .nova-message .message-header .message-close-button:hover,
+#uiGroup .nova-message .message-header .message-expand-button:hover {
+    background-color: rgba(255, 255, 255, 0.14) !important;
     color: #ffffff;
 }
 
-.graphite-notif-close StIcon {
+.graphite-notif-close StIcon,
+.nova-message .message-close-button StIcon,
+.nova-message .message-expand-button StIcon {
     icon-size: 13px;
 }
 
-.graphite-notif-actions {
-    spacing: 8px;
-    padding-top: 2px;
+/* closes a group of messages, so it's as quiet as the cross */
+#uiGroup .message-list .message-notification-group .message-collapse-button {
+    background-color: transparent !important;
+    color: rgba(230, 230, 230, 0.60);
 }
 
-.graphite-notif-action-btn {
-    background-color: rgba(255, 255, 255, 0.09);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 99px;
-    padding: 5px 12px;
-    font-size: 0.84em;
-    font-weight: 600;
-    color: #ededed;
-    transition-duration: 130ms;
-}
-
-.graphite-notif-action-btn:hover {
-    background-color: #5d7186;
-    border-color: rgba(168, 184, 202, 0.35);
+#uiGroup .message-list .message-notification-group .message-collapse-button:hover {
+    background-color: rgba(255, 255, 255, 0.14) !important;
     color: #ffffff;
 }
 
-.graphite-notif-action-btn:active {
-    background-color: #536577;
+.graphite-notif-actions,
+.nova-message .notification-buttons-bin {
+    spacing: 8px;
+}
+
+.graphite-notif-action-btn,
+#uiGroup .nova-message .notification-button {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    border: none;
+    border-radius: 99px;
+    padding: 6px 12px;
+    margin: 0;
+    font-size: 0.86em;
+    font-weight: 600;
+    color: #e6e6e6;
+    transition-duration: 130ms;
+}
+
+.graphite-notif-action-btn:hover,
+#uiGroup .nova-message .notification-button:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    color: #ffffff;
+}
+
+.graphite-notif-action-btn:active,
+#uiGroup .nova-message .notification-button:active {
+    background-color: rgba(255, 255, 255, 0.11) !important;
+}
+
+/* apps put the answer they expect first */
+.graphite-notif-action-btn:first-child,
+#uiGroup .nova-message .notification-button:first-child {
+    background-color: #5d7186 !important;
+    color: #ffffff;
+}
+
+.graphite-notif-action-btn:first-child:hover,
+#uiGroup .nova-message .notification-button:first-child:hover {
+    background-color: #6b8097 !important;
+}
+
+.graphite-notif-action-btn:first-child:active,
+#uiGroup .nova-message .notification-button:first-child:active {
+    background-color: #536577 !important;
+}
+
+/* only the list has these */
+
+#uiGroup .message-view .message.nova-message {
+    padding: 13px 14px;
+    border: none;
+    border-radius: 20px;
+}
+
+/* Blur My Shell's own values, for when it's paused to save power: the menu keeps its glass
+   then, and the theme's solid cards would be dark holes in it */
+#uiGroup .message-list .message.nova-message {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+#uiGroup .message-list .message.nova-message:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+#uiGroup .message-list .message.nova-message:second-in-stack {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+#uiGroup .message-list .message.nova-message:lower-in-stack {
+    background-color: rgba(255, 255, 255, 0.02);
+}
+
+.nova-message .url-highlighter {
+    link-color: #a8b8ca;
+}
+
+.nova-message .nova-message-text {
+    spacing: 1px;
+}
+
+#uiGroup .nova-message .message-header,
+#uiGroup .nova-message .message-header .message-header-content,
+#uiGroup .nova-message .message-box {
+    padding: 0;
+    margin: 0;
+}
+
+#uiGroup .nova-message .message-header .message-header-content .event-time {
+    font-size: 0.78em;
+    color: rgba(230, 230, 230, 0.48);
+    padding: 0;
+}
+
+#uiGroup .nova-message .message-box .message-content {
+    spacing: 2px;
+}
+
+#uiGroup .nova-message .message-action-bin {
+    padding: 12px 0 0 0;
+}
+
+#uiGroup .nova-message .message-action-bin * {
+    margin: 0;
 }
 
 /* -- Short messages: volume, brightness, charger, Bluetooth ----------- */

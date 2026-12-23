@@ -810,6 +810,23 @@ class `bms-popup-blur-target` in place of the menu around it, so each menu gets 
 never shown. It only looks for one when a menu is added or first opened. After unlocking the
 screen that has long happened, so the notch announces the menu to it again.
 
+### A notification looks the same in both places
+
+**Decision.** The card under the notch and the calendar's list show a message the same way: the
+app's icon in colour beside the text, the first button filled with slate, the others quiet, and
+no box around the icon or the cross. `list.js` moves the parts of GNOME's own messages into that
+layout and puts them back when the extension is switched off.
+
+**Why.** The list had a small grey icon, square buttons and a layout of its own, so the message
+you had just seen looked like a different one there. Styling alone can't move the icon out of
+the message's header. Building our own list would mean following GNOME's groups, keyboard
+handling and screen reader support; moving the parts keeps all of that.
+
+Apps put the answer they expect first, so that's the filled one.
+
+The card has no countdown. A line that shrinks drew more attention than the message, and it isn't
+needed: the card waits while the pointer is on it, and every message stays in the calendar.
+
 ### The bar comes when you're close
 
 **Decision.** Nothing of the bar is on the screen until the pointer is near. On the bare

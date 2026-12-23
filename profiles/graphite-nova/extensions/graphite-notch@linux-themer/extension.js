@@ -22,6 +22,7 @@ import {Bar} from './bar.js';
 import {NotchEvents} from './events.js';
 import {NotchFlash} from './flash.js';
 import {Liquid} from './liquid.js';
+import {List} from './list.js';
 import {Menus} from './menus.js';
 import {MprisController} from './mpris.js';
 import {NotchUI} from './notch.js';
@@ -53,6 +54,7 @@ export default class GraphiteNotchExtension extends Extension {
                     notch.close();
             },
         });
+        const list = new List(this._injections);
         const flash = new NotchFlash(bar);
         activities = new Activities(() => bar.centre.out);
 
@@ -98,6 +100,7 @@ export default class GraphiteNotchExtension extends Extension {
         this._liquid = liquid;
         this._bar = bar;
         this._menus = menus;
+        this._list = list;
         this._mpris = mpris;
         this._notch = notch;
         this._flash = flash;
@@ -123,6 +126,7 @@ export default class GraphiteNotchExtension extends Extension {
 
         Main.wm.removeKeybinding('summon-bar');
         this._menus.destroy();
+        this._list.destroy();
         this._injections.clear();
         this._injections = null;
 
@@ -133,7 +137,7 @@ export default class GraphiteNotchExtension extends Extension {
         this._notch.disable();
         this._bar.disable();
         this._liquid.destroy();
-        for (const part of ['_menus', '_events', '_activities', '_flash', '_mpris', '_notch', '_bar', '_liquid'])
+        for (const part of ['_menus', '_list', '_events', '_activities', '_flash', '_mpris', '_notch', '_bar', '_liquid'])
             this[part] = null;
     }
 }
