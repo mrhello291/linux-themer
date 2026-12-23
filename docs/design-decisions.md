@@ -726,6 +726,63 @@ animate it, and reports back when its own motion ends.
 are. An extension with its own idea of both would leave windows half open when the
 two disagree. Switching the extension off mid-motion finishes what's under way.
 
+### The notch is one piece of glass
+
+**Decision.** The top bar's three parts, their menus and the notification card are drawn by
+one shader. What it draws is the wallpaper, blurred once and kept, under a tint. There is no
+shadow, and no bright edge.
+
+**Why.** Shapes only melt into each other when one shader knows all of them. A live blur is
+a rectangle: it would have to be cut to shape and repainted on every frame, and it leaves
+dark boxes when only a part of the screen is redrawn (see
+[whole frames](#panels-draw-whole-frames-while-theyre-open)). A kept picture has neither
+problem. It shows the wallpaper even over a window, as Graphite's bar does. A first version
+in solid ink with a shadow and a lit lower edge looked like a sticker on top of the screen.
+
+The wallpaper is blurred at a quarter of its size, which takes a sixteenth of the memory
+and looks the same.
+
+### A part lights up as a whole
+
+**Decision.** Under the pointer the whole part of the bar gets lighter, and the one thing the
+pointer is on gets brighter text. GNOME's box around each button is gone.
+
+**Why.** Small boxes inside a rounded shape never line up with it, and they made the clock
+and the icons look placed on the notch instead of being part of it.
+
+### The outer parts belong to the corners
+
+**Decision.** The left and the right part grow out of the corners of the screen and join its
+sides as well as its top. A menu that hangs there closes its small gap to the side too. The
+buttons are as tall as the glass, and a click on the glass beside them goes to the nearest one.
+
+**Why.** A narrow gap between a shape and the side of the screen looks like a mistake. And
+the edge of the screen is the easiest place to hit, because the pointer stops there. The
+buttons used to be 31 pixels tall in 36 pixels of glass, so the topmost rows did nothing.
+
+### GNOME's menus stay GNOME's
+
+**Decision.** The notch wraps how a top-bar menu opens and closes (`BoxPointer`), and clears
+its background. The menu itself, its contents and its keyboard handling are untouched.
+
+**Why.** Quick settings and tray menus come from GNOME, Ubuntu and other extensions. A copy
+would have to follow every one of them. The contents only show where there is ink behind
+them, so a menu is never seen without its background.
+
+Blur My Shell has no setting to leave out just these menus. It does blur an actor with the
+class `bms-popup-blur-target` in place of the menu around it, so each menu gets one that is
+never shown. It only looks for one when a menu is added or first opened. After unlocking the
+screen that has long happened, so the notch announces the menu to it again.
+
+### The bar comes when you're close
+
+**Decision.** Nothing of the bar is on the screen until the pointer is near. On the bare
+desktop 40 pixels from the edge is near enough. With a window there the centre takes a touch
+of the edge, and the sides a push against it.
+
+**Why.** Windows use the full height, so a browser's tabs lie at the very top. A pointer
+going there is nearly always meant for the tabs.
+
 ### The bars in the notch step instead of glide
 
 **Decision.** The music bars jump to a new height every 280 ms, without easing.

@@ -1,35 +1,69 @@
 /* =====================================================================
-   GRAPHITE NOTCH · Dynamic Island & Panel Pill (GNOME Shell 50)
-   Palette matches Graphite:
-     base-1 #0f0f10   base-2 #171718   base-3 #212123
+   GRAPHITE NOTCH (GNOME Shell 50), on Graphite's colours:
      slate  #5d7186   slate+ #a8b8ca   text   #e6e6e6
-     edge   rgba(255, 255, 255, 0.09)
-   Note: St supports neither backdrop-filter nor CSS transforms; spring
-   scale / translation animations are driven by Clutter ease() in JS.
+   Everything here lies on the glass of liquid.js.
    ===================================================================== */
 
-/* -- Panel Media Pill (inside #panelCenter) --------------------------- */
+/* -- In the bar --------------------------------------------------------
+   Nothing in it has a box of its own: the glass itself lights up under the pointer,
+   a whole part at a time (bar.js, _shine). */
 
-.graphite-notch-pill {
-    padding: 0 4px;
-    margin: 2px 4px;
-    border-radius: 99px;
+/* as tall as the glass (HEIGHT in bar.js), so a button reaches up to the edge of the screen */
+#panel.nova-ink-bar {
+    height: 36px;
+}
+
+#panel.nova-ink-bar #panelLeft {
+    padding-left: 12px;
+}
+
+#panel.nova-ink-bar #panelRight {
+    padding-right: 12px;
+}
+
+#panel.nova-ink-bar .panel-button,
+#panel.nova-ink-bar .panel-button:hover,
+#panel.nova-ink-bar .panel-button:focus,
+#panel.nova-ink-bar .panel-button:active,
+#panel.nova-ink-bar .panel-button:checked,
+#panel.nova-ink-bar .panel-button:active:hover,
+#panel.nova-ink-bar .panel-button:checked:hover,
+#panel.nova-ink-bar .panel-button.clock-display .clock,
+#panel.nova-ink-bar .panel-button.clock-display:hover .clock,
+#panel.nova-ink-bar .panel-button.clock-display:focus .clock,
+#panel.nova-ink-bar .panel-button.clock-display:active .clock,
+#panel.nova-ink-bar .panel-button.clock-display:checked .clock,
+#panel.nova-ink-bar .panel-button.clock-display:active .clock:hover,
+#panel.nova-ink-bar .panel-button.clock-display:checked .clock:hover {
+    background: none;
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* what the pointer is on is a little brighter than the rest */
+#panel.nova-ink-bar .panel-button {
+    color: rgba(237, 237, 237, 0.86);
+}
+
+#panel.nova-ink-bar .panel-button:hover,
+#panel.nova-ink-bar .panel-button:focus,
+#panel.nova-ink-bar .panel-button:checked {
+    color: #ffffff;
+}
+
+#panel.nova-ink-bar #panelCenter .panel-button {
+    -natural-hpadding: 12px;
+    -minimum-hpadding: 6px;
+}
+
+#panel.nova-ink-bar .panel-button.clock-display .clock {
+    padding: 0;
+    margin: 0;
 }
 
 .graphite-notch-pill-inner {
-    background-color: rgba(18, 18, 20, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 99px;
-    padding: 2px 10px 2px 4px;
     spacing: 8px;
-    transition-duration: 160ms;
-}
-
-.graphite-notch-pill:hover .graphite-notch-pill-inner,
-.graphite-notch-pill.active .graphite-notch-pill-inner {
-    background-color: rgba(28, 29, 33, 0.90);
-    border-color: rgba(168, 184, 202, 0.34);
-    box-shadow: inset 0 0 0 100px rgba(168, 184, 202, 0.08);
 }
 
 .graphite-notch-pill-cover {
@@ -48,7 +82,6 @@
 .graphite-notch-pill-label {
     font-size: 0.88em;
     font-weight: 600;
-    color: #ededed;
     max-width: 170px;
 }
 
@@ -70,25 +103,48 @@
     background-color: rgba(230, 230, 230, 0.38);
 }
 
-/* -- Dynamic Notch Card (Top-Center Floating / Attached Island) ------- */
+/* -- The ink -----------------------------------------------------------
+   liquid.js draws every background here: the bar's three parts, their menus
+   and the card. So none of these may have one of its own. */
+
+#panel.nova-ink-bar,
+#panel.nova-ink-bar:overview {
+    background: none !important;
+    background-color: transparent !important;
+    background-gradient-direction: none !important;
+    box-shadow: none !important;
+}
+
+.nova-ink-menu {
+    -arrow-background-color: transparent;
+    -arrow-border-color: transparent;
+}
+
+.nova-ink-menu-content {
+    background: none !important;
+    background-color: transparent !important;
+    background-gradient-direction: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.quick-toggle-menu.nova-ink-card,
+.quick-toggle-menu.nova-ink-card.bms-popup-blur-parent {
+    background: none !important;
+    background-color: rgba(168, 184, 202, 0.10) !important;
+    background-gradient-direction: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* The bar takes no room from anything, so in the overview the search field has to
+   make room for the notch itself. */
+.search-entry {
+    margin-top: 46px;
+}
 
 .graphite-notch-surface {
-    background-color: rgba(18, 18, 20, 0.92);
-    background-gradient-start: rgba(24, 24, 27, 0.94);
-    background-gradient-end: rgba(14, 14, 16, 0.95);
-    background-gradient-direction: vertical;
-    border: 1px solid rgba(255, 255, 255, 0.10);
     color: #e6e6e6;
-    box-shadow: 0 12px 32px 0 rgba(0, 0, 0, 0.48);
-}
-
-.graphite-notch-surface.notch-floating {
-    border-radius: 22px;
-}
-
-.graphite-notch-surface.notch-attached {
-    border-top-width: 0;
-    border-radius: 0 0 24px 24px;
 }
 
 .graphite-notch-body {
@@ -97,7 +153,7 @@
 }
 
 .graphite-notch-surface.compact .graphite-notch-body {
-    padding: 10px 14px 9px 14px;
+    padding: 12px 14px 9px 14px;
     spacing: 8px;
 }
 
@@ -105,8 +161,8 @@
 
 .graphite-notch-progress-track {
     height: 2px;
-    background-color: rgba(255, 255, 255, 0.08);
-    margin: 0 14px 0 14px;
+    background-color: rgba(255, 255, 255, 0.07);
+    margin: 0 24px 8px 24px;
     border-radius: 2px;
 }
 
@@ -302,6 +358,7 @@
 .graphite-notif-body {
     font-size: 0.88em;
     color: rgba(230, 230, 230, 0.74);
+    max-height: 7.6em;
 }
 
 .graphite-notif-close {
@@ -351,12 +408,9 @@
 /* -- Short messages: volume, brightness, charger, Bluetooth ----------- */
 
 .nova-flash {
-    padding: 9px 20px 9px 16px;
+    padding: 0 22px 0 20px;
     spacing: 12px;
-}
-
-.nova-flash.notch-floating {
-    border-radius: 99px;
+    color: #e6e6e6;
 }
 
 .nova-flash-icon {
@@ -404,7 +458,6 @@
 /* -- A running timer, beside the clock --------------------------------- */
 
 .nova-activity {
-    padding: 2px 11px 2px 8px;
     spacing: 6px;
 }
 

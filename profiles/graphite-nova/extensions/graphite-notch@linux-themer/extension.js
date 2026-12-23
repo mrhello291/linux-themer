@@ -1,9 +1,10 @@
-// Graphite Notch (linux-themer profile "graphite")
+// The notch (linux-themer profile "graphite-nova")
 //
-// Combines panel intellihide (the top bar glides away cleanly when a window
-// overlaps or maximizes) with a top-center Dynamic Notch that blooms for
-// incoming notifications and MPRIS music controls, says short things (volume,
-// brightness, charger, Bluetooth) and counts down running timers.
+// The top bar as three drops of frosted glass that come when the pointer is near: the notch in
+// the middle, the workspaces on the left, the tray and system icons on the right. Menus,
+// notifications and the media card pour out of them. liquid.js is the ink, bar.js the three
+// parts, menus.js GNOME's menus, notch.js the card, flash.js the short messages, activities.js
+// a running timer.
 //
 // Other extensions can use it through this object: setActivity(id, {icon, endsAt,
 // activate}) and flash({icon, title, subtitle, level, swatch}).
@@ -14,9 +15,11 @@ import * as OsdWindow from 'resource:///org/gnome/shell/ui/osdWindow.js';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Activities} from './activities.js';
+import {Bar} from './bar.js';
 import {NotchEvents} from './events.js';
 import {NotchFlash} from './flash.js';
-import {PanelIntellihide} from './intellihide.js';
+import {Liquid} from './liquid.js';
+import {Menus} from './menus.js';
 import {MprisController} from './mpris.js';
 import {NotchUI} from './notch.js';
 
@@ -24,34 +27,31 @@ export default class GraphiteNotchExtension extends Extension {
     enable() {
         this._injections = new InjectionManager();
 
-        let intellihide = null;
-        let notch = null;
+        const liquid = new Liquid();
+        let notch = null, activities = null;
 
+        const bar = new Bar(this._injections, liquid, {
+            onCentre: () => {
+                notch?.syncCentre();
+                activities?.sync();
+            },
+        });
         const mpris = new MprisController({
             onStateChanged: state => notch?.setMediaState(state),
             onTrackPeek: state => notch?.peekTrack(state),
         });
-
-        notch = new NotchUI({
-            mpris,
-            isPanelVisible: () => intellihide?.visible ?? true,
-            onHoldChanged: () => intellihide?.syncHoldState(),
-        });
-
-        intellihide = new PanelIntellihide(this._injections, {
-            isExternalHold: () => notch.holdsPanelOpen,
-            onVisibilityChanged: visible => {
-                notch.syncPanelVisibility(visible);
-                activities.sync();
-            },
-            onMenuOpened: () => {
-                if (notch.showsMedia)
-                    notch.close(true);
+        notch = new NotchUI({mpris, bar, liquid});
+        const menus = new Menus(this._injections, liquid, bar, {
+            // the card and a menu of the notch would hang in the same place
+            onOpen: part => {
+                if (part === bar.centre)
+                    notch.clear();
+                else if (notch.showsMedia)
+                    notch.close();
             },
         });
-
-        const flash = new NotchFlash(() => notch.edge);
-        const activities = new Activities(() => intellihide.visible);
+        const flash = new NotchFlash(bar);
+        activities = new Activities(() => bar.centre.out);
 
         // Route notification banners into the Graphite Notch while keeping sounds
         // and Calendar/MessageList history intact. The notch is hidden over a full-screen
@@ -68,7 +68,9 @@ export default class GraphiteNotchExtension extends Extension {
                     if (notification && !notification.acknowledged) {
                         notification.acknowledged = true;
                         notification.playSound();
-                        notch.pushNotification(notification);
+                        // with the calendar open it's already in the list there
+                        if (!Main.panel.statusArea.dateMenu?.menu.isOpen)
+                            notch.pushNotification(notification);
                     }
                 }
             });
@@ -86,9 +88,11 @@ export default class GraphiteNotchExtension extends Extension {
 
         notch.enable();
         mpris.enable();
-        intellihide.enable();
+        bar.enable();
 
-        this._intellihide = intellihide;
+        this._liquid = liquid;
+        this._bar = bar;
+        this._menus = menus;
         this._mpris = mpris;
         this._notch = notch;
         this._flash = flash;
@@ -112,22 +116,18 @@ export default class GraphiteNotchExtension extends Extension {
         if (!this._injections)
             return;
 
+        this._menus.destroy();
         this._injections.clear();
         this._injections = null;
 
-        this._events?.destroy();
-        this._activities?.destroy();
-        this._flash?.destroy();
-        this._events = null;
-        this._activities = null;
-        this._flash = null;
-
-        this._intellihide?.disable();
-        this._mpris?.disable();
-        this._notch?.disable();
-
-        this._intellihide = null;
-        this._mpris = null;
-        this._notch = null;
+        this._events.destroy();
+        this._activities.destroy();
+        this._flash.destroy();
+        this._mpris.disable();
+        this._notch.disable();
+        this._bar.disable();
+        this._liquid.destroy();
+        for (const part of ['_menus', '_events', '_activities', '_flash', '_mpris', '_notch', '_bar', '_liquid'])
+            this[part] = null;
     }
 }

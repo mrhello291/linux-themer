@@ -17,7 +17,7 @@ default = "Graphite-Nova"
 # Nova's own parts, in extensions/. Each one works without the others.
 [[extension]]
 uuid = "graphite-notch@linux-themer"
-description = "A top bar that hides, and a notch for music, notifications, volume, brightness, charging and timers"
+description = "The top bar as three shapes of liquid glass that come when you're near: a notch with the clock, music and messages, and two sides. Menus and notifications pour out of them"
 
 [[extension]]
 uuid = "nova-widgets@linux-themer"

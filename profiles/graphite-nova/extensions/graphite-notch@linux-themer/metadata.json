@@ -1,7 +1,7 @@
 {
   "uuid": "graphite-notch@linux-themer",
   "name": "Graphite notch",
-  "description": "Disappearing Graphite top bar with a Dynamic Notch that expands smoothly for music and notifications.",
+  "description": "The top bar as three shapes of liquid glass that come when you're near: a notch with the clock, music and messages, and two sides.",
   "shell-version": [
     "50"
   ],

@@ -14,8 +14,8 @@ function clock(s) {
 }
 
 export class Activities {
-    constructor(isPanelVisible) {
-        this._isPanelVisible = isPanelVisible;
+    constructor(isNotchOut) {
+        this._isNotchOut = isNotchOut;
         this._all = new Map();
         this._tickId = 0;
         this._button = new PanelMenu.Button(0.5, 'Timer', true);
@@ -52,7 +52,7 @@ export class Activities {
     sync() {
         const now = this._current;
         this._button.visible = !!now;
-        const ticking = !!now && this._isPanelVisible();
+        const ticking = !!now && this._isNotchOut();
         if (now) {
             this._icon.icon_name = now.icon;
             this._tick();

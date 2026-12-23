@@ -1,6 +1,6 @@
 // The notch's short messages: volume and brightness, the charger, Bluetooth devices, and
-// whatever the other Nova parts have to say. A pill of its own, so it can appear while a
-// notification or the media card is open (then it sits below that card).
+// whatever the other Nova parts have to say. The notch widens and shows them instead of the
+// clock; a notification below it can stay where it is.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -11,24 +11,23 @@ import St from 'gi://St';
 import * as BarLevel from 'resource:///org/gnome/shell/ui/barLevel.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {HEIGHT} from './bar.js';
+
 const LEVEL_MS = 1400;
 const MESSAGE_MS = 2600;
-const OPEN_MS = 220;
-const CLOSE_MS = 160;
 
 export class NotchFlash {
-    // place() → {y, attached}: where the notch is right now
-    constructor(place) {
-        this._place = place;
+    constructor(bar) {
+        this._bar = bar;
         this._hideId = 0;
         this._open = false;
 
         this.actor = new St.BoxLayout({
-            style_class: 'graphite-notch-surface nova-flash',
+            style_class: 'nova-flash',
+            height: HEIGHT,
             visible: false,
             opacity: 0,
         });
-        this.actor.set_pivot_point(0.5, 0);
         this._icon = new St.Icon({style_class: 'nova-flash-icon', y_align: Clutter.ActorAlign.CENTER});
         this._swatch = new St.Widget({style_class: 'nova-flash-swatch', visible: false,
             y_align: Clutter.ActorAlign.CENTER});
@@ -40,8 +39,7 @@ export class NotchFlash {
         });
         for (const child of [this._icon, this._swatch, this._title, this._level, this._subtitle])
             this.actor.add_child(child);
-        Main.layoutManager.addTopChrome(this.actor);
-        this.actor.connect('notify::width', () => this._centre());
+        Main.layoutManager.addChrome(this.actor);
     }
 
     // {icon, title, subtitle, level, maxLevel, swatch}; icon is a name or a Gio.Icon
@@ -71,23 +69,15 @@ export class NotchFlash {
     }
 
     _reveal(ms) {
-        const {y, attached} = this._place();
-        this.actor[attached ? 'add_style_class_name' : 'remove_style_class_name']('notch-attached');
-        this.actor[attached ? 'remove_style_class_name' : 'add_style_class_name']('notch-floating');
-        this.actor.y = y;
-        this._centre();
-        if (!this._open) {
-            this._open = true;
-            this.actor.remove_all_transitions();
-            this.actor.set({opacity: 0, scale_x: 0.86, scale_y: 0.8, translation_y: -10});
-            this.actor.show();
-            this.actor.get_parent().set_child_above_sibling(this.actor, null);
-            global.compositor.disable_unredirect();
-            this.actor.ease({
-                opacity: 255, scale_x: 1, scale_y: 1, translation_y: 0,
-                duration: OPEN_MS, mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-            });
-        }
+        const {monitor} = this._bar;
+        if (!monitor)
+            return;
+        this._open = true;
+        this.actor.remove_all_transitions();
+        this.actor.show();
+        const width = this.actor.get_preferred_width(-1)[1];
+        this.actor.set_position(monitor.x + Math.round((monitor.width - width) / 2), monitor.y);
+        this._bar.wear({actor: this.actor, width});
         this._cancelHide();
         this._hideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
             this._hideId = 0;
@@ -96,20 +86,13 @@ export class NotchFlash {
         });
     }
 
-    _centre() {
-        const m = Main.layoutManager.primaryMonitor;
-        if (m)
-            this.actor.x = m.x + Math.round((m.width - this.actor.width) / 2);
-    }
-
     _hide() {
         if (!this._open)
             return;
         this._open = false;
-        global.compositor.enable_unredirect();
+        this._bar.wear(null);
         this.actor.ease({
-            opacity: 0, scale_x: 0.92, scale_y: 0.86, translation_y: -8,
-            duration: CLOSE_MS, mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            opacity: 0, duration: 110, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             onStopped: finished => {
                 if (finished && !this._open)
                     this.actor.hide();
@@ -126,7 +109,7 @@ export class NotchFlash {
     destroy() {
         this._cancelHide();
         if (this._open)
-            global.compositor.enable_unredirect();
+            this._bar.wear(null);
         this._open = false;
         this.actor.destroy();
         this.actor = null;

@@ -27,7 +27,7 @@ Everything Graphite has, and:
 | part | what |
 |---|---|
 | **Glass** | Graphite's shell and GTK styling with its neutral greys turned cooler and deeper. Slate stays the one accent |
-| **Notch** (`graphite-notch`) | the top bar hides when a window needs the room. Music, notifications, volume, brightness, the charger, Bluetooth devices and running timers show at the top centre |
+| **Notch** (`graphite-notch`) | the top bar as three shapes of frosted glass that come when you're near and move like a liquid ([below](#the-notch)) |
 | **Desktop** (`nova-widgets`) | a clock, the date and your next event; what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it |
 | **Panels** | `nova-deck`, `nova-radial`, `nova-power`, `nova-keys`, as above |
 | **Motion** (`nova-motion`) | windows open and close with a short lift. Minimising is left alone |
@@ -40,6 +40,25 @@ or `themer disable extensions/nova-widgets@linux-themer --apply`.
 Desktop Icons is kept off while Nova is applied. Its window covers the whole
 desktop and would take the clicks meant for the widgets.
 
+## The notch
+
+There is no top bar any more, only three shapes of frosted glass. They come out of the top
+edge and the two corners of the screen when the pointer gets close, and go again when it leaves:
+
+| where | what |
+|---|---|
+| **left** | the workspaces |
+| **centre** | the clock, what's playing, running timers; by itself, for a moment: volume, brightness, the charger, Bluetooth devices |
+| **right** | tray icons, Wi-Fi, sound, battery. It stays out while the screen is recorded or shared |
+
+With a window up there, touch the very edge for the centre and push against it for the
+sides, so the bar stays out of the way of tabs. In the overview all three show, over a
+full-screen window none.
+
+Quick settings, the calendar and tray menus pour out of the part they belong to.
+Notifications drip from the edge and settle below it: hover to open one up. With animations
+switched off in GNOME's settings nothing moves: everything fades.
+
 ## What it costs
 
 Measured in themer's sandbox (GNOME Shell 50.1, 1920x1200), next to Graphite:
@@ -51,6 +70,10 @@ Measured in themer's sandbox (GNOME Shell 50.1, 1920x1200), next to Graphite:
 | graphics memory | 137 MB | 127 MB |
 | CPU, desktop at rest | 0.4% | 0.6% |
 | CPU, music playing | 0.2% | 2.1% |
+
+The notch's ink adds nothing measurable at rest or with music. While it moves, for about a
+second each time, it works harder than GNOME's own fade: opening one menu after another
+without a pause took 50% of one CPU core instead of 29%.
 
 The deck reads the system only while it's open. The rings read it every four
 seconds, and not while a window is over them.

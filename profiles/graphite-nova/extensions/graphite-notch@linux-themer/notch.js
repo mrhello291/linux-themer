@@ -1,15 +1,14 @@
-// Dynamic Notch UI for Graphite (GNOME Shell 50)
+// The notch's card: what's playing, and notifications.
 //
-// Two synchronized parts:
-//   1. A compact Media Pill inside #panelCenter when an MPRIS player is active
-//      (hover or click blooms the Expanded Media Card with a smooth hover bridge).
-//   2. A top-center Dynamic Island card on Main.layoutManager.uiGroup that drops
-//      with a spring ease for notifications, track-change peeks, or expanded media.
+//   1. A pill beside the clock while a media player is active; hovering or clicking it opens
+//      the media card, which grows out of the notch and stays part of it.
+//   2. Notifications drip out of the notch as a drop and settle just below it.
+//
+// The card draws no background: the ink behind it is two drops of liquid.js.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import Graphene from 'gi://Graphene';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
@@ -17,11 +16,14 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
+import {HEIGHT} from './bar.js';
+import {draw, drip, pour, reshape, shown, suck} from './liquid.js';
 import {showCover} from './media.js';
 
-const OPEN_DURATION_MS = 280;
-const CLOSE_DURATION_MS = 180;
+const FADE_MS = 90;
+const GAP = 12;                 // between the notch and a notification
 const HOVER_BRIDGE_MS = 260;
+const DWELL_MS = 170;           // on the song before its card opens: the pointer may only be passing
 const TRACK_PEEK_MS = 3500;
 const NOTIF_TIMEOUT_MS = 5200;
 const CRITICAL_TIMEOUT_MS = 9000;
@@ -54,10 +56,14 @@ function createEqualizer() {
 }
 
 export class NotchUI {
-    constructor({mpris, isPanelVisible, onHoldChanged} = {}) {
+    constructor({mpris, bar, liquid}) {
         this._mpris = mpris;
-        this._isPanelVisible = isPanelVisible ?? (() => true);
-        this._onHoldChanged = onHoldChanged ?? (() => {});
+        this._bar = bar;
+        this._ink = liquid.pair();
+        this._to = null;            // where the ink is going
+        this._seen = 0;
+        this._leaving = false;      // closed, but its ink isn't back yet
+        this._fromPill = false;
 
         this._mediaState = null;
         this._notifQueue = [];
@@ -66,9 +72,9 @@ export class NotchUI {
         this._pinned = false;
         this._cardHovered = false;
         this._pillHovered = false;
-        this._unredirectDisabled = false;
 
         this._hoverBridgeId = 0;
+        this._dwellId = 0;
         this._autoHideId = 0;
         this._eqTimerId = 0;
         this._progressTimerId = 0;
@@ -95,7 +101,7 @@ export class NotchUI {
         Main.layoutManager.connectObject('monitors-changed', () => this._syncGeometry(), this);
         Main.overview.connectObject('showing', () => {
             if (this._mode === 'media-expanded' || this._mode === 'media-peek')
-                this.close(true);
+                this.close();
         }, this);
     }
 
@@ -108,8 +114,7 @@ export class NotchUI {
         Main.layoutManager.disconnectObject(this);
         Main.overview.disconnectObject(this);
 
-        this._setUnredirectDisabled(false);
-
+        this._ink.body.moved = null;
         if (this._chrome) {
             this._chrome.remove_all_transitions();
             Main.layoutManager.removeChrome(this._chrome);
@@ -123,28 +128,13 @@ export class NotchUI {
         }
     }
 
-    // Where the bottom of the notch is, for what goes below it
-    get edge() {
-        const monitor = Main.layoutManager.primaryMonitor;
-        const panelVisible = this._isPanelVisible();
-        if (this._mode !== 'closed')
-            return {y: this._chrome.y + this._surface.height + 8, attached: false};
-        return {
-            y: (monitor?.y ?? 0) + (panelVisible ? Math.max(28, Main.panel.height || 32) + 6 : 0),
-            attached: !panelVisible,
-        };
-    }
-
     get showsMedia() {
         return this._mode === 'media-expanded' || this._mode === 'media-peek';
     }
 
-    get holdsPanelOpen() {
-        return this._pinned || this._cardHovered || this._pillHovered;
-    }
-
-    syncPanelVisibility(panelVisible) {
-        this._syncGeometry(panelVisible);
+    // The notch came out, or went back
+    syncCentre() {
+        this._syncGeometry();
         this._syncEqualizerTimer();
     }
 
@@ -170,7 +160,8 @@ export class NotchUI {
             return;
         if (this._currentNotif || this._mode === 'media-expanded')
             return;
-        if (this._isPanelVisible() || Main.overview.visible)
+        // on the bare desktop the widget there shows it already
+        if (this._bar.bare || this._bar.centre.out || Main.overview.visible)
             return;
 
         this._mediaState = state;
@@ -190,13 +181,19 @@ export class NotchUI {
         if (!this._notifQueue.includes(notification))
             this._notifQueue.push(notification);
 
-        if (!this._currentNotif)
+        if (!this._currentNotif && !this._leaving)
             this._showNextNotification();
         else
             this._updateQueueBadge();
     }
 
-    close(immediate = false) {
+    // The calendar is open: what was waiting is in its list
+    clear() {
+        this._notifQueue = [];
+        this.close();
+    }
+
+    close() {
         this._cancelAutoHide();
         this._cancelHoverBridge();
         this._stopProgressTimer();
@@ -206,36 +203,28 @@ export class NotchUI {
         this._cardHovered = false;
         this._pillHovered = false;
         this._pill?.remove_style_class_name('active');
-        this._onHoldChanged();
 
         if (this._mode === 'closed')
             return;
+        const media = this.showsMedia;
         this._mode = 'closed';
         this._syncEqualizerTimer();
 
+        const {body} = this._ink, into = {middle: this._to.from, bottom: this._bar.bottom};
+        body.moved = null;
+        this._to = null;
+        this._leaving = true;
+        this._surface.reactive = false;
         this._chrome.remove_all_transitions();
-        if (immediate) {
-            this._chrome.hide();
-            this._chrome.opacity = 0;
-            this._setUnredirectDisabled(false);
-            this._showNextNotification();
-            return;
-        }
-
         this._chrome.ease({
-            opacity: 0,
-            scale_x: 0.90,
-            scale_y: 0.78,
-            translation_y: -10,
-            duration: CLOSE_DURATION_MS,
-            mode: Clutter.AnimationMode.EASE_IN_QUAD,
-            onComplete: () => {
-                if (this._mode === 'closed') {
-                    this._chrome.hide();
-                    this._setUnredirectDisabled(false);
-                    this._showNextNotification();
-                }
-            },
+            opacity: 0, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onComplete: () => this._chrome.hide(),
+        });
+        (media ? draw : suck)(this._ink, into, () => {
+            this._leaving = false;
+            this._fromPill = false;
+            this._bar.hold(this._bar.centre, 'media', false);
+            this._showNextNotification();
         });
     }
 
@@ -274,14 +263,17 @@ export class NotchUI {
         this._pill.connect('enter-event', () => {
             this._pillHovered = true;
             this._cancelHoverBridge();
-            this._onHoldChanged();
-            if (this._mediaState && !this._currentNotif && this._mode !== 'media-expanded')
-                this._openMode('media-expanded');
+            this._dwellId ||= GLib.timeout_add(GLib.PRIORITY_DEFAULT, DWELL_MS, () => {
+                this._dwellId = 0;
+                if (this._pillHovered && this._mediaState && !this._currentNotif &&
+                    this._mode !== 'media-expanded' && !this._menuOpen)
+                    this._openFromPill();
+                return GLib.SOURCE_REMOVE;
+            });
         });
 
         this._pill.connect('leave-event', () => {
             this._pillHovered = false;
-            this._onHoldChanged();
             this._scheduleHoverBridge();
         });
 
@@ -293,13 +285,23 @@ export class NotchUI {
             } else {
                 this._pinned = true;
                 this._pill.add_style_class_name('active');
-                this._openMode('media-expanded');
+                this._openFromPill();
             }
-            this._onHoldChanged();
             return Clutter.EVENT_STOP;
         });
 
         Main.panel.addToStatusArea('graphite-notch', this._pill, 1, 'center');
+    }
+
+    get _menuOpen() {
+        return !!Main.panel.menuManager.activeMenu?.isOpen;
+    }
+
+    // The notch stays out for as long as the card hangs from it
+    _openFromPill() {
+        this._fromPill = true;
+        this._bar.hold(this._bar.centre, 'media', true);
+        this._openMode('media-expanded');
     }
 
     _updatePanelPill() {
@@ -327,14 +329,13 @@ export class NotchUI {
     _buildCardChrome() {
         this._chrome = new St.Widget({
             layout_manager: new Clutter.BinLayout(),
-            reactive: true,
+            reactive: false,
             visible: false,
             opacity: 0,
         });
-        this._chrome.set_pivot_point(0.5, 0.0);
 
         this._surface = new St.BoxLayout({
-            style_class: 'graphite-notch-surface notch-floating',
+            style_class: 'graphite-notch-surface',
             orientation: Clutter.Orientation.VERTICAL,
             reactive: true,
             track_hover: true,
@@ -352,6 +353,7 @@ export class NotchUI {
         });
         this._progressFill = new St.Widget({
             style_class: 'graphite-notch-progress-fill',
+            x_expand: true,
             x_align: Clutter.ActorAlign.START,
             width: 0,
         });
@@ -366,7 +368,6 @@ export class NotchUI {
             this._cancelHoverBridge();
             this._cancelAutoHide();
             this._progressFill.remove_all_transitions();
-            this._onHoldChanged();
 
             if (this._mode === 'media-peek') {
                 this._openMode('media-expanded');
@@ -379,7 +380,7 @@ export class NotchUI {
 
         this._surface.connect('leave-event', () => {
             this._cardHovered = false;
-            this._onHoldChanged();
+            this._syncGeometry();
 
             if (this._currentNotif) {
                 this._scheduleAutoHide(2400);
@@ -391,14 +392,11 @@ export class NotchUI {
             }
         });
 
-        Main.layoutManager.addChrome(this._chrome, {
-            affectsStruts: false,
-            trackFullscreen: true,
-        });
+        this._surface.connect('notify::height', () => this._syncGeometry());
+        Main.layoutManager.addChrome(this._chrome);
     }
 
     _openMode(mode, autoHideMs = 0) {
-        const wasClosed = this._mode === 'closed';
         this._mode = mode;
 
         if (mode === 'media-peek' || mode === 'media-expanded') {
@@ -412,26 +410,14 @@ export class NotchUI {
             this._stopProgressTimer();
         }
 
-        this._syncGeometry();
-        this._setUnredirectDisabled(true);
-        this._syncEqualizerTimer();
-
-        if (wasClosed) {
+        if (!this._chrome.visible || this._leaving) {
             this._chrome.remove_all_transitions();
             this._chrome.opacity = 0;
-            this._chrome.scale_x = 0.86;
-            this._chrome.scale_y = 0.72;
-            this._chrome.translation_y = -14;
             this._chrome.show();
-            this._chrome.ease({
-                opacity: 255,
-                scale_x: 1,
-                scale_y: 1,
-                translation_y: 0,
-                duration: OPEN_DURATION_MS,
-                mode: Clutter.AnimationMode.EASE_OUT_BACK,
-            });
         }
+        this._leaving = false;
+        this._syncGeometry();
+        this._syncEqualizerTimer();
 
         if (autoHideMs > 0) {
             this._scheduleAutoHide(autoHideMs);
@@ -441,34 +427,55 @@ export class NotchUI {
         }
     }
 
-    _syncGeometry(panelVisible = this._isPanelVisible()) {
-        if (!this._chrome || !this._surface)
+    // Where the card goes, and its ink with it
+    _syncGeometry() {
+        const {monitor} = this._bar;
+        if (!this._chrome || !monitor || this._mode === 'closed')
             return;
-        const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor)
-            return;
-
-        const isCompact = this._mode === 'media-peek' || this._mode === 'notif-compact';
-        const width = isCompact ? 344 : 404;
-
+        const compact = this._mode === 'media-peek' || this._mode === 'notif-compact';
+        this._surface[compact ? 'add_style_class_name' : 'remove_style_class_name']('compact');
+        const media = this.showsMedia, out = this._bar.centre.out;
+        // the media card is one body with the notch, so it's never narrower than the notch
+        const width = Math.max(compact ? 344 : 404, media && out ? this._bar.span + 28 : 0);
         this._surface.width = width;
-        if (isCompact)
-            this._surface.add_style_class_name('compact');
+        const height = this._surface.get_preferred_height(width)[1];
+        const left = Math.round((monitor.width - width) / 2);
+        // it makes room for the notch, but doesn't move back up while the pointer is on it
+        if (!this._cardHovered || !this._to || this._bar.bottom > this._under)
+            this._under = this._bar.bottom;
+        const top = media ? (out ? HEIGHT - 4 : 2) : this._under + GAP;
+        this._chrome.set_position(monitor.x + left, monitor.y + top);
+
+        const to = {left, right: left + width, bottom: top + height, ...media ? {radius: 26} : {top, radius: 22}};
+        const old = this._to, {body} = this._ink;
+        if (old && ['left', 'right', 'top', 'bottom'].every(edge => old[edge] === to[edge]))
+            return;
+        // the card is centred, but it comes out of the pill it belongs to
+        to.from = old?.from ?? monitor.width / 2;
+        if (!old && media && out && this._fromPill)
+            to.from = this._pill.get_transformed_position()[0] + this._pill.width / 2 - monitor.x;
+        this._to = to;
+        const from = {middle: to.from, bottom: this._bar.bottom};
+        if (!body.on)
+            (media ? pour : drip)(this._ink, from, to);
         else
-            this._surface.remove_style_class_name('compact');
-
-        if (panelVisible) {
-            this._surface.remove_style_class_name('notch-attached');
-            this._surface.add_style_class_name('notch-floating');
-        } else {
-            this._surface.remove_style_class_name('notch-floating');
-            this._surface.add_style_class_name('notch-attached');
-        }
-
-        const panelHeight = Math.max(28, Main.panel.height || 32);
-        const targetX = monitor.x + Math.round((monitor.width - width) / 2);
-        const targetY = panelVisible ? monitor.y + panelHeight + 6 : monitor.y;
-        this._chrome.set_position(targetX, targetY);
+            reshape(this._ink, to);
+        // what only moves stays readable; what has changed fades in on its new shape
+        if (!old || old.right - old.left !== width || old.bottom - (old.top ?? 0) !== to.bottom - (to.top ?? 0))
+            this._seen = 0;
+        body.moved = () => {
+            if (!this._to)
+                return;
+            this._seen = Math.max(this._seen, shown(body, this._to, media ? 70 : 34));
+            // moving with the ink, but never up over the notch: it would take the pointer from it
+            const off = media ? (body.bottom.value - this._to.bottom) * 0.3 : body.top.value - this._to.top;
+            this._chrome.set({
+                opacity: Math.round(255 * this._seen),
+                translation_y: Math.max(-8, Math.min(20, off)),
+            });
+            // an actor that isn't reactive is never told that the pointer has left it
+            this._surface.reactive = this._seen > 0.6 || this._cardHovered;
+        };
     }
 
     // -- Media Card Rendering ---------------------------------------------
@@ -564,6 +571,7 @@ export class NotchUI {
             });
             this._mediaScrubFill = new St.Widget({
                 style_class: 'graphite-media-scrub-fill',
+                x_expand: true,         // or the layout ignores the alignment and centres it
                 x_align: Clutter.ActorAlign.START,
                 width: 0,
             });
@@ -664,7 +672,8 @@ export class NotchUI {
 
         const row = new St.BoxLayout({
             style_class: 'graphite-notif-main',
-            y_align: Clutter.ActorAlign.START,
+            // filled, not aligned: an aligned row gets the height of a single line of text
+            y_align: Clutter.ActorAlign.FILL,
             x_expand: true,
         });
 
@@ -718,7 +727,7 @@ export class NotchUI {
                 style_class: 'graphite-notif-body',
                 text: n.body,
             });
-            bodyLbl.clutter_text.ellipsize = expanded ? Pango.EllipsizeMode.END : Pango.EllipsizeMode.END;
+            bodyLbl.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             bodyLbl.clutter_text.line_wrap = expanded;
             bodyLbl.clutter_text.single_line_mode = !expanded;
             textCol.add_child(bodyLbl);
@@ -782,7 +791,7 @@ export class NotchUI {
         this._progressTrack.visible = true;
         this._progressFill.remove_all_transitions();
 
-        const trackWidth = Math.max(120, (this._surface.width || 344) - 28);
+        const trackWidth = Math.max(120, (this._surface.width || 344) - 48);
         this._progressFill.width = trackWidth;
         this._progressFill.ease({
             width: 0,
@@ -793,7 +802,7 @@ export class NotchUI {
 
     _syncEqualizerTimer() {
         const playing = this._mediaState?.status === 'Playing';
-        const visibleSurface = (this._isPanelVisible() && this._pill?.visible) ||
+        const visibleSurface = (this._bar.centre.out && this._pill?.visible) ||
                                (this._mode === 'media-peek' || this._mode === 'media-expanded');
 
         if (!playing || !visibleSurface) {
@@ -899,17 +908,10 @@ export class NotchUI {
         }
     }
 
-    _setUnredirectDisabled(disabled) {
-        if (disabled === this._unredirectDisabled)
-            return;
-        if (disabled)
-            global.compositor?.disable_unredirect?.();
-        else
-            global.compositor?.enable_unredirect?.();
-        this._unredirectDisabled = disabled;
-    }
-
     _clearTimers() {
+        if (this._dwellId)
+            GLib.source_remove(this._dwellId);
+        this._dwellId = 0;
         this._cancelHoverBridge();
         this._cancelAutoHide();
         this._stopProgressTimer();
