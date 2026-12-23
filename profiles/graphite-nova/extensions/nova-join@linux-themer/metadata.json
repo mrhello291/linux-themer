@@ -1,0 +1,10 @@
+{
+  "uuid": "nova-join@linux-themer",
+  "name": "Nova join",
+  "description": "Makes one window of several: Super+G gathers the windows of the app you're in, and a window dragged to the right edge of another one becomes tabs there.",
+  "shell-version": [
+    "50"
+  ],
+  "url": "https://github.com/mrhello291/linux-themer",
+  "settings-schema": "org.gnome.shell.extensions.nova-join"
+}

@@ -17,6 +17,7 @@ $ themer apply graphite           # and back again
 | `Super+X` | **Radial menu** around the pointer: your pinned apps, and inside them screenshot, record, pick a colour, stay awake, lock |
 | `Super+E` | **Power screen**: lock, suspend, log out, restart, power off. The last three ask for a second press |
 | `Super+T` | **Top bar**: all three parts of [the notch](#the-notch) for four seconds; press again to send them away |
+| `Super+G` | **Gather**: the app's other windows on this workspace become [tabs](#the-tabs) of the one you're in |
 | `Super+/` | **Shortcut sheet**: every shortcut as it's set on your machine; type to filter |
 
 The same keys close each one again. So do Escape and a click beside it, except for the top bar,
@@ -33,6 +34,7 @@ Everything Graphite has, and:
 | **Desktop** (`nova-widgets`) | a clock, the date and your next event; what's playing, with its cover; CPU, memory and battery rings. Each fades out while a window is over it |
 | **Panels** | `nova-deck`, `nova-radial`, `nova-power`, `nova-keys`, as above |
 | **Tabs** (`tabs.conf`) | Files, Text Editor, Ptyxis and other GTK 4 apps have their tabs in a vertical list that stays hidden in the window's right edge ([below](#the-tabs)) |
+| **Joining windows** (`nova-join`) | `Super+G`, or drag a window to another one's right edge, and they're one window with tabs ([below](#the-tabs)) |
 | **Motion** (`nova-motion`) | windows open and close with a short lift. Minimising is left alone |
 | **Text Editor** | GNOME's dark syntax colours on Nova's window colour |
 | **Terminal** | a slate palette for Ptyxis, and a prompt, greeting, btop, bat and `ls` to match ([below](#the-terminal)) |
@@ -75,12 +77,18 @@ in the middle of the window's right edge, the brightest for the tab you're on.
 | drag a tab up or down | move it |
 | pull a tab out of the list and let go | give it a window of its own |
 | let it go over another window of the app | move it there: that window opens its list and shows the place. Escape puts it back |
+| press `Super+G` | bring the app's other windows on this workspace in as tabs, minimised ones too |
+| drag a window by its title bar to another one's right edge, and wait a moment | join them: it turns into a card and the list makes room. Let go, or move on (or press Escape) and it's a window again |
 | hold files over the dashes, then over a tab | drop them there, or wait and the tab opens |
 | use the app's shortcuts, such as `Ctrl+PageDown` | switch as always; the list shows for a second so you see where you are |
 
 It works in every app with libadwaita's tab bar. GNOME Terminal and gedit still use GTK 3
 and keep their own tabs, and so do browsers. Apps pick it up when they start, after the
 first login with Nova. `NOVA_TABS=0 nautilus` starts one without it.
+
+Only windows of the same app can be joined, and there's no undo: pull the tabs out again. A
+window with a question open, such as whether to save, stays as it is. At the very edge of the
+screen a dragged window is still tiled; the place to join is just inside it.
 
 Unlike the rest of Nova this is compiled code, for 64-bit Intel and AMD processors. Its source
 is [`dev/tabs/nova-tabs.c`](dev/tabs/nova-tabs.c). On anything else, build it with

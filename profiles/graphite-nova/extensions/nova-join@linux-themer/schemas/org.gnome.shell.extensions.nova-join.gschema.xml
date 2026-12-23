@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.nova-join" path="/org/gnome/shell/extensions/nova-join/">
+    <key name="gather-windows" type="as">
+      <default><![CDATA[['<Super>g']]]></default>
+      <summary>Gather the app's windows into one</summary>
+    </key>
+  </schema>
+</schemalist>

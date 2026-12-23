@@ -1,0 +1,19 @@
+/* What a window turns into while it's held over another one's tabs: the same card as a tab
+   that has been pulled out of its list. */
+.nova-join-card {
+    background-color: rgba(42, 49, 60, 0.94);
+    border-radius: 12px;
+    height: 38px;
+    padding: 0 16px 0 12px;
+    spacing: 8px;
+    color: #eef1f5;
+    font-weight: 600;
+}
+
+.nova-join-card StIcon {
+    icon-size: 18px;
+}
+
+.nova-join-card StLabel {
+    max-width: 240px;
+}

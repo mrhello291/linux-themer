@@ -34,6 +34,8 @@
 #define QUIET_US 1500000    /* no peeking while a window is still filling with tabs */
 #define SWITCH_MS 500       /* something held over a tab opens it */
 #define ESCAPE_MS 220       /* how long to wait for the release of an Escape key */
+#define EXPECT_MS 500       /* a gap for a window that was let go closes after this at the latest */
+#define ARRIVE_MS 1700      /* how long the list shows what another window brought */
 #define PULL 40             /* a tab pulled this far to the side comes out of the list */
 
 /* --- libadwaita, as the app has it ------------------------------------------------------ */
@@ -54,6 +56,7 @@ static struct {
   void (*transfer) (GtkWidget *, AdwPage *, GtkWidget *, int);
   GMenuModel *(*menu) (GtkWidget *);
   GtkWidget *(*page_child) (AdwPage *);
+  GtkWidget *(*dialog) (GtkWidget *);   /* may be missing */
   gboolean ready, failed;
 } adw;
 
@@ -83,6 +86,8 @@ adw_find (void)
   FIND (menu, "adw_tab_view_get_menu_model");
   FIND (page_child, "adw_tab_page_get_child");
 #undef FIND
+  if (ok)
+    *(void **) &adw.dialog = dlsym (lib, "adw_application_window_get_visible_dialog");
   adw.ready = ok;
   adw.failed = !ok;
   return ok;
@@ -129,6 +134,7 @@ typedef struct {
   GtkDropTarget *drop;
   Spring y;
   double placed;                /* where the last layout put it */
+  gboolean fresh;               /* another window has just brought it */
   guint spin_timer;
 } Row;
 
@@ -140,9 +146,11 @@ struct _NovaTabs {
   GdkPaintable *behind;         /* what the glass shows, while there is glass */
 
   Spring wide, tall, height, fade, glow, rail, sel, gap, hole;
-  guint tick, open_timer, close_timer, peek_timer, peek_soon, switch_timer;
+  guint tick, open_timer, close_timer, peek_timer, peek_soon, switch_timer, expect_timer;
   gint64 last_frame, quiet_until;
   gboolean open, peeking, menu_up, pointer_in, drag_in;
+  gboolean expecting;           /* another window is held over this one: the list stays out */
+  gboolean taking;              /* and this is it being let go */
   Row *dragged;
   int slot;                     /* where a tab carried over the list would go, or -1 */
   int dragged_from;             /* its place before it was dragged */
@@ -171,7 +179,7 @@ static GType nova_tab_list_get_type (void);
 G_DEFINE_FINAL_TYPE (NovaTabs, nova_tabs, GTK_TYPE_WIDGET)
 G_DEFINE_FINAL_TYPE (NovaTabList, nova_tab_list, GTK_TYPE_WIDGET)
 
-static GQuark panel_quark, mapped_quark;
+static GQuark panel_quark, mapped_quark, view_quark;
 
 static const char CSS[] =
   "novatabs { color: var(--window-fg-color); }"
@@ -199,6 +207,7 @@ static const char CSS[] =
 static void attach (GtkWidget *bar, GtkWidget *view);
 static void start (NovaTabs *self);
 static void set_open (NovaTabs *self, gboolean open);
+static gboolean expect_over_cb (gpointer data);
 
 static int count (NovaTabs *self) { return (int) self->rows->len; }
 static Row *row_at (NovaTabs *self, int i) { return g_ptr_array_index (self->rows, i); }
@@ -482,7 +491,7 @@ close_cb (gpointer data)
 {
   NovaTabs *self = data;
   self->close_timer = 0;
-  if (!self->menu_up && !self->dragged)
+  if (!self->menu_up && !self->dragged && !self->expecting)
     set_open (self, FALSE);
   return G_SOURCE_REMOVE;
 }
@@ -490,7 +499,7 @@ close_cb (gpointer data)
 static void
 close_later (NovaTabs *self)
 {
-  if (self->open && !self->close_timer && !self->menu_up && !self->dragged)
+  if (self->open && !self->close_timer && !self->menu_up && !self->dragged && !self->expecting)
     self->close_timer = g_timeout_add (CLOSE_MS, close_cb, self);
 }
 
@@ -583,6 +592,14 @@ motion_cb (GtkEventControllerMotion *c, double x, double y, NovaTabs *self)
 
   if (carried.drag || self->drag_in)
     return;                     /* these come during a drag as well, with the button held */
+  if (self->expecting)
+    {
+      /* the pointer is the app's again, so the window was let go: the desktop is about to say what
+         came of it. If it never does, the gap mustn't stay. */
+      if (!self->expect_timer)
+        self->expect_timer = g_timeout_add (EXPECT_MS, expect_over_cb, self);
+      return;
+    }
   pointer_at (self, x, y, (held & (GDK_BUTTON1_MASK | GDK_BUTTON2_MASK | GDK_BUTTON3_MASK)) != 0);
 }
 
@@ -1658,7 +1675,14 @@ nova_tabs_unmap (GtkWidget *widget)
 
   /* gone with its window or behind another view: come back closed */
   g_clear_handle_id (&self->peek_soon, g_source_remove);
+  g_clear_handle_id (&self->expect_timer, g_source_remove);
   self->pointer_in = FALSE;
+  if (self->expecting)
+    {
+      self->expecting = FALSE;
+      self->slot = -1;
+      self->hole.to = 0;
+    }
   GTK_WIDGET_CLASS (nova_tabs_parent_class)->unmap (widget);
   set_open (self, FALSE);
 }
@@ -1673,6 +1697,7 @@ nova_tabs_dispose (GObject *object)
   g_clear_handle_id (&self->peek_timer, g_source_remove);
   g_clear_handle_id (&self->peek_soon, g_source_remove);
   g_clear_handle_id (&self->switch_timer, g_source_remove);
+  g_clear_handle_id (&self->expect_timer, g_source_remove);
   if (self->tick)
     gtk_widget_remove_tick_callback (GTK_WIDGET (self), self->tick);
   self->tick = 0;
@@ -1730,6 +1755,220 @@ nova_tabs_init (NovaTabs *self)
   gtk_widget_set_can_focus (self->scroller, FALSE);         /* the keyboard stays in the page */
 }
 
+/* --- whole windows ------------------------------------------------------------------------- */
+
+/* Only the desktop can see a window being dragged over another one, and knows which are on this
+   workspace. So it says when windows are to become one, through two actions of the window that
+   gets the tabs: nova-expect opens its list with a gap in it, or gives up on that again, and
+   nova-take takes the tabs of the windows with these ids. */
+
+static NovaTabs *
+panel_of (GtkWidget *window)
+{
+  GWeakRef *ref = g_object_get_qdata (G_OBJECT (window), view_quark);
+  g_autoptr (GtkWidget) view = ref ? g_weak_ref_get (ref) : NULL;
+
+  if (!view || GTK_WIDGET (gtk_widget_get_root (view)) != window || !makes_windows (view))
+    return NULL;
+  find_hidden_bars (window);
+  return g_object_get_qdata (G_OBJECT (view), panel_quark);
+}
+
+/* A question about one of its tabs is open: it would be gone with the window. */
+static gboolean
+asks_something (GtkWidget *window)
+{
+  g_autoptr (GList) all = gtk_window_list_toplevels ();
+
+  if (adw.dialog && g_type_is_a (G_OBJECT_TYPE (window), g_type_from_name ("AdwApplicationWindow")) && adw.dialog (window))
+    return TRUE;
+  for (GList *l = all; l; l = l->next)
+    if (gtk_window_get_transient_for (l->data) == GTK_WINDOW (window) && gtk_window_get_modal (l->data) &&
+        gtk_widget_get_visible (l->data))
+      return TRUE;
+  return FALSE;
+}
+
+static void
+move_page (GtkWidget *from, int nth, GtkWidget *to, int before)
+{
+  AdwPage *page = adw.nth_page (from, nth);
+  gboolean pinned = FALSE;
+
+  g_object_get (page, "pinned", &pinned, NULL);
+  adw.transfer (from, page, to, (pinned ? adw.n_pinned (to) : adw.n_pages (to)) - before);
+}
+
+/* All tabs, in their order; pinned ones join the pinned ones. The tab in front goes last, so its
+   window doesn't switch through the others on the way. */
+static void
+move_all (GtkWidget *from, GtkWidget *to)
+{
+  int n = adw.n_pages (from), pinned = adw.n_pinned (from);
+  int front = n ? adw.position (from, adw.selected (from)) : 0;
+
+  for (int i = 0; i < n - 1 && adw.n_pages (from) > 1; i++)
+    move_page (from, i < front ? 0 : 1, to, 0);
+  if (adw.n_pages (from) > 0)
+    move_page (from, 0, to, (front < pinned ? pinned : n) - 1 - front);
+}
+
+/* Each tab was selected as it came, so go back to the right one. Never straight, always from
+   another: when a window of Files closes, the tab it showed last is switched off, wherever it is
+   by then, and takes the actions of its new window with it. Only being switched to turns it on. */
+static void
+select_again (GtkWidget *view, AdwPage *page)
+{
+  if (!page || !has_page (view, page))
+    return;
+  if (adw.selected (view) == page && adw.n_pages (view) > 1)
+    adw.select (view, adw.nth_page (view, adw.nth_page (view, 0) == page ? 1 : 0));
+  adw.select (view, page);
+}
+
+static void
+expect_over (NovaTabs *self)
+{
+  g_clear_handle_id (&self->expect_timer, g_source_remove);
+  if (!self->expecting)
+    return;
+  self->expecting = FALSE;
+  set_slot (self, -1);
+  leave_cb (self);
+}
+
+static gboolean
+expect_over_cb (gpointer data)
+{
+  ((NovaTabs *) data)->expect_timer = 0;
+  expect_over (data);
+  return G_SOURCE_REMOVE;
+}
+
+static void
+expect_cb (GSimpleAction *action, GVariant *on, gpointer window)
+{
+  NovaTabs *self = panel_of (window);
+
+  if (!self || carried.drag)
+    return;
+  if (!g_variant_get_boolean (on))
+    {
+      expect_over (self);
+      return;
+    }
+  g_clear_handle_id (&self->expect_timer, g_source_remove);
+  self->expecting = TRUE;
+  set_slot (self, count (self));
+  set_open (self, TRUE);
+}
+
+static void
+take_cb (GSimpleAction *action, GVariant *what, gpointer window)
+{
+  NovaTabs *self = panel_of (window);
+  GtkApplication *app = gtk_window_get_application (window);
+  g_autoptr (GVariantIter) ids = NULL;
+  g_autoptr (GObject) front = NULL;     /* the tab to end up with */
+  gboolean follow;
+  int had;
+  guint id;
+
+  if (!self || !app)
+    return;
+  had = count (self);
+  g_set_object (&front, adw.selected (self->view));
+  g_clear_handle_id (&self->expect_timer, g_source_remove);
+  self->expecting = FALSE;
+  self->slot = -1;
+  self->hole.to = 0;
+  spring_jump (&self->hole);
+
+  g_variant_get (what, "(aub)", &ids, &follow);
+  while (g_variant_iter_next (ids, "u", &id))
+    {
+      GtkWidget *other = GTK_WIDGET (gtk_application_get_window_by_id (app, id));
+      NovaTabs *from = other && other != window && G_OBJECT_TYPE (other) == G_OBJECT_TYPE (window) ? panel_of (other) : NULL;
+      g_autoptr (GtkWidget) view = from && !asks_something (other) ? g_object_ref (from->view) : NULL;
+
+      if (!view || !adw.n_pages (view))
+        continue;
+      if (follow)
+        g_set_object (&front, adw.selected (view));
+      self->taking = TRUE;
+      move_all (view, self->view);
+      self->taking = FALSE;
+      if (!adw.n_pages (view))
+        gtk_window_close (GTK_WINDOW (other));  /* no app does this itself */
+    }
+  if (count (self) != had)
+    select_again (self->view, front);
+
+  arrange (self);
+  g_clear_handle_id (&self->peek_soon, g_source_remove);
+  if (count (self) == had)
+    {
+      leave_cb (self);
+      return;
+    }
+  if (!self->open)
+    {
+      peek_cb (self);
+      if (self->peeking)
+        {
+          g_clear_handle_id (&self->peek_timer, g_source_remove);
+          self->peek_timer = g_timeout_add (ARRIVE_MS, peek_end_cb, self);
+        }
+    }
+  else
+    {
+      g_clear_handle_id (&self->close_timer, g_source_remove);
+      self->close_timer = g_timeout_add (ARRIVE_MS, close_cb, self);
+    }
+  for (int i = 0; i < count (self); i++)
+    {
+      Row *row = row_at (self, i);
+      if (row->fresh)
+        row->y.x = MIN (row->y.to, had * STEP);         /* down from where the gap was */
+      row->fresh = FALSE;
+    }
+  start (self);
+}
+
+static void
+view_ref_free (gpointer data)
+{
+  g_weak_ref_clear (data);
+  g_free (data);
+}
+
+/* Only in apps that move tabs between their windows themselves. */
+static void
+offer_joining (GtkWidget *view)
+{
+  static const GActionEntry actions[] = {
+    { "nova-expect", expect_cb, "b", NULL, NULL, { 0 } },
+    { "nova-take", take_cb, "(aub)", NULL, NULL, { 0 } },
+  };
+  GtkRoot *window = gtk_widget_get_root (view);
+  GWeakRef *ref;
+
+  if (!GTK_IS_APPLICATION_WINDOW (window) || !makes_windows (view))
+    return;
+  ref = g_object_get_qdata (G_OBJECT (window), view_quark);
+  if (ref)
+    {
+      g_autoptr (GtkWidget) first = g_weak_ref_get (ref);
+      if (!first)
+        g_weak_ref_set (ref, view);
+      return;
+    }
+  ref = g_new0 (GWeakRef, 1);
+  g_weak_ref_init (ref, view);
+  g_object_set_qdata_full (G_OBJECT (window), view_quark, ref, view_ref_free);
+  g_action_map_add_action_entries (G_ACTION_MAP (window), actions, G_N_ELEMENTS (actions), window);
+}
+
 /* --- following the app's tabs --------------------------------------------------------------- */
 
 static void
@@ -1739,6 +1978,7 @@ attached_cb (GtkWidget *view, AdwPage *page, int position, NovaTabs *self)
 
   g_ptr_array_insert (self->rows, position, row);
   row->y.to = position * STEP;
+  row->fresh = self->taking;
   spring_jump (&row->y);
   gtk_widget_insert_before (GTK_WIDGET (self), view, NULL);      /* above the new page */
   arrange (self);
@@ -1965,6 +2205,7 @@ mapped_cb (GSignalInvocationHint *hint, guint n, const GValue *params, gpointer 
       gint64 *now = g_new (gint64, 1);
       *now = g_get_monotonic_time ();
       g_object_set_qdata_full (G_OBJECT (widget), mapped_quark, now, g_free);
+      offer_joining (widget);
     }
   else if (type == adw.bar)
     {
@@ -1988,6 +2229,7 @@ g_io_module_load (GIOModule *module)
     return;
   panel_quark = g_quark_from_static_string ("nova-tabs");
   mapped_quark = g_quark_from_static_string ("nova-tabs-mapped");
+  view_quark = g_quark_from_static_string ("nova-tabs-view");
   carried_type = g_pointer_type_register_static ("NovaCarriedTab");
   g_type_class_ref (GTK_TYPE_WIDGET);
   g_signal_add_emission_hook (g_signal_lookup ("map", GTK_TYPE_WIDGET), 0, mapped_cb, NULL, NULL);

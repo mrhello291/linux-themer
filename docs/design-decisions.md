@@ -846,6 +846,30 @@ it opens a window. And the app only lends the view it returns from `create-windo
 looked fine until the window was closed: Text Editor then ran in circles and wrote gigabytes of
 warnings. So test a change by closing every window at the end, too.
 
+### Joining windows takes the desktop and the app
+
+**Decision.** `nova-join` notices the shortcut or the dragged window, and asks the window that's
+to get the tabs. The tab module in the app moves them. They talk through two actions on the app's
+windows, `nova-expect` and `nova-take`, over the session bus GTK already puts them on.
+
+**Why.** An app isn't told where its window is being dragged, or which of its windows are on this
+workspace. The desktop doesn't know about tabs. A window without the actions is left alone, so
+each half works, or does nothing, without the other.
+
+A window with one tab has no list, so before this its tab could never go back. The list opens for a
+window held over it with the same gap as for a tab, and the window becomes the same card.
+
+**The right edge, after a pause.** Windows are dragged over each other all the time. The tabs live at
+the right edge, and 280 ms is longer than passing by. The outermost 17 pixels of the screen stay with
+Ubuntu's tiling, and so does a drag with Ctrl or Alt held.
+
+**Three traps.** No app closes a window whose last tab has moved away, so the module does. Files
+switches off the tab a window showed last when that window closes, wherever the tab is by then, and the
+new window loses its Back and Search with it. So the old window is closed first and the tab selected
+again, from another one. It also logs three warnings for each window joined, because it never expected
+to have no tab. And Escape and letting go both end a drag the same way: with Escape, the button is
+still down.
+
 ### The glass in an app cuts the page out
 
 **Decision.** Where the tab list lies, the page itself isn't drawn, only its blurred copy.
