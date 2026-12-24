@@ -41,6 +41,18 @@ class Backups:
     def exists(self, bid: str) -> bool:
         return (self.root / bid / "origin.json").exists()
 
+    def kept(self) -> dict[Path, str]:
+        """{the item: where it came from} for everything still held. After a removal that's what
+        couldn't go back, because something newer is in its place."""
+        out = {}
+        for folder in sorted(self.root.iterdir()) if self.root.is_dir() else []:
+            try:
+                origin = json.loads((folder / "origin.json").read_text())["path"]
+            except (OSError, ValueError, KeyError):
+                origin = "?"
+            out.update({item: origin for item in sorted(folder.glob("*")) if item.name != "origin.json"})
+        return out
+
     def restore(self, bid: str, dest: Path) -> None:
         """Move the backup back to dest (which must be free) and drop the backup."""
         dest = Path(dest)

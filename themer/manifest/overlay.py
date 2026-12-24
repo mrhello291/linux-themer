@@ -37,25 +37,23 @@
     Oslo = [59.91, 10.75]
 
 The file may hold anything else an overlay can (extra [[extension]] tables,
-settings, comments). Writing touches only these tables and keeps the rest
-of the text exactly as it was; the result is parsed again before it's saved,
-so a write can't leave a broken file behind.
+settings, comments). Writing touches only the lines of what changed and keeps the
+rest of the text exactly as it was, your comments included (tables.py); the result
+is parsed again before it's saved, so a write can't leave a broken file behind.
 """
 from __future__ import annotations
 
-import json
-import re
 import tomllib
 from pathlib import Path
 
 from themer.core.errors import ManifestError
 from themer.core.fs import atomic_write
+from themer.manifest.tables import set_table
 
 HEADER = ("# Your changes to this profile. Kept when the profile updates.\n"
           "# [disable] and [add] are written by `themer ui` / `themer disable` / `themer enable`;\n"
           "# edit them by hand too if you like.\n")
 TABLES = {"disable": "items", "add": "extensions"}
-_NEXT = re.compile(r"(?m)^[ \t]*\[")
 
 
 def _load(path: Path) -> dict:
@@ -95,40 +93,12 @@ def read_resolve(path: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in _load(path).get("resolve", {}).items()}
 
 
-_BARE = re.compile(r"^[A-Za-z0-9_-]+$")
-
-
-def _key(k: str) -> str:
-    """A TOML key: bare when it can be (shell), quoted otherwise (uuids with @ and .)."""
-    return k if _BARE.match(k) else json.dumps(k, ensure_ascii=False)
-
-
-def _table(name: str, values) -> str:
-    if not values:
-        return ""
-    if isinstance(values, dict):
-        body = "".join(f"{_key(k)} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in values.items())
-        return f"[{name}]\n{body}"
-    body = "".join(f"  {json.dumps(v, ensure_ascii=False)},\n" for v in values)
-    return f"[{name}]\n{TABLES[name]} = [\n{body}]\n"
-
-
-def _set(text: str, name: str, values, empty: bool = False) -> str:
-    """text with its [name] table holding values. Without any, the table goes; empty keeps its
-    heading ("no cities" isn't the same as not saying)."""
-    values = dict(values) if isinstance(values, dict) else list(dict.fromkeys(values))
-    m = re.search(rf"(?m)^[ \t]*\[{name}\][ \t]*(#.*)?\n", text)
-    if m:
-        end = _NEXT.search(text, m.end())
-        stop = end.start() if end else len(text)
-        new = _table(name, values) or (f"[{name}]\n" if empty else "")
-        tail = text[stop:]
-        return text[:m.start()] + new + ("\n" if new and tail else "") + tail
-    if not values and not empty:
-        return text
-    base = text if text.strip() else HEADER
-    sep = "" if base.endswith("\n\n") else ("\n" if base.endswith("\n") else "\n\n")
-    return base + sep + (_table(name, values) or f"[{name}]\n")
+def _set(text: str, name: str, values, **how) -> str:
+    if not isinstance(values, dict):            # a list under one key: [disable] items, [add] extensions
+        values, how = {TABLES[name]: list(dict.fromkeys(values))} if values else {}, {"tall": True}
+    if values and not text.strip():
+        text = HEADER
+    return set_table(text, name, values, **how)
 
 
 def render(text: str, keys: list[str], added: list[str] | None = None,
@@ -151,8 +121,7 @@ def render(text: str, keys: list[str], added: list[str] | None = None,
     if shortcuts is not None:
         out = _set(out, "shortcuts", shortcuts)
     if cities is not None:
-        out = _set(out, "cities", cities, empty=True)
-    out = re.sub(r"\n{3,}", "\n\n", out)
+        out = _set(out, "cities", cities, ordered=True, keep_empty=True)
     try:
         tomllib.loads(out)
     except tomllib.TOMLDecodeError as e:

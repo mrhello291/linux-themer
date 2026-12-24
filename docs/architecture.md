@@ -84,11 +84,12 @@ themer/
   platform/       talking to the desktop: dconf, GVariant compare, GNOME Shell over
                   D-Bus, sessions, {placeholder} resolvers
   manifest/       theme.toml schema, profile discovery, layers and merging,
-                  overlay.toml reader/writer, toggles (switching parts off)
+                  overlay.toml reader/writer, tables.py (changing one table of a TOML
+                  file), toggles (switching parts off)
   sources/        hash-checked downloads, archives, extensions.gnome.org, git,
                   build steps, the content-addressed store
   ops/            the operation kinds: link, copy, block, keyfile, json, dconf-*,
-                  generated, run
+                  generated, run; inplace.py (putting a finished copy in place)
   modules/        one file per desktop area; each turns a profile into ops and
                   describes its items. choices.py: the extension conflicts you decide
   engine/         planner, executor, effects; waiting.py (what waits for the login),
@@ -280,11 +281,20 @@ flowchart LR
     C -->|yes| K["keep: add to the ledger"]:::eng
     C -->|no| RB["roll back"]:::bad
     J -->|"undo in flight"| U["finish the undo<br/>(undo is idempotent)"]:::eng
+    C -->|"it can't be told"| S["say so, stay in the ledger,<br/>go on"]:::bad
+    U -->|"it fails"| S
     classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
     classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef bad fill:#fecaca,stroke:#b91c1c,color:#450a0a
 ```
+
+Either way it's tried once and the journal is cleared, so one change that can't be
+settled never stops the commands after it. `remove` tries it again with the rest.
+
+`copy` and `generated` tell the journal once more, through `ctx.record(state)`: the
+hash of the finished copy, just before it's moved in. After a crash that hash says
+whose file is there ([why](design-decisions.md#a-copy-is-moved-in-whole)).
 
 The ledger, the journal and `overlay.toml` are written atomically (a temporary
 file, then a rename). Backups are moved under an id chosen in `prepare` and
@@ -319,6 +329,9 @@ recover(ctx, entry) -> bool       after a crash: did the change land?
 `check`, `undo` and `recover` are class methods that take only the ledger entry.
 That's what lets removal work without the profile.
 
+Everything that goes through the ledger calls `check(ctx, entry)` in `ops/base.py`,
+which asks the kind and turns a file that can't be read into the status `unreadable`.
+
 ## Checks
 
 ```mermaid
@@ -327,10 +340,12 @@ flowchart LR
     C --> UK["unknown<br/>(a script with no check)"]:::ask
     C --> R["missing · dangling · stale"]:::bad
     C --> T["replaced · foreign · modified · released"]:::you
+    C --> X["unreadable"]:::bad
     OK --> KP(["kept"]):::ask
     UK --> KP
     R --> RP(["repaired by the next apply<br/>or doctor --fix"]):::eng
     T --> RL(["released: you changed it,<br/>themer lets go"]):::you
+    X --> LV(["left alone, and said,<br/>until it can be read"]):::ask
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a

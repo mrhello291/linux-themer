@@ -100,6 +100,12 @@ class App:
         atomic_write(self.paths.state / "uninstall.sh", script, mode=0o755)
 
 
+def tell_unreadable(app: App, checks: list) -> None:
+    """Say which files themer can't read, once each: several changes can be in one."""
+    for why in dict.fromkeys(chk.detail for chk in checks):
+        app.console.warn(f"{app.paths.show_text(why)}. themer leaves it as it is until it can be read again")
+
+
 def summary(console: Console, result, what: str) -> None:
     parts = []
     for n, label in ((result.applied, "applied"), (result.updated, "updated"), (result.kept, "unchanged"),

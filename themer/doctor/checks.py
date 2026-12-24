@@ -16,7 +16,7 @@ from themer.core.errors import ThemerError
 from themer.engine import planner
 from themer.modules import MODULES, requires
 from themer.modules.base import Finding
-from themer.ops.base import OK, REPAIRABLE, UNKNOWN, op_class
+from themer.ops.base import OK, REPAIRABLE, UNKNOWN, UNREADABLE, check
 from themer.platform import shell
 from themer.sources import ego
 
@@ -32,8 +32,12 @@ def ledger_findings(app, ctx) -> list[Finding]:
     for e in app.ledger.ordered():
         if e["id"] in app.ledger.waiting:
             continue
-        chk = op_class(e["kind"]).check(ctx, e)
+        chk = check(ctx, e)
         if chk.status in (OK, UNKNOWN):
+            continue
+        if chk.status == UNREADABLE:
+            out.append(Finding(e.get("module") or "?", "error", app.paths.show(e["id"].split(":", 1)[1]),
+                               app.paths.show_text(chk.detail), "correct the file"))
             continue
         sev = "warn" if chk.status in REPAIRABLE else "info"
         out.append(Finding(e.get("module") or "?", sev, app.paths.show(e["id"].split(":", 1)[1]),

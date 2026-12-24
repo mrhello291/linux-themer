@@ -21,7 +21,8 @@ from dataclasses import dataclass, field
 from themer.engine import effects, stale, waiting
 from themer.platform import shell
 from themer.platform.dconf import Buffered
-from themer.ops.base import OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, Context, Op, op_class
+from themer.ops.base import (OK, REPAIRABLE, TAKEN_OVER, UNKNOWN, UNREADABLE, Context, Op, check,
+                             op_class)
 from themer.state.journal import Journal
 from themer.state.ledger import Ledger
 
@@ -41,6 +42,7 @@ class Result:
     kept: int = 0
     undone: int = 0
     released: list = field(default_factory=list)      # (entry, check) the user took over
+    unreadable: list = field(default_factory=list)    # (entry, check) in a file that can't be read now
     skipped: list = field(default_factory=list)       # ops skipped because released earlier
     failed: list = field(default_factory=list)        # (label, error)
     notices: list = field(default_factory=list)
@@ -73,16 +75,23 @@ class Executor:
         entry, action = rec["entry"], rec["action"]
         cls = op_class(entry["kind"])
         label = cls.label(entry)
-        if action == "apply":
-            if cls.recover(self.ctx, entry):
+        try:
+            if action == "undo":
+                cls.undo(self.ctx, entry)
+                self.ledger.drop(entry["id"])
+                self.ctx.console.warn(f"an earlier run was interrupted; finished removing {label}")
+            elif cls.recover(self.ctx, entry):
                 self.ledger.put(entry)
                 self.ctx.console.warn(f"an earlier run was interrupted; kept its last change ({label})")
             else:
                 self.ctx.console.warn(f"an earlier run was interrupted; rolled back its last change ({label})")
-        else:
-            cls.undo(self.ctx, entry)
-            self.ledger.drop(entry["id"])
-            self.ctx.console.warn(f"an earlier run was interrupted; finished removing {label}")
+        except Exception as e:      # tried once: it must not stop this run, or every one after it
+            self.ctx.console.debug(traceback.format_exc())
+            if action == "apply":
+                self.ledger.put(entry)              # it knows what was there before: that isn't lost
+            why = self.ctx.paths.show_text(f"{label}: {e}")
+            self.ctx.console.warn(f"an earlier run was interrupted, and its last change couldn't be settled "
+                                  f"({why}). It stays on themer's list, and `themer remove` tries it again")
         self.ledger.save()
         self.journal.clear()
 
@@ -90,7 +99,9 @@ class Executor:
     def reconcile(self, result: Result | None = None) -> list:
         released = []
         for e in self.ledger.ordered():
-            chk = op_class(e["kind"]).check(self.ctx, e)
+            chk = check(self.ctx, e)
+            if chk.status == UNREADABLE and result is not None:
+                result.unreadable.append((e, chk))
             if chk.status in TAKEN_OVER:
                 released.append((e, chk))
                 if not self.ctx.dry_run:
@@ -140,7 +151,7 @@ class Executor:
                 self._apply(op, prev, result)
                 continue
             if prev and prev["spec"] == op.spec:
-                status = op_class(prev["kind"]).check(self.ctx, prev).status
+                status = check(self.ctx, prev).status
                 if status in (OK, UNKNOWN):
                     result.kept += 1
                     if (prev.get("module"), prev.get("item")) != (op.module, op.item_key):
@@ -228,7 +239,8 @@ class Executor:
             return
         try:
             state = op.prepare(self.ctx, prev)
-            self.journal.begin("apply", op.entry(state))
+            self.ctx.record = lambda st: self.journal.begin("apply", op.entry(st))
+            self.ctx.record(state)
             state = op.apply(self.ctx, state, prev)
         except Exception as e:
             self.ctx.console.debug(traceback.format_exc())

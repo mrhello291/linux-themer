@@ -7,7 +7,7 @@ at once. `themer ui`, `--apply` and the commands that re-apply all come through 
 from __future__ import annotations
 
 from themer.commands import login
-from themer.commands.common import App, summary
+from themer.commands.common import App, summary, tell_unreadable
 from themer.engine import planner, waiting
 from themer.modules import requires
 from themer.modules.common import ENABLED
@@ -66,6 +66,7 @@ def run(args) -> int:
             app.write_uninstaller()
             login.follow(app)
         summary(app.console, result, profile.id)
+        tell_unreadable(app, [chk for _, chk in result.unreadable])
         found = getattr(args, "found", None)
         if found and found.loose and not args.dry_run and was_root != str(found.folder):
             app.console.say(app.console.paint(

@@ -48,19 +48,44 @@ def run(session: Session, snapshot_size: str | None = None, keys: str = "") -> i
         action = curses.wrapper(_loop, st, session)
         if action != "apply":
             return 0
-        if st.dirty:
-            session.save(st)
+        if st.dirty and not _save(st, session):
+            continue
         try:
             session.apply()
-        except ThemerError as e:
+        except TROUBLE as e:
             print(f"themer: {e}", file=sys.stderr)
         try:
             input("\nPress Enter to go back to themer ui (Ctrl+C to leave) ")
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
-        st.reload(session.catalog())
-        st.message = f"Applied. {st.catalog.waits}".rstrip() if not st.dirty else ""
+        if _read(st, session):
+            st.message = f"Applied. {st.catalog.waits}".rstrip()
+
+
+# what can go wrong while saving or reading: a mistake in a file, a full disk, no permission
+TROUBLE = (ThemerError, OSError)
+
+
+def _save(st: State, session: Session) -> bool:
+    """Save the switches. When that fails they stay switched here, and the status line says why."""
+    try:
+        st.message = f"Saved in {session.save(st)}"
+        return True
+    except TROUBLE as e:
+        st.message = f"couldn't save: {e}"
+        return False
+
+
+def _read(st: State, session: Session) -> bool:
+    """Read the profile and what's in place again. When that fails, what's shown stays as it was."""
+    try:
+        catalog = session.catalog()
+    except TROUBLE as e:
+        st.message = f"couldn't read it again: {e}"
+        return False
+    st.reload(catalog)
+    return True
 
 
 def start(session: Session) -> State:
@@ -116,11 +141,12 @@ def _loop(win, st: State, session: Session) -> str:
         if action in ("save", "save-quit"):
             st.message = "Saving…"
             scr.redraw(st)
-            where = session.save(st)
-            st.reload(session.catalog())
-            st.message = f"Saved in {where} · a applies it"
+            if not _save(st, session):
+                continue
             if action == "save-quit":
                 return "quit"
+            saved = st.message
+            st.message = f"{saved} · a applies it" if _read(st, session) else f"{saved}, but {st.message}"
         elif action == "find":
             st.message = f"Looking up {st.query}…"
             scr.redraw(st)
@@ -138,7 +164,8 @@ def _loop(win, st: State, session: Session) -> str:
         elif action == "refresh":
             st.message = "Reading…"
             scr.redraw(st)
-            st.reload(session.catalog())
+            if _read(st, session):
+                st.message = ""
         elif action in ("quit", "apply"):
             return action
 

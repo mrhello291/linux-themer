@@ -20,9 +20,10 @@ to the state from before themer, however many times the profile changed since.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Callable, ClassVar
 
 from themer.core.console import Console
+from themer.core.errors import OpError
 from themer.core.paths import Paths
 from themer.platform.dconf import DconfBackend
 from themer.state.backups import Backups
@@ -37,6 +38,7 @@ FOREIGN = "foreign"      # someone else's link sits where ours was
 MODIFIED = "modified"    # content we wrote was edited
 RELEASED = "released"    # a value we set was changed by the user
 UNKNOWN = "unknown"      # can't tell (e.g. hooks)
+UNREADABLE = "unreadable"    # the file it's in can't be read or parsed: left alone until it can
 
 # Statuses that mean "someone else changed it": the user wins, we let go.
 TAKEN_OVER = {REPLACED, FOREIGN, MODIFIED, RELEASED}
@@ -64,6 +66,8 @@ class Context:
     assume_yes: bool | None = None
     allow_hooks: bool = False
     effects: bool = True          # False in unit tests: never touch processes or caches
+    # an op that makes its change in steps tells the journal how far it is: record(state)
+    record: Callable[[dict], None] = lambda state: None
     extra: dict = field(default_factory=dict)
 
     def env(self) -> dict:
@@ -87,6 +91,15 @@ def op_class(kind: str) -> type["Op"]:
         return REGISTRY[kind]
     except KeyError:
         raise KeyError(f"unknown operation kind {kind!r} in ledger") from None
+
+
+def check(ctx: Context, entry: dict) -> Check:
+    """Kind.check, for one entry among many: a file that can't be read is this entry's trouble,
+    and the others are still checked, applied and removed."""
+    try:
+        return op_class(entry["kind"]).check(ctx, entry)
+    except (OpError, OSError) as e:
+        return Check(UNREADABLE, str(e))
 
 
 class Op:

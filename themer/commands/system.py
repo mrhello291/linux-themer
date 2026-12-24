@@ -7,8 +7,9 @@ from pathlib import Path
 from themer.commands import login
 from themer.commands.common import App, engine_root, summary
 from themer.core.errors import ThemerError
-from themer.core.fs import atomic_write, delete_tree, make_parents, remove_empty_dirs
+from themer.core.fs import atomic_write, delete_tree, make_parents, remove_empty_dirs, remove_path
 from themer.platform import session, shell
+from themer.state.backups import Backups
 
 UNIT = "themer-watch"
 
@@ -93,6 +94,22 @@ def run_watch(args) -> int:
         return 0 if result.ok else 1
 
 
+def delete_state(app) -> None:
+    """themer's records, but never a file of yours that's still among the backups: it couldn't go
+    back, as you've put something else in its place, and it may be the only copy."""
+    kept = Backups(app.paths.backups).kept()
+    if not kept:
+        delete_tree(app.paths.state, ignore_errors=True)
+        return
+    for p in app.paths.state.iterdir():
+        if p != app.paths.backups:
+            remove_path(p)
+    app.console.say("• These are yours, from before the profile. Something newer is in their place, so they "
+                    "stay in themer's backups; delete them if you don't need them:")
+    for item, origin in kept.items():
+        app.console.say(f"    {app.paths.show(origin)} is in {app.paths.show(item)}")
+
+
 def run_self_uninstall(args) -> int:
     app = App(args)
     live = shell.list_extensions()
@@ -117,8 +134,8 @@ def run_self_uninstall(args) -> int:
     for p in (app.paths.bin / "themer", app.paths.state / "uninstall.sh"):
         if p.is_file() or p.is_symlink():
             p.unlink()
-    for d in (app.paths.data, app.paths.state):
-        delete_tree(d, ignore_errors=True)
+    delete_tree(app.paths.data, ignore_errors=True)
+    delete_state(app)
     if args.purge:
         for d in (app.paths.config, app.paths.cache_home):
             delete_tree(d, ignore_errors=True)

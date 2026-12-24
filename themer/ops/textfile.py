@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from themer.core.errors import OpError
 from themer.core.fs import atomic_write, make_parents
 
 
@@ -23,6 +24,8 @@ def read_text(path: str | Path) -> str | None:
         return p.read_text()
     except FileNotFoundError:
         return None
+    except UnicodeDecodeError:
+        raise OpError(f"{path} isn't text in UTF-8; themer won't rewrite it") from None
 
 
 def write_text(path: str | Path, text: str, state: dict) -> None:

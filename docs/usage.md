@@ -241,6 +241,12 @@ $ themer status
     dark only, so in light style they stay dark while … (`themer reclaim '…color-scheme'`)
 ```
 
+**A file themer can't read.** themer sets single keys in some files of yours, such as
+GTK's `settings.ini`. If one gets a mistake in it, or can't be opened, themer says so,
+leaves that file as it is, and does everything else. Correct the file and apply again.
+Nothing is released meanwhile, and `doctor` lists the file until then.
+([why](design-decisions.md#a-file-themer-cant-read-stops-only-itself))
+
 > **Why not just set it back?** Because then you couldn't change it at all. themer
 > can't tell your change from an app's, and overwriting either would be worse.
 > ([decision](design-decisions.md#you-win))
@@ -322,6 +328,7 @@ shows them all, what each one changes, and whether that's still in place:
 | `partly applied` | some of its changes are in place |
 | `needs repair` | something it did went missing |
 | `changed by you` | released (see [above](#when-you-change-something-yourself)) |
+| `can't be read` | a file it's in can't be read; themer leaves it alone until it can ([above](#when-you-change-something-yourself)) |
 | `off` | you switched it off |
 | `off, still applied` | switched off; the next apply undoes it |
 | `off at the next apply` | switched off; the next apply is what switches it off (a shortcut, a widget) |
@@ -407,7 +414,8 @@ To take one out, delete it (or switch it off, which keeps it) and apply again.
 ### overlay.toml
 
 `themer ui`, `enable`, `disable`, `pick`, `shortcuts`, `cities`, `resolve` and `icons` write your choices
-here. You can edit it by hand too; themer keeps your comments and other lines.
+here. You can edit it by hand too: themer writes only the lines of what changed and keeps
+your comments and other lines. A comment on an entry's own line goes when that entry goes.
 
 ```toml
 [disable]                                   # items you switched off
@@ -504,6 +512,10 @@ folder disappears, everything is removed.
 $ themer self-uninstall          # removes the applied profile, then themer
 $ themer self-uninstall --purge  # also your config, overlays and the download cache
 ```
+
+A file of yours that themer had moved aside goes back to its place. If you've put something
+newer there since, the older one stays in `~/.local/state/themer/backups/` (with `--purge`
+too), and themer says where. Delete it if you don't need it.
 
 ## Where things live
 

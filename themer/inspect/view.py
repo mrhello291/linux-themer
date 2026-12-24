@@ -29,7 +29,7 @@ from themer.manifest.profile import Profile
 from themer.modules import BY_NAME, MODULES
 from themer.modules import choices
 from themer.modules.base import Item
-from themer.ops.base import OK, RELEASED, REPAIRABLE, TAKEN_OVER, UNKNOWN, op_class
+from themer.ops.base import OK, RELEASED, REPAIRABLE, TAKEN_OVER, UNKNOWN, UNREADABLE, check, op_class
 from themer.state import extensions as records
 from themer.state.ledger import Ledger
 
@@ -164,6 +164,8 @@ def _state_now(on: bool, changes: list[Change], error: str) -> str:
     live = [s for s in statuses if s != TO_UNDO]
     if not live:
         return "undone at the next apply" if statuses else "nothing to do"
+    if UNREADABLE in live:
+        return "can't be read"
     if YOURS in live:
         return "changed by you"
     if any(s in REPAIRABLE or s in TAKEN_OVER for s in live):
@@ -244,7 +246,7 @@ def build(app, profile: Profile | None = None) -> Catalog:
             elif e["spec"] != op.spec:
                 status = TO_UPDATE
             else:
-                status = op_class(e["kind"]).check(ctx, e).status
+                status = check(ctx, e).status
             if op.id in waiting and status not in (OK, UNKNOWN, YOURS):
                 status = AT_LOGIN
             out.append(Change(_text(paths, op.kind, op.describe()), status))

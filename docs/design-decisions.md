@@ -27,6 +27,10 @@ built and what's next.
 | | [You win](#you-win) | a value you change is yours from then on |
 | | [Switching off happens before planning](#switching-off-happens-before-planning) | no special undo path |
 | | [A crash leaves one operation to settle](#a-crash-leaves-one-operation-to-settle) | the write-ahead journal |
+| | [A copy is moved in whole](#a-copy-is-moved-in-whole) | a full disk never leaves half a file |
+| | [A file themer can't read stops only itself](#a-file-themer-cant-read-stops-only-itself) | one typo in one file isn't the end of `apply` |
+| | [Uninstalling keeps what couldn't go back](#uninstalling-keeps-what-couldnt-go-back) | your older file may be the only copy |
+| | [Your comments stay in overlay.toml](#your-comments-stay-in-overlaytoml) | only the lines of what changed are written |
 | | [The engine lives outside the clone](#the-engine-lives-outside-the-clone) | uninstall works after `rm -rf` |
 | | [Effects stay in our session](#effects-stay-in-our-session) | a test can't touch your real desktop |
 | | [Screenshots come from a sandbox](#screenshots-come-from-a-sandbox) | a real desktop leaks its owner into every shot |
@@ -290,7 +294,71 @@ it fully landed, rolled back if not.
 operation in flight at a time, there's never more than one thing to reason about.
 The ledger and journal are written atomically (write a temporary file, then rename).
 
+**Settling is tried once.** If it fails (a profile's remove script returns an error, a
+file can't be read), themer says so, clears the journal and goes on. The change stays
+in the ledger, so `remove` tries it again. Before, the journal was kept, and every
+command after it stopped at the same error, `remove` included.
+
 **Where.** `themer/state/journal.py`, `Executor.recover`; tested in `test_recovery.py`.
+
+### A copy is moved in whole
+
+**Decision.** `copy` and `generated` make the new file or folder right next to its
+place, under a hidden name, and then rename it in. Just before that, its hash goes into
+the journal.
+
+**Why.** Writing straight to the place leaves half a file when the disk fills up. themer
+then can't recognise it as its own, takes it for your edit, and leaves it behind on
+`remove`. With the hash in the journal, a run that died can tell whose file is there:
+the finished copy, or what was there before. It never has to guess, so it never deletes
+a file it doesn't know.
+
+**Cost.** Room for both copies for a moment. A folder needs two renames, the old one out
+and the new one in. A crash between the two is settled by the next run.
+
+**Where.** `themer/ops/inplace.py`; tested in `test_recovery.py` by killing a process at
+each step.
+
+### A file themer can't read stops only itself
+
+**Decision.** When a file themer set a key in can't be read or parsed any more, that
+entry's status is `unreadable`. It's kept in the ledger, neither changed nor released,
+and everything else goes on. `apply`, `status` and `doctor` name the file.
+
+**Why.** Before, one typo in one `settings.ini` stopped all of `status` and `apply`.
+Releasing the entry would be wrong too: a file that can't be read says nothing about
+whether you changed that key.
+
+**Where.** `check` in `themer/ops/base.py`; tested in `test_recovery.py`.
+
+### Uninstalling keeps what couldn't go back
+
+**Decision.** `self-uninstall` deletes themer's state but keeps the backups folder if
+something is still in it, with `--purge` too, and prints where each file is.
+
+**Why.** themer moves your file aside, and puts it back on removal unless you've put
+something newer in its place. Then the older one stays among the backups, perhaps as
+the only copy. It's yours, not part of themer, so uninstalling themer isn't a reason
+to delete it.
+
+**Detail.** It looks at the backups folder, not the ledger: an entry released by an
+earlier `status` or `apply` is no longer in the ledger, but its backup is still there.
+
+**Where.** `Backups.kept`, `themer/commands/system.py`; tested in `test_uninstall.py`.
+
+### Your comments stay in overlay.toml
+
+**Decision.** Saving writes only the lines of what changed. A comment on an entry's own
+line belongs to that entry and goes with it. Every other comment stays, even when the
+table around it is emptied.
+
+**Why.** The file is yours to edit, and the docs say your comments are kept. Before, the
+whole table was written anew, and the comments inside it were lost. Python's standard
+library reads TOML but can't write it, and themer has no other dependencies to do it with.
+
+**Cost.** A small editor of its own. Its result is parsed again before it's saved.
+
+**Where.** `themer/manifest/tables.py`; tested in `test_inspect.py`.
 
 ### The engine lives outside the clone
 

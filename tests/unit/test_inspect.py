@@ -4,6 +4,8 @@ Uses the engine test's "alpha" profile, a fake HOME and in-memory dconf."""
 import io
 import os
 import tempfile
+import textwrap
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -139,6 +141,10 @@ class TogglesTest(Base):
             Switch("nope", "x")
 
 
+def overlay_choose(text: str) -> dict:
+    return tomllib.loads(text).get("choose", {})
+
+
 class OverlayTest(Base):
     def test_new_file_gets_a_header_and_table(self):
         text = overlay.render("", ["a/b", "c"])
@@ -165,6 +171,81 @@ class OverlayTest(Base):
         self.assertEqual(overlay.read(f), ["fonts/Mona Sans", 'home/.config/a "b"/ü'])
         self.assertEqual(loader.load("alpha", self.paths, self.config).disabled,
                          ("fonts/Mona Sans", 'home/.config/a "b"/ü'))
+
+    NOTED = textwrap.dedent("""\
+        # what I changed, and why
+        [disable]                      # items I switched off
+        # too much at night
+        items = [
+          "a/b",   # blinks
+          # the "loud" ones
+          "c/d",
+          "e/f",   # it's too bright, isn't it
+        ]
+
+        # my own extension, don't lose this note
+        [[extension]]
+        uuid = "x@y"   # keep me
+
+
+        [choose]
+        shell = "Solid"        # the dark one
+        # the pointer: "yours" leaves mine
+        cursor = 'yours'
+
+        [order]
+        icons = [
+          "Numix",             # rounder
+          "Colloid",
+        ]
+        # the end
+        """)
+
+    def test_your_comments_stay(self):
+        out = overlay.render(self.NOTED, ["a/b", "e/f", "new"])
+        self.assertEqual(out, self.NOTED.replace('  "c/d",\n', "").replace("isn't it\n", 'isn\'t it\n  "new",\n'),
+                         "only the lines of what changed")
+        out = overlay.render(self.NOTED, ["a/b", "c/d", "e/f"], chosen={"shell": "Light", "cursor": "yours"})
+        self.assertEqual(out, self.NOTED.replace('shell = "Solid" ', 'shell = "Light" '))
+        out = overlay.render(self.NOTED, ["a/b", "c/d", "e/f"], order={"icons": ["Colloid", "Numix"]})
+        self.assertEqual(out, self.NOTED.replace('  "Numix",             # rounder\n  "Colloid",\n',
+                                                 '  "Colloid",\n  "Numix",             # rounder\n'))
+
+    def test_nothing_changed_changes_nothing(self):
+        for text in (self.NOTED, '[disable]\nitems = ["a/b","c/d", "e/f"]   # short\n[choose]\nshell="Solid"\n\n\n\n# x'):
+            self.assertEqual(overlay.render(text, ["a/b", "c/d", "e/f"], chosen=overlay_choose(text)), text)
+
+    def test_a_table_that_empties_leaves_its_notes(self):
+        out = overlay.render(self.NOTED, [], chosen={}, order={})
+        self.assertEqual(tomllib.loads(out), {"extension": [{"uuid": "x@y"}]})
+        for note in ("# what I changed, and why", "# too much at night", '# the "loud" ones', "# my own extension",
+                     "# keep me", '# the pointer: "yours" leaves mine', "# the end"):
+            self.assertIn(note, out)
+        self.assertNotIn("# blinks", out, "a note on an entry's own line goes with it")
+
+    def test_the_order_of_the_cities_is_kept_with_their_notes(self):
+        text = '[cities]\n# home\nOslo = [59.91, 10.75]   # rain\n"São Paulo" = [-23.55, -46.63]\n\n# after\n'
+        swapped = {"São Paulo": [-23.55, -46.63], "Oslo": [59.91, 10.75]}
+        self.assertEqual(overlay.render(text, [], cities=swapped),
+                         '[cities]\n"São Paulo" = [-23.55, -46.63]\n# home\nOslo = [59.91, 10.75]   # rain\n\n# after\n')
+        self.assertEqual(overlay.render(text, [], cities={}), "[cities]\n# home\n\n# after\n")
+
+    def test_every_change_reads_back(self):
+        """Whatever is taken out, put in or moved, the file says exactly that."""
+        lists = [[], ["a/b"], ["e/f", "a/b"], ["z", "c/d", 'q "u" # \\ o'], ["a/b", "c/d", "e/f"]]
+        texts = [self.NOTED, "", "[disable]", "[disable]\nitems = []\n[order]\n", '[disable]\nitems = ["a/b", "c/d" ] # n\n']
+        for text in texts:
+            for keys in lists:
+                for picks in ({}, {"cursor": "yours"}, {"cursor": "B", "icons/A b": "Light", "shell": "Solid"}):
+                    with self.subTest(text=text[:20], keys=keys, picks=picks):
+                        out = overlay.render(text, keys, chosen=picks, order={"icons": keys, "fonts": ["x"]})
+                        data = tomllib.loads(out)
+                        self.assertEqual(data.get("disable", {}).get("items", []), keys)
+                        self.assertEqual(data.get("choose", {}), picks)
+                        self.assertEqual(data["order"], {**({"icons": keys} if keys else {}), "fonts": ["x"]})
+                        self.assertEqual(data.get("extension"), tomllib.loads(text).get("extension"))
+                        self.assertEqual(overlay.render(out, keys, chosen=picks, order={"icons": keys, "fonts": ["x"]}),
+                                         out, "writing it again changes nothing")
 
     def test_disable_belongs_in_the_overlay_only(self):
         write(self.profiles / "alpha" / "theme.toml",
@@ -426,6 +507,7 @@ class ItemStateTest(unittest.TestCase):
             ("ok", view.TO_UNDO): "partly applied",
             (view.TO_APPLY,): "not applied",
             ("ok", view.YOURS): "changed by you",
+            ("ok", "unreadable"): "can't be read",
         }
         for statuses, want in cases.items():
             self.assertEqual(view._state(True, [C("x", s) for s in statuses], ""), want, statuses)

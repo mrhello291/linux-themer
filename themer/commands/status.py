@@ -5,10 +5,10 @@ import time
 from collections import Counter
 
 from themer.commands import login
-from themer.commands.common import App
+from themer.commands.common import App, tell_unreadable
 from themer.modules import requires
 from themer.modules.extensions import display_name
-from themer.ops.base import op_class
+from themer.ops.base import UNREADABLE, check
 
 
 def add_parser(sub):
@@ -37,8 +37,10 @@ def run(args) -> int:
             app.console.say(f"  shell  GNOME {prof['gnome_shell']}")
         by_module = Counter(e.get("module") or "?" for e in ledger.entries.values())
         app.console.say("  owns   " + ", ".join(f"{m} {n}" for m, n in sorted(by_module.items())))
-        health = Counter(op_class(e["kind"]).check(ctx, e).status for e in ledger.entries.values())
+        checks = [check(ctx, e) for e in ledger.entries.values()]
+        health = Counter(chk.status for chk in checks)
         app.console.say("  health " + ", ".join(f"{n} {s}" for s, n in sorted(health.items())))
+        tell_unreadable(app, [chk for chk in checks if chk.status == UNREADABLE])
         if note:
             app.console.say(f"  waits  {note}" if login.armed(app) else f"  ! {note}")
         for uuid, info in (app.extension_states() or {}).items():

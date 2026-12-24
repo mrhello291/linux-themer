@@ -48,11 +48,11 @@ process (`Context.effects = False`). ([why that matters](design-decisions.md#eff
 | file | covers |
 |---|---|
 | `test_ops.py` | every operation kind: apply, check, undo |
-| `test_recovery.py` | a run killed mid-operation is settled by the next run |
+| `test_recovery.py` | a run killed mid-operation is settled by the next run; a full disk; a file that can't be read, or a change that can't be undone, doesn't stop the rest |
 | `test_state.py` | ledger, journal, backups, lock |
 | `test_manifest.py` | schema, layering, merging |
 | `test_engine.py` | end to end through planner and executor: apply, re-apply, a change you made released, switching profiles, removal back to an identical file tree and dconf, removal after the profile folder is deleted |
-| `test_inspect.py` | items and switches, the overlay writer (keeps the rest of the file), every op tagged with an item, switch off → apply → on → apply → remove back to identical, the states `themer show` reports, the `themer ui` state machine and drawing at several sizes |
+| `test_inspect.py` | items and switches, the overlay writer (keeps your comments and the rest of the file), every op tagged with an item, switch off → apply → on → apply → remove back to identical, the states `themer show` reports, the `themer ui` state machine and drawing at several sizes |
 | `test_layers.py` | imports only go down the package layers ([architecture](architecture.md#code-layout)) |
 | `test_locate.py` | a profile named by a folder, a folder of profiles, an archive or a git URL |
 | `test_drop_in.py` | adding to a profile is dropping a file or folder in and applying |
@@ -61,6 +61,8 @@ process (`Context.effects = False`). ([why that matters](design-decisions.md#eff
 | `test_shortcuts.py`, `test_widgets.py` | shortcuts found, typed, changed, switched off, compared with others in use; widgets, cities and looking them up; both in the ui |
 | `test_shell.py`, `test_apps.py`, `test_icons.py`, `test_fonts.py`, `test_wallpaper.py`, `test_sounds.py`, `test_launchers.py` | one area each |
 | `test_waiting.py` | what waits for the login and what doesn't: apply, switch and switch back, remove, and changes made in `themer ui`; the login step, one that fails or is killed |
+| `test_uninstall.py` | `self-uninstall` keeps a file of yours that couldn't go back |
+| `test_ui_loop.py` | saving or reading fails in `themer ui`: it says so, stays open and keeps what you switched |
 | `test_hangup.py` | the terminal themer runs in closes: the changes are finished first |
 | `test_needs.py` | the Settings area's key descriptions, and settings a look depends on |
 

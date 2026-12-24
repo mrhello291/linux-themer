@@ -69,6 +69,7 @@ def item_mark(it) -> str:
         return " i "
     return " - " if it.locked else MARK[it.on]
 STATE_STYLE = {"applied": "ok", "changed by you": "warn", "needs repair": "error", "unknown": "warn",
+               "can't be read": "error",
                "fails to start": "error", "can't run here": "dim", "kept off": "dim",
                "off, still applied": "warn", "partly applied": "warn",
                "out of date": "info", "in use": "ok", "in use, set outside themer": "warn",

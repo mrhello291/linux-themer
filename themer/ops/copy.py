@@ -1,11 +1,11 @@
 """copy: put a real copy of src at dest, for consumers that can't follow symlinks."""
 from __future__ import annotations
 
-import uuid
 from pathlib import Path
 
 from themer.core.errors import OpError
-from themer.core.fs import copy_any, lexists, make_parents, remove_empty_dirs, remove_path, tree_hash
+from themer.core.fs import copy_any, lexists, remove_empty_dirs, remove_path, tree_hash
+from themer.ops import inplace
 from themer.ops.base import MISSING, MODIFIED, OK, Check, Op, register
 
 
@@ -23,28 +23,13 @@ class CopyOp(Op):
         return f"{self.spec['dest']} ⇐ {self.spec['src']}"
 
     def prepare(self, ctx, prev):
-        state = dict(prev["state"]) if prev else {"backup": None, "created": [], "hash": None}
-        state["next_backup"] = uuid.uuid4().hex[:12]
-        return state
+        return inplace.prepare(Path(self.spec["dest"]), prev)
 
     def apply(self, ctx, state, prev):
         src, dest = Path(self.spec["src"]), Path(self.spec["dest"])
         if not lexists(src):
             raise OpError(f"copy source is missing: {src}")
-        if lexists(dest):
-            ours = state.get("hash") and tree_hash(dest) == state["hash"]
-            if ours:
-                remove_path(dest)
-            elif state.get("backup"):
-                raise OpError(f"{dest} is occupied again and an older backup is still held")
-            else:
-                state["backup"] = ctx.backups.stash_as(dest, state["next_backup"])
-        else:
-            state["created"] = state.get("created", []) + make_parents(dest)
-        copy_any(src, dest)
-        state["hash"] = tree_hash(dest)
-        state.pop("next_backup", None)
-        return state
+        return inplace.put(ctx, state, dest, lambda out: copy_any(src, out))
 
     @classmethod
     def check(cls, ctx, entry):
@@ -70,14 +55,4 @@ class CopyOp(Op):
 
     @classmethod
     def recover(cls, ctx, entry):
-        st = entry["state"]
-        nb = st.pop("next_backup", None)
-        if nb and ctx.backups.exists(nb):
-            st["backup"] = nb
-        dest = Path(entry["spec"]["dest"])
-        # a crash may have left a partial copy: never trust it
-        if lexists(dest) and st.get("hash") is None:
-            remove_path(dest)
-        if st.get("backup") and ctx.backups.exists(st["backup"]) and not lexists(dest):
-            ctx.backups.restore(st["backup"], dest)
-        return False
+        return inplace.recover(ctx, entry["state"], Path(entry["spec"]["dest"]))

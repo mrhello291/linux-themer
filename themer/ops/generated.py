@@ -12,15 +12,12 @@ means the user took the file over.
 """
 from __future__ import annotations
 
-import os
-import shutil
-import tempfile
-import uuid
 from pathlib import Path
 from typing import Callable
 
 from themer.core.errors import OpError
-from themer.core.fs import lexists, make_parents, remove_empty_dirs, remove_path, tree_hash
+from themer.core.fs import lexists, remove_empty_dirs, remove_path, tree_hash
+from themer.ops import inplace
 from themer.ops.base import MISSING, MODIFIED, OK, STALE, Check, Op, register
 
 
@@ -37,36 +34,12 @@ class GeneratedOp(Op):
         return self.spec["dest"]
 
     def prepare(self, ctx, prev):
-        state = dict(prev["state"]) if prev else {"backup": None, "created": [], "hash": None}
-        state["next_backup"] = uuid.uuid4().hex[:12]
-        return state
+        return inplace.prepare(Path(self.spec["dest"]), prev)
 
     def apply(self, ctx, state, prev):
         if self.build is None:
             raise OpError(f"no builder for {self.spec['dest']}")
-        dest = Path(self.spec["dest"])
-        if not dest.parent.exists():
-            state["created"] = state.get("created", []) + make_parents(dest)
-        tmpdir = Path(tempfile.mkdtemp(dir=dest.parent, prefix=f".{dest.name}."))
-        try:
-            out = tmpdir / dest.name
-            self.build(out)
-            if not lexists(out):
-                raise OpError(f"builder produced nothing for {dest}")
-            if lexists(dest):
-                ours = state.get("hash") and tree_hash(dest) == state["hash"]
-                if ours or self.spec["owned"]:
-                    remove_path(dest)
-                elif not state.get("backup"):
-                    state["backup"] = ctx.backups.stash_as(dest, state["next_backup"])
-                else:
-                    raise OpError(f"{dest} is occupied again and an older backup is still held")
-            os.rename(out, dest)
-        finally:
-            shutil.rmtree(tmpdir, ignore_errors=True)
-        state["hash"] = tree_hash(dest)
-        state.pop("next_backup", None)
-        return state
+        return inplace.put(ctx, state, Path(self.spec["dest"]), self.build, replace_any=self.spec["owned"])
 
     @classmethod
     def check(cls, ctx, entry):
@@ -92,13 +65,4 @@ class GeneratedOp(Op):
 
     @classmethod
     def recover(cls, ctx, entry):
-        st = entry["state"]
-        nb = st.pop("next_backup", None)
-        if nb and ctx.backups.exists(nb):
-            st["backup"] = nb
-        dest = Path(entry["spec"]["dest"])
-        if lexists(dest) and st.get("hash") is None and entry["spec"]["owned"]:
-            remove_path(dest)
-        if st.get("backup") and ctx.backups.exists(st["backup"]) and not lexists(dest):
-            ctx.backups.restore(st["backup"], dest)
-        return False
+        return inplace.recover(ctx, entry["state"], Path(entry["spec"]["dest"]))
