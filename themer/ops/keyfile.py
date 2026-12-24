@@ -30,7 +30,7 @@ def parse(path, text: str) -> GLib.KeyFile:
 
 
 def load(path) -> tuple[GLib.KeyFile, IniText]:
-    text = read_text(path, newline="") or ""        # a file with Windows line ends keeps them
+    text = read_text(path) or ""
     return parse(path, text), IniText(text)
 
 

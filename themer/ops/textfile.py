@@ -18,15 +18,22 @@ def real_path(path: str | Path) -> Path:
     return Path(os.path.realpath(p)) if p.is_symlink() else p
 
 
-def read_text(path: str | Path, newline: str | None = None) -> str | None:
+def read_text(path: str | Path) -> str | None:
+    """The file as it is, Windows line ends included (None: there's no file)."""
     p = real_path(path)
     try:
-        with p.open(newline=newline) as f:
+        with p.open(newline="") as f:
             return f.read()
     except FileNotFoundError:
         return None
     except UnicodeDecodeError:
         raise OpError(f"{path} isn't text in UTF-8; themer won't rewrite it") from None
+
+
+def line_end(text: str) -> str:
+    """How the file ends its lines, for the ones themer adds."""
+    ends = text.count("\n")
+    return "\r\n" if ends and text.count("\r\n") == ends else "\n"
 
 
 def write_text(path: str | Path, text: str, state: dict) -> None:

@@ -3,6 +3,9 @@
     /* >>> themer:gtk >>> managed by themer, edits here are overwritten */
     ...
     /* <<< themer:gtk <<< */
+
+The rest of the file stays to the letter: the block gets the file's line ends, and below a last
+line that has no end it gets none either, which tells the removal to take that line's away.
 """
 from __future__ import annotations
 
@@ -10,7 +13,7 @@ import re
 
 from themer.core.fs import sha256_bytes
 from themer.ops.base import MISSING, MODIFIED, OK, RELEASED, Check, Op, register
-from themer.ops.textfile import drop_if_created_and_empty, read_text, write_text
+from themer.ops.textfile import drop_if_created_and_empty, line_end, read_text, write_text
 
 COMMENTS = {"#": ("# ", ""), "css": ("/* ", " */"), "xml": ("<!-- ", " -->"), "//": ("// ", "")}
 
@@ -23,13 +26,22 @@ def markers(name: str, style: str) -> tuple[str, str]:
 
 def find(text: str, name: str, style: str):
     start, end = markers(name, style)
-    m = re.search(re.escape(start) + r"\n(.*?)" + re.escape(end) + r"\n?", text, re.S)
-    return m
+    return re.search(re.escape(start) + r"\r?\n(.*?)" + re.escape(end) + r"(\r?\n)?", text, re.S)
+
+
+def content_hash(m: re.Match) -> str:
+    """Of what's inside, whichever line ends the file has now."""
+    return sha256_bytes(m.group(1).replace("\r\n", "\n"))
 
 
 def without(text: str, name: str, style: str) -> str:
     m = find(text, name, style)
-    return text if not m else text[:m.start()] + text[m.end():]
+    if not m:
+        return text
+    before, after = text[:m.start()], text[m.end():]
+    if not after and not m.group(2):
+        before = before.removesuffix(line_end(text))
+    return before + after
 
 
 @register
@@ -52,13 +64,16 @@ class BlockOp(Op):
             text = without(text, prev["spec"]["name"], prev["spec"]["style"])
         text = without(text, s["name"], s["style"])
         start, end = markers(s["name"], s["style"])
-        block = f"{start}\n{s['content']}{end}\n"
+        nl = line_end(text)
+        block = f"{start}\n{s['content']}{end}".replace("\r\n", "\n").replace("\n", nl)
         if s["position"] == "top":
-            text = block + text
+            text = block + nl + text
+        elif not text or text.endswith("\n"):
+            text += block + nl
         else:
-            text = text + ("" if not text or text.endswith("\n") else "\n") + block
+            text += nl + block
         write_text(s["file"], text, state)
-        state["hash"] = sha256_bytes(s["content"])
+        state["hash"] = sha256_bytes(s["content"].replace("\r\n", "\n"))
         return state
 
     @classmethod
@@ -70,7 +85,7 @@ class BlockOp(Op):
         m = find(text, s["name"], s["style"])
         if not m:
             return Check(RELEASED, "our block was removed")
-        if sha256_bytes(m.group(1)) != entry["state"].get("hash"):
+        if content_hash(m) != entry["state"].get("hash"):
             return Check(MODIFIED, "our block was edited")
         return Check(OK)
 
@@ -81,7 +96,7 @@ class BlockOp(Op):
         if text is None:
             return
         m = find(text, s["name"], s["style"])
-        if m and sha256_bytes(m.group(1)) != entry["state"].get("hash"):
+        if m and content_hash(m) != entry["state"].get("hash"):
             ctx.console.warn(f"removing themer's block from {ctx.paths.show(s['file'])} although it was edited")
         new = without(text, s["name"], s["style"])
         if new != text:
@@ -94,6 +109,6 @@ class BlockOp(Op):
         text = read_text(entry["spec"]["file"]) or ""
         m = find(text, entry["spec"]["name"], entry["spec"]["style"])
         if m:
-            entry["state"]["hash"] = sha256_bytes(m.group(1))
+            entry["state"]["hash"] = content_hash(m)
             return True
         return False

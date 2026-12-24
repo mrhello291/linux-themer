@@ -332,6 +332,9 @@ with, only says what's in them.
 `a=b`, and empty groups and trailing blank lines go. After a removal every value was
 right, yet the file wasn't yours to the letter.
 
+The same goes for files themer adds a block to, like your own `gtk.css`: the block takes
+the file's line ends (Windows ones too), and the rest isn't touched.
+
 **Cost.** A small editor of its own, checked against GLib on random files. GLib also reads
 the result before it's saved, so a mistake can't leave a file its apps can't read.
 
@@ -339,7 +342,7 @@ the result before it's saved, so a mistake can't leave a file its apps can't rea
 is undone first, that's handed to one that stays, so the last one out takes it away.
 Entries recorded by an earlier themer have the value only, and get that back.
 
-**Where.** `themer/ops/initext.py`, `themer/ops/keyfile.py`; tested in `test_ops.py`, with
+**Where.** `themer/ops/initext.py`, `themer/ops/keyfile.py`, `themer/ops/block.py`; tested in `test_ops.py`, with
 the changes taken out in every order.
 
 ### A damaged record stops everything

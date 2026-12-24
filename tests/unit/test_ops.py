@@ -128,6 +128,41 @@ class CopyBlockTest(unittest.TestCase):
         BlockOp.undo(self.ctx, e)
         self.assertEqual(snapshot(self.home), before)
 
+    def test_block_removal_leaves_every_byte(self):
+        f = self.home / "gtk.css"
+        for text in ("a {}", "a {}\n", "a {}\n\n\n", "\n", "", "a {}\r\nb {}\r\n", "a {}\r\nb {}", "a {}\r\nb {}\n"):
+            for places in itertools.product(("top", "bottom"), repeat=2):
+                for order in ((0, 1), (1, 0)):
+                    with self.subTest(text=text, places=places, order=order):
+                        f.write_bytes(text.encode())
+                        ops = [BlockOp(f, name, "one {}\ntwo {}", style="css", position=p)
+                               for name, p in zip(("x", "y"), places)]
+                        entries = [run_op(self.ctx, op) for op in ops]
+                        entries[0] = run_op(self.ctx, ops[0], prev=entries[0])      # applied again
+                        for e in entries:
+                            self.assertEqual(BlockOp.check(self.ctx, e).status, base.OK)
+                        for n in order:
+                            BlockOp.undo(self.ctx, entries[n])
+                        self.assertEqual(f.read_bytes().decode(), text)
+
+    def test_block_in_a_file_an_editor_saved_with_other_line_ends(self):
+        f = self.home / "gtk.css"
+        f.write_text("a {}\n")
+        e = run_op(self.ctx, BlockOp(f, "x", "one {}\ntwo {}", style="css"))
+        f.write_bytes(f.read_bytes().replace(b"\n", b"\r\n"))
+        self.assertEqual(BlockOp.check(self.ctx, e).status, base.OK, "not an edit of the block")
+        BlockOp.undo(self.ctx, e)
+        self.assertEqual(f.read_bytes(), b"a {}\r\n")
+
+    def test_block_of_an_earlier_themer(self):
+        """It ended the file's last line and its own; that newline isn't told from yours any more."""
+        f = self.home / "gtk.css"
+        e = run_op(self.ctx, BlockOp(f, "x", "one {}", style="css"))
+        block = f.read_text()
+        f.write_text("a {}\n" + block + "/* added since */\n")
+        BlockOp.undo(self.ctx, {**e, "state": {"hash": e["state"]["hash"], "created_file": False}})
+        self.assertEqual(f.read_text(), "a {}\n/* added since */\n")
+
     def test_block_edited_by_user_is_released(self):
         f = self.home / "a.conf"
         e = run_op(self.ctx, BlockOp(f, "x", "A=1"))

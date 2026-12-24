@@ -309,7 +309,7 @@ one.
 |---|---|---|
 | `link` | symlink `dest → src`; anything already at `dest` goes to backups first | remove the link only if it still points at `src`, restore the backup, remove folders it created if they're empty |
 | `copy` | copy a file or folder (for consumers that can't follow links: Flatpak, snap) | delete only if the content hash still matches, restore the backup |
-| `block` | a marked region inside a shared text file | remove the region; delete the file if themer created it and it's now empty |
+| `block` | a marked region inside a shared text file (with that file's line ends) | remove the region; delete the file if themer created it and it's now empty |
 | `keyfile` | one key, or one item of a string list, in an INI/keyfile (only that line is written) | put the original line back, if the value is still themer's |
 | `json` | one key path in a JSON file | the same as `keyfile` |
 | `dconf-key` | one dconf key | restore the original value, or reset to the schema default, if still themer's |

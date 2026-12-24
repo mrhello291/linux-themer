@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from themer.ops.textfile import line_end
+
 _HEADING = re.compile(r"\s*\[(.*)\]\s*$")
 _ENTRY = re.compile(r"(\s*([^\s=#\[][^=]*?)\s*=[^\S\r]*)(.*?)(\r?)$")
 _ITEM = re.compile(r"(?:\\.|[^;\\])*(?:;|$)")
@@ -15,8 +17,7 @@ _ITEM = re.compile(r"(?:\\.|[^;\\])*(?:;|$)")
 
 class IniText:
     def __init__(self, text: str):
-        ends = text.count("\n")
-        self.end = "\r\n" if ends and text.count("\r\n") == ends else "\n"      # as Windows writes it
+        self.end = line_end(text)
         self.lines = text.split(self.end)
         self.ended = self.lines[-1] == ""       # with a newline; a file without one stays so
         if self.ended:

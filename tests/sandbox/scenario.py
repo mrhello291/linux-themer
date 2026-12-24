@@ -179,7 +179,8 @@ def seed() -> None:
     os.symlink(fake.parent, HOME / ".themes" / "Graphite")
     # the user's own GTK 3 CSS, which must survive
     (HOME / ".config/gtk-3.0").mkdir(parents=True)
-    (HOME / ".config/gtk-3.0/gtk.css").write_text("/* my own css */\nlabel { letter-spacing: 0; }\n")
+    (HOME / ".config/gtk-3.0/gtk.css").write_bytes(     # with the line ends of an editor on Windows
+        b"/* my own css */\r\nlabel { letter-spacing: 0; }\r\n")
     (HOME / ".config/gtk-4.0").mkdir(parents=True)
     (HOME / ".config/gtk-4.0/settings.ini").write_text(
         "# mine\n[Settings]\ngtk-cursor-blink = false\n\n[Empty]")     # as nobody but a person writes it

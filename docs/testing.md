@@ -47,7 +47,7 @@ process (`Context.effects = False`). ([why that matters](design-decisions.md#eff
 
 | file | covers |
 |---|---|
-| `test_ops.py` | every operation kind: apply, check, undo; an INI file is back byte for byte, whatever order its changes go in |
+| `test_ops.py` | every operation kind: apply, check, undo; INI files and `gtk.css` are back byte for byte, whatever order the changes go in |
 | `test_recovery.py` | a run killed mid-operation is settled by the next run; a full disk; a file that can't be read, or a change that can't be undone, doesn't stop the rest; a dry run settles nothing |
 | `test_state.py` | ledger (a damaged or newer one too), journal, backups, lock |
 | `test_shell_calls.py` | GNOME's extension helper quits while it's asked: asked again, up to a point |
