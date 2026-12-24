@@ -2,3 +2,4 @@
 	path = profiles/graphite
 	url = https://github.com/mrhello291/graphite.git
 	branch = main
+	ignore = all

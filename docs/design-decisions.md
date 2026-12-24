@@ -417,7 +417,8 @@ remove things it won't is worse than one that says "I don't know".
 
 **Decision.** This repository holds themer. Each profile has a repository of its own, and git
 ignores everything in `profiles/` but Graphite, the example. Graphite is a git submodule: its own
-repository too, with this one noting which commit of it goes along.
+repository too, with this one noting which commit of it goes along. That commit stays as it is:
+work on Graphite happens in its own repository, and isn't brought in here each time.
 
 **Why.** Everybody has their own profile, and none of them is a part of the program. In one
 repository, a history about glass and wallpapers ran through the one about the engine, everyone who
@@ -426,12 +427,16 @@ links into. Now work on a look stays in its folder, and work on themer stays her
 
 An example has to come along, though: the quick start needs something to apply, and the sandbox needs
 a real profile to test with. A submodule is the only way for it to be both here and a repository of
-its own. A second copy would drift apart.
+its own. The copy here is for trying themer and for seeing how a profile is made, and it does both
+without Graphite's latest changes.
 
-**Trade-off.** A plain `git clone` leaves a submodule's folder empty, so `install.sh` fetches it. After
-a commit in Graphite, `git status` here says `profiles/graphite (new commits)`: commit that to let
-themer's users have it. A profile that extends another can't bring it along, so themer says which one
-is missing.
+**Trade-off.** A plain `git clone` leaves a submodule's folder empty, so `install.sh` fetches it. The
+Graphite that comes with themer gets older than the one in
+[its own repository](https://github.com/mrhello291/graphite). `ignore = all` in `.gitmodules` keeps
+`git status` quiet about that, but `git add -A` and `git commit -a` still take a newer Graphite
+along. Once staged it shows, and `git restore --staged profiles/graphite` leaves it out. To move it
+on purpose, push Graphite first, then `git add profiles/graphite` here. A profile that extends
+another can't bring it along, so themer says which one is missing.
 
 **Where.** `.gitmodules`, `.gitignore`, `install.sh`, `loader._base()`.
 
