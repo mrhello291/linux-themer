@@ -18,10 +18,11 @@ def real_path(path: str | Path) -> Path:
     return Path(os.path.realpath(p)) if p.is_symlink() else p
 
 
-def read_text(path: str | Path) -> str | None:
+def read_text(path: str | Path, newline: str | None = None) -> str | None:
     p = real_path(path)
     try:
-        return p.read_text()
+        with p.open(newline=newline) as f:
+            return f.read()
     except FileNotFoundError:
         return None
     except UnicodeDecodeError:

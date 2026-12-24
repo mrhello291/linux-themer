@@ -64,7 +64,7 @@ class State:
     scroll: int = 0                        # details pane
     help: bool = False
     message: str = ""
-    confirm_quit: bool = False
+    confirm: str = ""       # "quit" or "refresh", while asking what to do with unsaved switches
 
     @classmethod
     def new(cls, catalog: Catalog) -> "State":
@@ -523,12 +523,12 @@ class State:
             return self._typing(k)
         if self.entry is not None:
             return self._entry_typing(k)
-        if self.confirm_quit:
-            self.confirm_quit = False
-            if k in ("y", "q"):
-                return "quit"
+        if self.confirm:
+            what, self.confirm = self.confirm, ""
+            if k in ("y", {"quit": "q", "refresh": "r"}[what]):
+                return what
             if k == "s":
-                return "save-quit"
+                return "save-quit" if what == "quit" else "save"        # saving reads everything again too
             self.message = ""
             return None
         self.message = ""
@@ -543,11 +543,7 @@ class State:
         if k == "?":
             self.help = True
         elif k in ("q", "esc") and not (k == "esc" and self.focus != AREAS):
-            if self.dirty:
-                self.confirm_quit = True
-                self.message = "Unsaved switches: s save and quit · y quit without saving · any other key stays"
-                return None
-            return "quit"
+            return self._leave("quit", "s save and quit · y quit without saving")
         elif k in ("up", "k"):
             self._move(-1)
         elif k in ("down", "j"):
@@ -607,7 +603,15 @@ class State:
         elif k == "a":
             return "apply"
         elif k == "r":
-            return "refresh"
+            return self._leave("refresh", "s save and refresh · y refresh without saving")
+        return None
+
+    def _leave(self, what: str, choices: str) -> str | None:
+        """Quitting or refreshing drops what isn't saved: ask first."""
+        if not self.dirty:
+            return what
+        self.confirm = what
+        self.message = f"Unsaved switches: {choices} · any other key stays"
         return None
 
     def _typing(self, k: str) -> str | None:

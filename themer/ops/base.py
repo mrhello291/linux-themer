@@ -90,7 +90,8 @@ def op_class(kind: str) -> type["Op"]:
     try:
         return REGISTRY[kind]
     except KeyError:
-        raise KeyError(f"unknown operation kind {kind!r} in ledger") from None
+        raise OpError(f"themer's records have a change of a kind it doesn't know ({kind}), "
+                      "probably from a newer themer") from None
 
 
 def check(ctx: Context, entry: dict) -> Check:
@@ -148,6 +149,10 @@ class Op:
     @classmethod
     def recover(cls, ctx: Context, entry: dict) -> bool:
         return cls.check(ctx, entry).status == OK
+
+    @classmethod
+    def hand_over(cls, entry: dict, others) -> None:
+        """entry is undone and these others stay: tell them what's now up to them to undo."""
 
     @classmethod
     def label(cls, entry: dict) -> str:

@@ -18,9 +18,20 @@ import json
 import time
 from pathlib import Path
 
+from themer.core.errors import ThemerError
 from themer.core.fs import atomic_write
 
 VERSION = 1
+DAMAGED = ("{path} is damaged ({why}). It's themer's record of what it changed and what was there before, so "
+           "nothing was changed now. If you have a copy of that file, put it back. If not, move it away: themer "
+           "then starts afresh, but can't undo what it changed before.")
+
+
+def _whole(data: dict) -> bool:
+    """Has it what every command relies on?"""
+    entries = data.get("entries")
+    return (isinstance(data.get("seq"), int) and isinstance(entries, dict)
+            and all(isinstance(e, dict) and {"id", "kind", "spec", "seq"} <= e.keys() for e in entries.values()))
 
 
 class Ledger:
@@ -34,9 +45,16 @@ class Ledger:
         path = Path(path)
         if not path.exists():
             return cls(path)
-        data = json.loads(path.read_text())
-        if data.get("version") != VERSION:
-            raise RuntimeError(f"unsupported ledger version {data.get('version')} in {path}")
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError) as e:          # ValueError: not JSON, or not even text
+            raise ThemerError(DAMAGED.format(path=path, why=e)) from None
+        version = data.get("version") if isinstance(data, dict) else None
+        if isinstance(version, int) and version > VERSION:
+            raise ThemerError(f"{path} was written by a newer themer (format {version}; this one knows {VERSION}). "
+                              "Update themer, then run this again. Nothing was changed.")
+        if version != VERSION or not _whole(data):
+            raise ThemerError(DAMAGED.format(path=path, why="parts of it are missing"))
         data.setdefault("released", {})
         return cls(path, data)
 

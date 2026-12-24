@@ -28,6 +28,8 @@ built and what's next.
 | | [Switching off happens before planning](#switching-off-happens-before-planning) | no special undo path |
 | | [A crash leaves one operation to settle](#a-crash-leaves-one-operation-to-settle) | the write-ahead journal |
 | | [A copy is moved in whole](#a-copy-is-moved-in-whole) | a full disk never leaves half a file |
+| | [Only the line that changes is written](#only-the-line-that-changes-is-written) | `a = b` doesn't come back as `a=b` |
+| | [A damaged record stops everything](#a-damaged-record-stops-everything) | without it, nothing can be undone |
 | | [A file themer can't read stops only itself](#a-file-themer-cant-read-stops-only-itself) | one typo in one file isn't the end of `apply` |
 | | [Uninstalling keeps what couldn't go back](#uninstalling-keeps-what-couldnt-go-back) | your older file may be the only copy |
 | | [Your comments stay in overlay.toml](#your-comments-stay-in-overlaytoml) | only the lines of what changed are written |
@@ -58,6 +60,7 @@ built and what's next.
 | | [There's no lock-screen wallpaper](#theres-no-lock-screen-wallpaper) | GNOME 50 doesn't read one |
 | | [Settings a look depends on warn; they don't enforce](#settings-a-look-depends-on-warn-they-dont-enforce) | you still win |
 | | [Snap apps are a check, not a setting](#snap-apps-are-a-check-not-a-setting) | nothing reaches inside a snap |
+| | [A question to GNOME can get lost](#a-question-to-gnome-can-get-lost) | its helper quits when idle, so ask again |
 | | [Extension stylesheets outrank the theme](#extension-stylesheets-outrank-the-theme) | so a profile fixes them with another extension |
 | **Not done, on purpose** | [Not doing (yet)](#not-doing-yet) | what was considered and left out |
 
@@ -318,6 +321,37 @@ and the new one in. A crash between the two is settled by the next run.
 
 **Where.** `themer/ops/inplace.py`; tested in `test_recovery.py` by killing a process at
 each step.
+
+### Only the line that changes is written
+
+**Decision.** In INI files (GTK's `settings.ini`, Flatpak's overrides, launchers) themer
+changes the one line itself and records how it was. GLib, which the apps read these files
+with, only says what's in them.
+
+**Why.** GLib can write them too, but it writes the whole file anew: `a = b` becomes
+`a=b`, and empty groups and trailing blank lines go. After a removal every value was
+right, yet the file wasn't yours to the letter.
+
+**Cost.** A small editor of its own, checked against GLib on random files. GLib also reads
+the result before it's saved, so a mistake can't leave a file its apps can't read.
+
+**Detail.** Several entries can share a file. If the one that added a group, or the file,
+is undone first, that's handed to one that stays, so the last one out takes it away.
+Entries recorded by an earlier themer have the value only, and get that back.
+
+**Where.** `themer/ops/initext.py`, `themer/ops/keyfile.py`; tested in `test_ops.py`, with
+the changes taken out in every order.
+
+### A damaged record stops everything
+
+**Decision.** If the ledger can't be read, or a newer themer wrote it, every command stops
+and says so in plain words. themer never starts a new one by itself.
+
+**Why.** The ledger is the only record of what was there before. Starting afresh would
+look fine and quietly take themer's own changes for yours, for good. So it's your call: put
+a copy back, or move the file away and accept that.
+
+**Where.** `Ledger.load`; tested in `test_state.py`.
 
 ### A file themer can't read stops only itself
 
@@ -819,6 +853,20 @@ reaches snaps. It changes nothing.
 `~/.local/share/icons` or `~/.icons`, so there is nothing themer can set for them.
 Saying so honestly beats a switch that does nothing. Their launchers still get the
 theme's icons (Launchers → themed launcher icons).
+
+### A question to GNOME can get lost
+
+**Decision.** themer asks GNOME Shell about extensions up to five times when the answer is
+that nobody was there to give one.
+
+**Why.** A small helper of GNOME's answers these questions, and it quits two seconds after
+its last caller left. A themer command that starts at that very moment asks a helper that's
+closing. themer used to take the missing answer for "no shell is running":
+`self-uninstall` then left out its warning, and deleted extensions' files without waiting
+for GNOME to stop them. The next question starts a new helper, so asking again is enough.
+Any other error is an answer, and isn't asked again.
+
+**Where.** `_ext_call` in `themer/platform/shell.py`; tested in `test_shell_calls.py`.
 
 ### Extension stylesheets outrank the theme
 

@@ -467,7 +467,7 @@ def _lookup(scr, st, y, x, h, w):
 def _status(scr, st, y, cols):
     off, on = st.pending()
     if st.message:
-        text, style = st.message, "warn" if st.confirm_quit else "info"
+        text, style = st.message, "warn" if st.confirm else "info"
     elif st.dirty:
         parts = ([f"{len(off)} off"] if off else []) + ([f"{len(on)} back on"] if on else []) + \
                 ([f"{len(st.decided())} decided"] if st.decided() else []) + \

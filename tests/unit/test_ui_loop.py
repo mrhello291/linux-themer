@@ -78,7 +78,7 @@ class UiLoopTest(Base):
     def test_a_refresh_that_fails(self):
         for error in (BROKEN, FULL):
             self.session.read_fails = error
-            self.assertEqual(self.press("r"), "still open")
+            self.assertEqual(self.press("r", "y"), "still open")
             self.assertIn(str(error), self.st.message)
             self.assertEqual(self.st.wanted, [HELLO], "still switched, still not saved")
 
@@ -102,6 +102,21 @@ class UiLoopTest(Base):
         self.assertEqual(self.press("s"), "still open")
         self.assertFalse(self.st.dirty)
         self.assertIn("Saved in overlay.toml", self.st.message)
+
+    def test_refresh_asks_before_dropping_what_isnt_saved(self):
+        self.assertEqual(self.press("r"), "still open")
+        self.assertEqual(self.st.wanted, [HELLO])
+        self.assertIn("Unsaved", self.st.message)
+        self.press("j")                                         # any other key stays
+        self.assertEqual((self.st.wanted, self.st.message), ([HELLO], ""))
+        self.press("r", "s")                                    # save first
+        self.assertEqual((self.session.saved, self.st.dirty), ([[HELLO]], False))
+
+    def test_refresh_without_saving(self):
+        self.press("r", "y")
+        self.assertEqual((self.st.wanted, self.session.saved), ([], []))
+        self.assertEqual(self.press("r"), "still open")         # nothing unsaved: nothing to ask
+        self.assertEqual(self.st.message, "")
 
     def run_ui(self, *actions):
         """run() with a loop that ends with these actions, one after the other."""

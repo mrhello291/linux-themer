@@ -74,7 +74,11 @@ class Executor:
             return
         entry, action = rec["entry"], rec["action"]
         cls = op_class(entry["kind"])
-        label = cls.label(entry)
+        label = self.ctx.paths.show_text(cls.label(entry))
+        if self.ctx.dry_run:
+            self.ctx.console.warn(f"an earlier run was interrupted while {'removing' if action == 'undo' else 'changing'}"
+                                  f" {label}; the next run that isn't a dry one settles that")
+            return
         try:
             if action == "undo":
                 cls.undo(self.ctx, entry)
@@ -182,7 +186,7 @@ class Executor:
             self.ledger.set_profile(profile_info)
             self.ledger.set_waiting(result.waiting, done=result.ok)
             self.ledger.save()
-        stale.clean(self.ctx.paths)
+            stale.clean(self.ctx.paths)
         result.notices += effects.run(self.ctx, result.effects)
         return result
 
@@ -300,7 +304,8 @@ class Executor:
     def _hand_over(self, entry: dict) -> None:
         """Folders this entry created that something else of themer's still uses go to that
         entry, so the last one out removes them (a rule file switched off alone, its
-        neighbour removed later)."""
+        neighbour removed later). The kind does the same for what's inside a shared file."""
+        op_class(entry["kind"]).hand_over(entry, self.ledger.entries.values())
         left = [d for d in entry.get("state", {}).get("created", []) if os.path.isdir(d)]
         if not left:
             return

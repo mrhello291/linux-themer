@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 import re
+import time
 
 from gi.repository import Gio, GLib
 
@@ -54,18 +55,26 @@ def running() -> bool:
         return False
 
 
-def _ext_call(method: str, args: GLib.Variant | None, reply: str | None, timeout=5000):
+# What a call gets when it arrives just as the helper that answers it quits, which it does two
+# seconds after its last caller left. The next call starts a new one.
+LOST = ("org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.UnknownMethod")
+
+
+def _ext_call(method: str, args: GLib.Variant | None, reply: str | None, timeout=5000, tries=5):
     bus = _bus()
     if not bus:
         return None
-    try:
-        res = bus.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions",
-                            "org.gnome.Shell.Extensions", method, args,
-                            GLib.VariantType(reply) if reply else None, Gio.DBusCallFlags.NONE,
-                            timeout, None)
-        return res.unpack() if res else None
-    except GLib.Error:
-        return None
+    for left in reversed(range(tries)):
+        try:
+            res = bus.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions",
+                                "org.gnome.Shell.Extensions", method, args,
+                                GLib.VariantType(reply) if reply else None, Gio.DBusCallFlags.NONE,
+                                timeout, None)
+            return res.unpack() if res else None
+        except GLib.Error as e:
+            if not left or Gio.DBusError.get_remote_error(e) not in LOST:
+                return None
+            time.sleep(0.1)
 
 
 def extension_info(uuid: str) -> dict | None:
@@ -85,7 +94,7 @@ def extension_info(uuid: str) -> dict | None:
 
 def install_remote(uuid: str) -> str | None:
     """Ask the shell to install from extensions.gnome.org (shows a dialog, loads at once)."""
-    res = _ext_call("InstallRemoteExtension", GLib.Variant("(s)", (uuid,)), "(s)", timeout=120000)
+    res = _ext_call("InstallRemoteExtension", GLib.Variant("(s)", (uuid,)), "(s)", timeout=120000, tries=1)
     return res[0] if res else None
 
 

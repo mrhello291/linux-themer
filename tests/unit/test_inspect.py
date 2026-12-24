@@ -430,7 +430,7 @@ class UiStateTest(Base):
         st.key("down"), st.key("space")
         self.assertTrue(st.dirty)
         self.assertIsNone(st.key("q"))                   # asks first
-        self.assertTrue(st.confirm_quit)
+        self.assertEqual(st.confirm, "quit")
         self.assertEqual(st.key("s"), "save-quit")
         st.key("u")
         self.assertFalse(st.dirty)

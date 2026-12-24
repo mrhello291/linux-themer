@@ -181,7 +181,8 @@ def seed() -> None:
     (HOME / ".config/gtk-3.0").mkdir(parents=True)
     (HOME / ".config/gtk-3.0/gtk.css").write_text("/* my own css */\nlabel { letter-spacing: 0; }\n")
     (HOME / ".config/gtk-4.0").mkdir(parents=True)
-    (HOME / ".config/gtk-4.0/settings.ini").write_text("[Settings]\ngtk-cursor-blink=false\n")
+    (HOME / ".config/gtk-4.0/settings.ini").write_text(
+        "# mine\n[Settings]\ngtk-cursor-blink = false\n\n[Empty]")     # as nobody but a person writes it
     # the user's own launcher with a fixed image: themer changes its Icon= and restores it
     (HOME / ".local/share/applications").mkdir(parents=True, exist_ok=True)
     (HOME / ".local/share/applications/mail-local.desktop").write_text(
@@ -209,7 +210,7 @@ def phase_a() -> tuple[str, dict]:
     g3 = (HOME / ".config/gtk-3.0/gtk.css").read_text()
     check("/* my own css */" in g3 and ">>> themer:" in g3, "user's gtk-3.0/gtk.css kept, theme block added")
     check((HOME / ".config/gtk-4.0/gtk.css").is_symlink(), "gtk-4.0/gtk.css linked")
-    check("gtk-cursor-blink=false" in (HOME / ".config/gtk-4.0/settings.ini").read_text(),
+    check("gtk-cursor-blink = false" in (HOME / ".config/gtk-4.0/settings.ini").read_text(),
           "user's own settings.ini key kept")
     check(dconf_read("/org/gnome/desktop/interface/icon-theme") == "'Graphite'", "icon-theme = Graphite")
     check(dconf_read("/org/gnome/desktop/interface/gtk-theme") == "'Yaru-sage-dark'",
@@ -542,9 +543,13 @@ TEST_EXTENSIONS = {
 
 
 def shell_state(uuid: str) -> int | None:
-    res = subprocess.run(["gdbus", "call", "--session", "-d", "org.gnome.Shell.Extensions", "-o",
-                          "/org/gnome/Shell/Extensions", "-m", "org.gnome.Shell.Extensions.GetExtensionInfo", uuid],
-                         capture_output=True, text=True)
+    for _ in range(5):          # no answer: the helper quit just then, and the next call starts a new one
+        res = subprocess.run(["gdbus", "call", "--session", "-d", "org.gnome.Shell.Extensions", "-o",
+                              "/org/gnome/Shell/Extensions", "-m", "org.gnome.Shell.Extensions.GetExtensionInfo",
+                              uuid], capture_output=True, text=True)
+        if res.returncode == 0:
+            break
+        time.sleep(0.1)
     m = __import__("re").search(r"'state': <(?:double |uint32 |int32 )?([\d.]+)>", res.stdout)
     return int(float(m.group(1))) if m else None
 

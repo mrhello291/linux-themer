@@ -297,6 +297,7 @@ shows them all, what each one changes, and whether that's still in place:
 | s | save the switches |
 | a | save, show what an apply would change, ask, apply, come back |
 | u | drop unsaved switches |
+| r | read the profile and what's in place again (asks if something isn't saved) |
 | q | quit (asks if something isn't saved) |
 | `[` `]` | move an icon pack, a fallback font or a city up or down |
 | `/` | find an icon (Icons) |

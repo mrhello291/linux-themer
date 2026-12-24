@@ -1,8 +1,9 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from themer.core.errors import LockedError
+from themer.core.errors import LockedError, ThemerError
 from themer.core.fs import tree_hash
 from themer.state.backups import Backups
 from themer.state.journal import Journal
@@ -23,6 +24,23 @@ class StateTest(unittest.TestCase):
         again = Ledger.load(self.tmp / "ledger.json")
         self.assertEqual([e["id"] for e in again.ordered()], ["a", "b"])
         self.assertEqual([e["id"] for e in again.ordered(reverse=True)], ["b", "a"])
+
+    def test_a_ledger_that_cant_be_used_is_said_plainly(self):
+        path = self.tmp / "ledger.json"
+        good = {"version": 1, "profile": None, "entries": {}, "released": {}, "seq": 0}
+        for text, says in (("{ half", "damaged"), ("", "damaged"), ("[]", "damaged"), ("null", "damaged"),
+                           ('{"version": 1}', "damaged"), (json.dumps({**good, "entries": []}), "damaged"),
+                           (json.dumps({**good, "entries": {"a": {"id": "a"}}}), "damaged"),
+                           ('{"entries": {}}', "damaged"), (json.dumps({**good, "version": 2}), "newer themer")):
+            with self.subTest(text=text):
+                path.write_text(text)
+                with self.assertRaises(ThemerError) as e:
+                    Ledger.load(path)
+                self.assertIn(says, str(e.exception))
+                self.assertIn(str(path), str(e.exception), "which file")
+                self.assertEqual(path.read_text(), text, "left for you to look at")
+        path.write_bytes(b"\xff\xfe")
+        self.assertRaises(ThemerError, Ledger.load, path)
 
     def test_release_moves_entry(self):
         led = Ledger(self.tmp / "ledger.json")

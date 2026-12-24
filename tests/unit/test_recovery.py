@@ -1,5 +1,6 @@
 """Crash safety: a run killed mid-operation is settled by the next run. And one thing that can't be
 read, written or undone never stops the rest."""
+import dataclasses
 import os
 import unittest
 from pathlib import Path
@@ -96,6 +97,26 @@ class RecoveryTest(Base):
         self.ex.recover()
         self.assertIsNone(self.journal.pending())
         self.assertEqual(self.ledger.get(op.id)["state"]["baseline"], "Mine")
+
+
+    def test_a_dry_run_settles_nothing(self):
+        self.dry = Executor(dataclasses.replace(self.ctx, dry_run=True), self.ledger, self.journal,
+                            shell_states=dict, shell_pid=lambda: None)
+        op, src = DconfKeyOp("/a/k", "'new'"), self.home / "src"
+        src.write_text("x")
+        link = LinkOp(src, self.home / "link")
+        self.assertTrue(self.apply(op, link).ok)
+        (self.ctx.paths.state / "stale").mkdir(parents=True, exist_ok=True)
+        for action, entry in (("undo", self.ledger.get(link.id)), ("apply", self.ledger.get(op.id))):
+            for run in (self.dry.remove_all, lambda: self.dry.apply([op], {"id": "p"})):
+                self.journal.begin(action, entry)
+                before = snapshot(self.home)
+                run()
+                self.assertEqual(snapshot(self.home), before, "not even themer's own records")
+                self.assertEqual(self.ctx.dconf.read("/a/k"), "'new'")
+        self.assertIn("interrupted while", self.said())
+        self.ex.remove_all()                                    # a real one does settle it
+        self.assertFalse((self.home / "link").is_symlink())
 
 
 class UnreadableTest(Base):

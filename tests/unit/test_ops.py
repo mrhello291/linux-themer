@@ -1,3 +1,4 @@
+import itertools
 import json
 import unittest
 from unittest import mock
@@ -160,6 +161,79 @@ class KeyJsonTest(unittest.TestCase):
         KeyfileOp.undo(self.ctx, e2)
         KeyfileOp.undo(self.ctx, e1)
         self.assertEqual(snapshot(self.home), before)
+
+    KEYFILES = {
+        "spaces": "# mine\n[Settings]\ngtk-a = 1   \n  gtk-c =x=y\n\n\n[Empty]\n",
+        "no last newline": "[Settings]\ngtk-a = 1",
+        "ends in blank lines": "[Settings]\ngtk-a=1\n\n\n",
+        "comments all over": "\n# top\n[Other]\n\n[Settings]\n# a\ngtk-c=1\n# the end\n\n# next\n[Last]\nx = 1\n",
+        "the same group and key twice": "[Settings]\ngtk-a=0\n[Other]\nq=1\n[Settings]\ngtk-a = 1\ngtk-a  =  5\n",
+        "another group only": "[Other]\nx=1", "only a comment": "# hi", "blank": "\n", "empty": "",
+        "translations": "[Settings]\nName = A\nName[de] = B\ngtk-a[de] = no\n",
+        "a list": "[Settings]\ngtk-a = 1\n[Context]\nfilesystems = ~/a ; b\\;c;home\nshared=network;\n",
+        "a list that ends in ;": "[Context]\nfilesystems=home;\n", "an empty list": "[Context]\nfilesystems =\n",
+        "an empty group": "[Settings]\n[Context]\n\n[Other]\n",
+        "Windows line ends": "[Settings]\r\ngtk-a = 1\r\n\r\n[Context]\r\nfilesystems =\r\n",
+    }
+
+    def test_keyfile_removal_leaves_every_byte(self):
+        """Whatever the file looks like, in whatever order the changes are taken out again."""
+        for name, text in self.KEYFILES.items():
+            f = self.ctx.paths.home / "settings.ini"
+            ops = [KeyfileOp(f, "Settings", "gtk-a", "2"), KeyfileOp(f, "Settings", "gtk-b", "x"),
+                   KeyfileOp(f, "Context", "filesystems", "xdg-data/icons:ro", mode="list-add"),
+                   KeyfileOp(f, "Context", "filesystems", "a;b", mode="list-add"),
+                   KeyfileOp(f, "Brand New", "k", "v")]
+            for order in itertools.permutations(range(len(ops))):
+                f.write_bytes(text.encode())
+                entries = [{**run_op(self.ctx, op), "seq": n} for n, op in enumerate(ops)]
+                self.assertTrue(all(op.check(self.ctx, e).status == base.OK for op, e in zip(ops, entries)), name)
+                left = {e["id"]: e for e in entries}
+                for i in order:
+                    KeyfileOp.undo(self.ctx, entries[i])
+                    del left[entries[i]["id"]]
+                    KeyfileOp.hand_over(entries[i], left.values())
+                self.assertEqual(f.read_bytes().decode(), text, (name, order))
+
+    def test_keyfile_changes_only_its_own_line(self):
+        f = self.ctx.paths.home / "settings.ini"
+        f.write_text(self.KEYFILES["spaces"])
+        run_op(self.ctx, KeyfileOp(f, "Settings", "gtk-a", "2"))
+        self.assertEqual(f.read_text(), self.KEYFILES["spaces"].replace("gtk-a = 1   ", "gtk-a = 2"))
+        run_op(self.ctx, KeyfileOp(f, "Settings", "gtk-b", "x"))
+        self.assertIn("  gtk-c =x=y\ngtk-b=x\n\n\n[Empty]\n", f.read_text())
+
+    def test_keyfile_update_goes_back_to_the_first_line(self):
+        f = self.ctx.paths.home / "settings.ini"
+        f.write_text("[Settings]\ngtk-a = 1\n")
+        e = run_op(self.ctx, KeyfileOp(f, "Settings", "gtk-a", "2"))
+        e = run_op(self.ctx, KeyfileOp(f, "Settings", "gtk-a", "3"), prev=e)
+        self.assertIn("gtk-a = 3", f.read_text())
+        KeyfileOp.undo(self.ctx, e)
+        self.assertEqual(f.read_text(), "[Settings]\ngtk-a = 1\n")
+
+    def test_keyfile_entry_of_an_earlier_themer(self):
+        """Its state has the value only; the group it added goes when it's empty, as it did then."""
+        f = self.ctx.paths.home / "settings.ini"
+        f.write_text("[Other]\nx=1\n\n[Settings]\ngtk-a=2\ngtk-b=x\n")
+        a = {**KeyfileOp(f, "Settings", "gtk-a", "2").entry({"baseline": "1", "created_file": False}), "seq": 1}
+        b = {**KeyfileOp(f, "Settings", "gtk-b", "x").entry({"baseline": None, "created_file": False}), "seq": 2}
+        KeyfileOp.undo(self.ctx, b)
+        KeyfileOp.undo(self.ctx, a)
+        self.assertEqual(f.read_text(), "[Other]\nx=1\n\n[Settings]\ngtk-a=1\n")
+        a["state"]["baseline"] = None
+        f.write_text("[Other]\nx=1\n\n[Settings]\ngtk-a=2\n")
+        KeyfileOp.undo(self.ctx, a)
+        self.assertEqual(f.read_text(), "[Other]\nx=1\n")
+
+    def test_keyfile_the_file_themer_made_goes_whoever_is_last(self):
+        for order in ((0, 1), (1, 0)):
+            f = self.ctx.paths.home / "new" / "settings.ini"
+            entries = [{**run_op(self.ctx, KeyfileOp(f, "Settings", k, "1")), "seq": n} for n, k in enumerate("ab")]
+            KeyfileOp.undo(self.ctx, entries[order[0]])
+            KeyfileOp.hand_over(entries[order[0]], [entries[order[1]]])
+            KeyfileOp.undo(self.ctx, entries[order[1]])
+            self.assertFalse(f.exists(), order)
 
     def test_keyfile_user_change_wins(self):
         f = self.home / "s.ini"

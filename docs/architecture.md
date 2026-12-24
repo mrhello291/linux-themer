@@ -89,7 +89,8 @@ themer/
   sources/        hash-checked downloads, archives, extensions.gnome.org, git,
                   build steps, the content-addressed store
   ops/            the operation kinds: link, copy, block, keyfile, json, dconf-*,
-                  generated, run; inplace.py (putting a finished copy in place)
+                  generated, run; inplace.py (putting a finished copy in place),
+                  initext.py (changing one line of an INI file)
   modules/        one file per desktop area; each turns a profile into ops and
                   describes its items. choices.py: the extension conflicts you decide
   engine/         planner, executor, effects; waiting.py (what waits for the login),
@@ -291,6 +292,7 @@ flowchart LR
 
 Either way it's tried once and the journal is cleared, so one change that can't be
 settled never stops the commands after it. `remove` tries it again with the rest.
+A `--dry-run` only says that there's something to settle.
 
 `copy` and `generated` tell the journal once more, through `ctx.record(state)`: the
 hash of the finished copy, just before it's moved in. After a crash that hash says
@@ -308,7 +310,7 @@ one.
 | `link` | symlink `dest → src`; anything already at `dest` goes to backups first | remove the link only if it still points at `src`, restore the backup, remove folders it created if they're empty |
 | `copy` | copy a file or folder (for consumers that can't follow links: Flatpak, snap) | delete only if the content hash still matches, restore the backup |
 | `block` | a marked region inside a shared text file | remove the region; delete the file if themer created it and it's now empty |
-| `keyfile` | one key, or one item of a string list, in an INI/keyfile (comments kept) | restore the original value, if the live value is still themer's |
+| `keyfile` | one key, or one item of a string list, in an INI/keyfile (only that line is written) | put the original line back, if the value is still themer's |
 | `json` | one key path in a JSON file | the same as `keyfile` |
 | `dconf-key` | one dconf key | restore the original value, or reset to the schema default, if still themer's |
 | `dconf-list` | add or remove one item in a dconf string list | flip it back, if it's still as themer left it |
