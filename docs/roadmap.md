@@ -66,6 +66,34 @@ flowchart LR
 
 ## Next
 
+### Improving themer itself
+
+From a review of the whole code in December 2026. In the order to do them: what helps
+most day to day first, what's only easier to read last.
+
+1. **Read the settings once.** themer starts a `dconf read` for every setting it looks up:
+   `status` does that 219 times for 67 different settings. Reading them all once gave
+   the same output, with `status` down from about 1.5 s to 0.5 s, and `themer ui` would
+   reload faster after each save. `apply` needs more care: it has to see its own writes.
+2. **Add `themer gc`.** `sources/store.py` mentions it, but it doesn't exist. On one desktop
+   254 of the store's 312 MB weren't used by the applied profile. Some of that is used
+   again when you switch back, so it should say what it would delete.
+3. **Accept short names.** `themer disable blur-my-shell` fails without a hint, because it
+   wants `extensions/blur-my-shell@aunetx`. Short names, "did you mean" and Tab completion.
+4. **Use one planning path.** `show` and `themer ui` have their own copy of the planner's loop
+   (`build` in `inspect/view.py`). It skips the check for two areas that want the same
+   setting, so they can look fine when `apply` would refuse.
+5. **Keep your choices in one object.** Picks, order, shortcuts and the rest are passed around
+   one by one, with about 80 lines of saved and wanted copies in `ui/state.py` alone.
+   Each new kind of choice means editing many files.
+6. **Share one "save, then apply".** Commands call each other by making up command-line
+   arguments, and the copies have drifted: `pick` says a change waits for your next
+   login, `resolve` doesn't.
+7. **Split the three oversized functions, remove dead code.** `build` in `inspect/view.py`, `key` in
+   `ui/state.py` and the details panel in `ui/render.py`. For reading only.
+
+### New things
+
 - **`themer fork <profile> <new-id>`**: copy a profile with the overlay's switches,
   additions and picks written into the copy
 - **`themer add app <name>`**: make an app folder
