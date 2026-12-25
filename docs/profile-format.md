@@ -106,34 +106,28 @@ my-theme/
   dev/                  your own authoring tools; themer ignores it
 ```
 
-Where the main parts end up:
+How it reaches the desktop:
 
 ```mermaid
 flowchart LR
-    subgraph profile["the profile folder"]
-        SH["shell/Name/"]:::src
-        G4["gtk-4.0/gtk.css"]:::src
-        EX["extensions/uuid/"]:::src
-        DC["dconf/*.ini"]:::src
-        IC["icons/ + packs"]:::src
-        FO["fonts/ + [[font]]"]:::src
-        WP["wallpapers/"]:::src
-        SO["sounds/"]:::src
-        LA["launchers/"]:::src
-    end
-    SH -->|link| T1["~/.themes/Name"]:::desk
-    G4 -->|"link, or a block<br/>in yours"| T2["~/.config/gtk-4.0/gtk.css"]:::desk
-    EX -->|link| T3["~/.local/share/gnome-shell/extensions/"]:::desk
-    DC -->|"one write per key"| T4[("dconf")]:::desk
-    IC -->|"built, then linked"| T5["~/.local/share/icons/"]:::desk
-    FO -->|link| T6["~/.local/share/fonts/themer/"]:::desk
-    WP -->|"used in place"| T4
-    SO -->|"built from the picks"| T7["~/.local/share/sounds/themer-id/"]:::desk
-    LA -->|link| T8["~/.local/share/applications/"]:::desk
-    style profile fill:#1d4ed814,stroke:#1d4ed8
+    F["Files<br/>themes, fonts, launchers,<br/>extensions"]:::src -->|"linked"| D["Your desktop"]:::desk
+    S["Settings"]:::src -->|"written one by one"| D
+    B["Icons and sounds,<br/>from several sources"]:::src -->|"built into one theme"| D
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
+
+| from | how | to |
+|---|---|---|
+| `shell/<Name>/` | linked | `~/.themes/<Name>` |
+| `gtk-4.0/gtk.css` | linked, or a marked block in yours | `~/.config/gtk-4.0/gtk.css` |
+| `extensions/<uuid>/` | linked | `~/.local/share/gnome-shell/extensions/` |
+| `launchers/` | linked | `~/.local/share/applications/` |
+| `fonts/`, `[[font]]` | linked | `~/.local/share/fonts/themer/` |
+| `icons/` and the packs | built, then linked | `~/.local/share/icons/` |
+| `sounds/` | built from the picks | `~/.local/share/sounds/themer-<id>/` |
+| `wallpapers/` | used where it is | a dconf setting |
+| `dconf/*.ini` | one write per key | dconf |
 
 Folder names `gtk-3.0`, `gtk-4.0`, `gtk-settings`, `qt`, `flatpak` and `snap` are
 taken in `apps/`. `__custom` and `yours` can't be used as folder names in
@@ -142,16 +136,19 @@ taken in `apps/`. `__custom` and `yours` can't be used as folder names in
 ## Layers: extends and the overlay
 
 A profile can `extend` other profiles, and each person has an overlay for it.
-They stack:
+They stack, and the top one wins:
 
 ```mermaid
 flowchart LR
-    B["base profile<br/>(extends = ['base'])"]:::b1 --> P["your profile"]:::b2 --> O["the user's overlay<br/>~/.config/themer/overlay/id/"]:::b3 --> R["what's applied"]:::desk
+    B["A profile<br/>it builds on"]:::b1 --> P["Your profile"]:::b2 --> O["The user's<br/>own choices"]:::b3 --> R["What they see"]:::desk
     classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
     classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
+
+The profile it builds on is named in `extends = ["base"]`, and the user's choices are in
+`~/.config/themer/overlay/<id>/`.
 
 | | rule |
 |---|---|

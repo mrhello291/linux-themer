@@ -1,16 +1,14 @@
 # Using themer
 
-Everyday use, task by task. What each area offers (Shell, Icons, Fonts …) is in
-[areas.md](areas.md), and extensions have their own page,
-[extensions.md](extensions.md).
+Everyday use, task by task. Every command is in [commands.md](commands.md), what each area offers (Shell, Icons,
+Fonts …) in [areas.md](areas.md), and extensions have their own page, [extensions.md](extensions.md).
 
 - [Install](#install)
 - [Apply a profile](#apply-a-profile)
 - [Switch to another profile](#switch-to-another-profile)
 - [Remove it](#remove-it)
 - [When you change something yourself](#when-you-change-something-yourself)
-- [See and choose every part: `themer ui`](#see-and-choose-every-part-themer-ui)
-- [The same from the command line](#the-same-from-the-command-line)
+- [See and choose every part](#see-and-choose-every-part)
 - [Your own layer: the overlay](#your-own-layer-the-overlay)
 - [Is everything healthy?](#is-everything-healthy)
 - [Keeping a profile current](#keeping-a-profile-current)
@@ -62,28 +60,23 @@ $ themer apply https://github.com/you/look     # a git repository (git+…@v1.2 
 
 ```mermaid
 flowchart LR
-    ID["an id"]:::b1 --> SP["found on the search path"]:::eng
-    FO["a profile folder"]:::b1 --> USE
-    FP["a folder of profiles"]:::b1 --> ASK{"one profile?"}:::ask
-    ASK -->|yes| USE
-    ASK -->|"several: asks which<br/>(an error with no terminal)"| USE
-    AR["an archive"]:::b3 --> COPY
-    URL["a download URL"]:::b3 --> COPY
-    GIT["a git repository"]:::b3 --> COPY
-    USE["used where it is:<br/>linked, edits show live"]:::eng
-    COPY["copied into<br/>~/.local/share/themer/profiles/id"]:::eng --> SP
+    A["A folder,<br/>or the name of one"]:::b1 --> B["Used where it is:<br/>your edits show at once"]:::eng --> E["Applied"]:::desk
+    C["An archive, a link<br/>or a git repository"]:::b3 --> D["Copied in: you can<br/>delete the download"]:::eng --> E
     classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
     classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
-    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
+- **A name (id)** is looked for in the folders themer searches (`themer path list`).
+- **A folder of profiles** with several in it: themer asks which one. With nobody to ask, such as in a script,
+  it's an error.
 - **A folder is used where it is.** themer links into it, so your edits show up
   live. If it isn't a folder themer searches, apply says so once: moving or
   deleting it takes the look away (`themer watch enable` then removes it
   cleanly), and `themer path add <its parent>` lists it in `themer list` and
   `themer ui`.
-- **An archive or repository is copied in**, so tidying up Downloads doesn't take
+- **An archive or repository is copied in**, to `~/.local/share/themer/profiles/`, so tidying up Downloads doesn't take
   the look away. After that it's applied by its id. Fetching the same source again
   updates the copy when it changed (`… is already this commit` when it didn't).
   themer never replaces a folder there that it didn't fetch.
@@ -157,30 +150,19 @@ updated in place, things only the old one had are undone, and things only the ne
 one has are added.
 
 **"Before" always means before themer.** Removing the second profile restores
-your own settings, not the first profile's:
+your own settings, not the first profile's. Say your accent colour is blue:
 
 ```mermaid
-sequenceDiagram
-    box rgba(14,116,144,0.12) themer
-    participant T as themer
-    end
-    box rgba(21,128,61,0.12) your desktop
-    participant S as the accent setting
-    end
-    box rgba(180,83,9,0.12) themer's records
-    participant L as ledger
-    end
-    Note over S: blue (yours)
-    T->>L: apply A: record the original, blue
-    T->>S: slate
-    T->>L: apply B: keep the original, still blue
-    T->>S: teal
-    T->>L: remove: read the original
-    T->>S: blue again
+flowchart LR
+    B["blue<br/>your own"]:::you -->|"apply A"| S["slate"]:::src -->|"apply B"| T["teal"]:::src -->|"remove"| E["blue again"]:::you
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
 ```
 
+themer writes your blue down once, at the first apply, and keeps it through every switch.
+
 In `themer ui`, the Profiles area does the same with a preview
-([below](#switching-profiles-in-the-ui)).
+([more](themer-ui.md#switching-profiles-in-the-ui)).
 
 ## Remove it
 
@@ -208,20 +190,15 @@ command notices. That item is **released**: themer stops managing it, leaves it 
 you set it on `remove`, and skips it on later applies.
 
 ```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> Managed: apply
-    Managed --> Released: you change it
-    Released --> Managed: themer reclaim
-    Managed --> [*]: remove (your original back)
-    Released --> [*]: remove (left as you set it)
-    classDef managed fill:#a5f3fc,stroke:#0e7490,color:#083344
-    classDef yours fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
-    class Managed managed
-    class Released yours
+flowchart LR
+    M["themer<br/>looks after it"]:::eng -->|"you change it"| Y["It's yours:<br/>themer leaves it alone"]:::you
+    Y -->|"themer reclaim"| M
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
 ```
 
-While it's managed, a re-apply keeps it, or repairs it if it went missing.
+While themer looks after it, a re-apply keeps it, or repairs it if it went missing, and `remove` puts your original
+back. Once it's yours, `remove` leaves it as you set it.
 
 ```console
 $ themer status               # counts released items
@@ -251,112 +228,15 @@ Nothing is released meanwhile, and `doctor` lists the file until then.
 > can't tell your change from an app's, and overwriting either would be worse.
 > ([decision](design-decisions.md#you-win))
 
-## See and choose every part: `themer ui`
+## See and choose every part
 
 A profile is made of **areas** (Extensions, Shell, Apps, Icons, Fonts …), and each
-area of **items**: one extension, one icon pack, one font, one app. `themer ui`
-shows them all, what each one changes, and whether that's still in place:
+area of **items**: one extension, one icon pack, one font, one app. `themer ui` shows
+them all, what each one changes, and whether that's still in place. Space switches a part off or
+picks another, and `a` shows what would change before it applies. Keys, marks and states:
+**[themer-ui.md](themer-ui.md)**.
 
-```
- themer · Graphite (graphite) · applied                                         ? help
-┌─ Areas ─────────┐┌─ Extensions · GNOME Shell extensions: installed, switched on and set up ─┐
-│ ● Profiles    1 ││ In Graphite                                                               │
-│ ● Extensions  6 ││ [x] User Themes                        applied                            │
-│ ● Shell       1 ││ [ ] Blur My Shell                      off                                │
-│ ● Apps        5 ││ [x] Dash to Dock                       applied                            │
-│ ● Icons       3 ││ [x] Crisp zoomed icons                 applied                            │
-│ ● Fonts      10 ││ [x] Graphite lock screen               applied                            │
-│ ● Wallpaper   3 ││ [x] Graphite slate for Blur My Shell   applied                            │
-│ ● Sounds     16 ││ Installed here · Space adds one to the profile                            │
-│ ● Settings    1 ││  ·  Apps Menu                          off                                │
-│ ● Launchers   1 ││  ·  Auto Move Windows                  off                                │
-│                 │└───────────────────────────────────────────────────────────────────────────┘
-│                 │┌─ User Themes ─────────────────────────────────────────────────────────────┐
-│                 ││ extensions/user-theme@gnome-shell-extensions.gcampax.github.com           │
-│                 ││ Loads the Graphite shell theme (ships with Ubuntu)                        │
-│                 ││ from installed with the system                                            │
-│                 ││ state: applied                                                            │
-│                 ││                                                                           │
-│                 ││ What it changes (2):                                                      │
-│                 ││ ok   list /org/gnome/shell/enabled-extensions += user-theme@gnome-shell-… │
-│                 ││ ok   list /org/gnome/shell/disabled-extensions -= user-theme@gnome-shell… │
-└─────────────────┘└───────────────────────────────────────────────────────────────────────────┘
- Space switch · Enter details · a apply · ? keys and marks · q quit
-```
-
-(Captured from the sandbox, with Blur My Shell switched off.)
-
-### Keys
-
-| key | does |
-|---|---|
-| ↑ ↓ (j k) | move |
-| → ← Tab | areas · items · details |
-| Enter | what the item changes: every link and setting, each checked live |
-| Space (x) | switch the item or area off or on; on a pick, pick it |
-| s | save the switches |
-| a | save, show what an apply would change, ask, apply, come back |
-| u | drop unsaved switches |
-| r | read the profile and what's in place again (asks if something isn't saved) |
-| q | quit (asks if something isn't saved) |
-| `[` `]` | move an icon pack, a fallback font or a city up or down |
-| `/` | find an icon (Icons) |
-| `e` | type other keys for a shortcut (Shortcuts); Enter on an empty line: as it comes |
-| `p` | play the selected sound (Sounds) |
-| 1 2 | answer a conflict (Extensions → Conflicts) |
-| ? | every key, mark and state |
-
-### Marks
-
-| mark | means |
-|---|---|
-| `[x]` / `[ ]` | an item that's on / that you switched off |
-| `(•)` / `( )` | the pick in use / another option (where GNOME uses one: a shell theme, a pointer, a font) |
-| ` - ` | part of its area, can't be switched alone (the icon theme themer builds) |
-| ` i ` | a check that changes nothing (Apps → Snap apps) |
-| ` · ` | installed here, not part of the profile (Space adds it) |
-| ` ✗ ` | kept off, or can't run here |
-| ` ? ` | a decision to make |
-| ` + ` | adds something: Space or Enter, then type (Widgets → Add a city) |
-
-### States
-
-| an item is | means |
-|---|---|
-| `applied` | everything it does is in place |
-| `out of date` | applied; the next apply updates it |
-| `not applied` | none of it is in place |
-| `partly applied` | some of its changes are in place |
-| `needs repair` | something it did went missing |
-| `changed by you` | released (see [above](#when-you-change-something-yourself)) |
-| `can't be read` | a file it's in can't be read; themer leaves it alone until it can ([above](#when-you-change-something-yourself)) |
-| `off` | you switched it off |
-| `off, still applied` | switched off; the next apply undoes it |
-| `off at the next apply` | switched off; the next apply is what switches it off (a shortcut, a widget) |
-| `as it comes`, `shown` | on, and there's nothing to change for it (a shortcut, a widget) |
-
-Each of its changes says `ok`, `to apply`, `to update`, `to undo` or `yours`.
-
-Browsing changes nothing, and works offline from what's already downloaded. An
-area whose downloads aren't cached yet says so.
-
-### Switching profiles in the ui
-
-The first area, **Profiles**, lists every profile themer can find, plus the
-applied one wherever it lives. `(•)` marks the applied one, and "shown here" the
-one the other areas are showing.
-
-- **Space** shows a profile in the other areas. Nothing changes yet, and the title
-  bar says it isn't applied.
-- **a** switches to the profile shown, after showing what changes and asking.
-- **Add a folder, archive or URL…** takes anything `themer apply` takes. A folder
-  of profiles is added to the folders themer searches.
-
-With unsaved switches, Space asks you to save or drop them first: switches belong
-to the profile shown. With nothing applied and no profile named, `themer ui`
-starts on Profiles.
-
-## The same from the command line
+The same from the command line:
 
 ```console
 $ themer show                                   # every area and item
@@ -383,17 +263,20 @@ restored. ([why it works that way](design-decisions.md#switching-off-happens-bef
 ## Your own layer: the overlay
 
 `~/.config/themer/overlay/<profile>/` is your layer on top of the profile, laid out
-the same way. For each file, the overlay's copy wins. It lives outside the profile,
+the same way. It lives outside the profile,
 so a `git pull` of the theme never touches it.
 
 ```mermaid
 flowchart LR
-    B["base profiles (extends)"]:::b1 --> P["the profile"]:::b2 --> O["your overlay"]:::b3 --> R["what's applied:<br/>for each file, the top layer wins;<br/>tables merge key by key"]:::desk
+    B["What the profile<br/>builds on"]:::b1 --> P["The profile"]:::b2 --> O["Your overlay"]:::b3 --> R["What you see"]:::desk
     classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
     classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
+
+Each layer goes on top of the one before. For each file the top one wins, and the tables of `theme.toml` merge key by
+key.
 
 ### Adding is dropping in
 

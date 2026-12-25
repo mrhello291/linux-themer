@@ -20,36 +20,21 @@ switches one on.
 ## The short version
 
 ```mermaid
-flowchart TB
-    subgraph yours["on your machine"]
-        IN["installed extensions"]:::desk
-    end
-    subgraph prof["the profile"]
-        PE["its extensions<br/>(extensions.gnome.org, git, bundled, the system's)"]:::src
-        CL["[conflicts]: ones it keeps off"]:::src
-    end
-    PE --> Q1{"you have another<br/>version of it?"}:::ask
-    Q1 -->|no| ON["installed, switched on, set up"]:::eng
-    Q1 -->|yes| A1["you decide once:<br/>yours or the profile's"]:::you
-    CL --> Q2{"is it running?"}:::ask
-    Q2 -->|no| OFF["kept off"]:::eng
-    Q2 -->|yes| A2["you decide once:<br/>switch it off or keep both"]:::you
-    IN --> Q3{"you added it?"}:::ask
-    Q3 -->|yes| ON
-    Q3 -->|no| LEAVE["never touched"]:::ask
-    ON --> CK["themer asks the shell:<br/>did it start? did it break anything?"]:::eng
-    style yours fill:#15803d14,stroke:#15803d
-    style prof fill:#1d4ed814,stroke:#1d4ed8
-    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+flowchart LR
+    P["The profile's<br/>extensions"]:::src --> S["Installed, set up<br/>and switched on"]:::eng
+    Y["Yours"]:::desk --> L["Left alone,<br/>unless you add them"]:::ask
+    C["Where the two<br/>disagree"]:::you --> Q["You're asked once, with<br/>a recommendation"]:::you
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
-    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
-    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
 ```
 
 - themer only switches on and off what's part of the profile, what you added, and
   what a decision says to keep off. Everything else is left exactly as you have it.
-- Two kinds of conflict are yours to decide, once, before anything changes.
+- Two kinds of conflict are yours to decide, once, before anything changes: you have another version of one of the
+  profile's extensions, or one is running that the profile keeps off.
 - Every change to extensions comes [at your next login](#at-your-next-login).
 - One that then fails to start is named, with GNOME's error, in `themer status` and
   `themer ui`.
@@ -156,23 +141,15 @@ Dash to Dock  dash-to-dock@micxgx.gmail.com  needs your choice
     2  profile  use Graphite's (v110)  (recommended)
 ```
 
-How the recommendation is made:
+How the recommendation is made (the first line that fits counts):
 
-```mermaid
-flowchart LR
-    S{"same<br/>version?"}:::ask -->|yes| U["nothing asked:<br/>yours is used"]:::ask
-    S -->|no| A{"yours runs<br/>here?"}:::ask
-    A -->|"no, but the profile's does"| RP["recommend the profile's"]:::src
-    A -->|"yes (or neither does)"| B{"prefer =<br/>pinned?"}:::ask
-    B -->|"yes, and the profile's runs here"| RP
-    B -->|otherwise| C{"yours<br/>older?"}:::ask
-    C -->|"yes, and the profile's runs here"| RYW["recommend yours, warning that<br/>some of the profile's settings<br/>may not apply"]:::youwarn
-    C -->|otherwise| RY["recommend yours"]:::you
-    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
-    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
-    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
-    classDef youwarn fill:#ddd6fe,stroke:#c2410c,stroke-width:2px,stroke-dasharray:5 3,color:#2e1065
-```
+| situation | recommended |
+|---|---|
+| the same version on both sides | nothing is asked: yours is used |
+| yours doesn't run on this GNOME, the profile's does | the profile's |
+| the profile says `prefer = "pinned"`, and its copy runs here | the profile's |
+| yours is older, and the profile's runs here | yours, with a warning that some of the profile's settings may not apply |
+| anything else | yours |
 
 - **Use the profile's:** yours is moved into themer's backups and the profile's
   copy is linked in its place. GNOME prefers a copy in your home folder over the
@@ -201,19 +178,14 @@ be asked, because Ubuntu's session mode runs Ubuntu Dock without listing it in
 
 ### How you're asked
 
-```mermaid
-flowchart LR
-    A["themer apply"]:::eng --> P{"undecided<br/>conflicts?"}:::ask
-    P -->|no| GO["apply"]:::eng
-    P -->|yes| D{"how was it run?"}:::ask
-    D -->|"--dry-run"| W["says: would ask …<br/>saves nothing"]:::ask
-    D -->|"-y"| R["takes the recommendations,<br/>saves them"]:::eng --> GO
-    D -->|"no terminal"| N["follows the recommendations,<br/>doesn't save: asked next time"]:::eng --> GO
-    D -->|"a terminal"| Q["asks you"]:::you --> S["saves your answers<br/>in [resolve]"]:::you --> GO
-    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
-    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
-    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
-```
+`themer apply` asks before it changes anything. What it does depends on how it was run:
+
+| run | then |
+|---|---|
+| in a terminal | asks you, and saves your answers in `[resolve]` |
+| with `-y` | takes the recommendations, and saves them |
+| with no terminal (a script) | follows the recommendations, but doesn't save them: you're asked next time |
+| with `--dry-run` | says what it would ask, and saves nothing |
 
 Or decide ahead of time:
 
@@ -235,26 +207,20 @@ the next login. So themer leaves them alone while the shell runs, and puts them 
 when you log in, before the shell starts:
 
 ```mermaid
-sequenceDiagram
-    box rgba(109,40,217,0.12) you
-    actor You
-    end
-    box rgba(14,116,144,0.12) themer
-    participant T as themer
-    end
-    box rgba(21,128,61,0.12) the login
-    participant D as systemd
-    participant S as GNOME Shell
-    end
-    You->>T: themer apply, themer ui, --apply or remove
-    T->>T: change what's safe now, list the rest as waiting
-    T->>D: add a one-time login step
-    T->>You: Extensions change when you log in next
-    You->>D: log out and in
-    D->>T: run the step (30 seconds at most)
-    T->>T: switch extensions on and off, link their files, write their settings
-    D->>S: start the shell, with everything in place
+flowchart LR
+    A(["themer apply"]):::eng -->|"at once"| N["Colours, icons,<br/>wallpaper, settings"]:::desk
+    A -->|"waits"| W["Extensions, fonts,<br/>the shell theme"]:::rec --> L["You log out<br/>and in"]:::you --> D["In place before<br/>GNOME starts"]:::desk
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
+
+1. `themer apply`, `remove`, `themer ui` and every `--apply` change what's safe now, and list the rest as waiting.
+2. themer adds a one-time step to your next login (a systemd user unit) and tells you what will change.
+3. At the login that step switches the extensions, links their files and writes their settings. It gets 30 seconds at
+   most, and the desktop starts even if it fails.
+4. GNOME Shell starts with everything in place.
 
 | waits for the login | |
 |---|---|

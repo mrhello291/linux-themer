@@ -62,6 +62,7 @@ built and what's next.
 | | [Snap apps are a check, not a setting](#snap-apps-are-a-check-not-a-setting) | nothing reaches inside a snap |
 | | [A question to GNOME can get lost](#a-question-to-gnome-can-get-lost) | its helper quits when idle, so ask again |
 | | [Extension stylesheets outrank the theme](#extension-stylesheets-outrank-the-theme) | so a profile fixes them with another extension |
+| **The docs** | [Diagrams show the idea, text has the details](#diagrams-show-the-idea-text-has-the-details) | a picture you have to study explains nothing |
 | **Not done, on purpose** | [Not doing (yet)](#not-doing-yet) | what was considered and left out |
 
 ---
@@ -227,7 +228,7 @@ and undo can be written once per kind of change instead of once per area.
 Adding an area never adds a new way to leave something behind.
 
 **Where.** `themer/ops/`, `themer/state/ledger.py`. See
-[architecture.md](architecture.md#operations).
+[engine.md](engine.md#operations).
 
 ### Removal never reads the profile
 
@@ -885,6 +886,23 @@ resolving the widgets under several accents (no reference colours needed). See
 [Graphite's README](https://github.com/mrhello291/graphite#accent-over-blur-my-shell).
 
 ---
+
+## The docs
+
+### Diagrams show the idea, text has the details
+
+**Decision.** A diagram shows one idea in a few boxes, in plain words. File paths, function names and special
+cases go in a list or a table right below it. The README covers everything in short, and each part has a page of its
+own in `docs/`.
+
+**Why.** The first diagrams showed how the code works: every branch, with the names of files and functions. You had to
+know the code to read them, so they didn't help the people they were for. A picture is good at the shape of
+a thing, and a table is better at its cases.
+
+**Cost.** A detail can't be looked up in the picture. Some things are said twice: in short in the README, and in full on
+their own page.
+
+**Where.** `docs/README.md` has the colours. The profiles' own docs follow the same rule.
 
 ## Not doing (yet)
 

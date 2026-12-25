@@ -5,7 +5,7 @@ through them one by one: what each area does, what you can choose in it, the
 commands for it, and why it works that way.
 
 How to *write* each part of a profile is in [profile-format.md](profile-format.md).
-How `themer ui` works in general is in [usage.md](usage.md#see-and-choose-every-part-themer-ui).
+How `themer ui` works in general is in [themer-ui.md](themer-ui.md).
 
 ## At a glance
 
@@ -184,16 +184,24 @@ that copy reads them:
 
 ```mermaid
 flowchart LR
-    A["apps/notes/config/notes/x.json"]:::src --> Q{"how is Notes installed?"}:::ask
-    Q -->|"with the system"| S["~/.config/notes/x.json<br/>linked: edits are live"]:::g3
-    Q -->|"as a Flatpak"| F["~/.var/app/id/config/notes/x.json<br/>copied: the sandbox can't follow a link"]:::g1
-    Q -->|"as a snap"| N["~/snap/name/current/.config/notes/x.json<br/>copied"]:::g1
-    Q -->|"not installed"| X["nothing: shown as<br/>not installed here"]:::ask
+    A["One app's<br/>settings"]:::src --> F(["themer looks how the<br/>app is installed"]):::eng
+    F -->|"normally"| L["Linked: your edits<br/>show at once"]:::desk
+    F -->|"Flatpak or snap"| C["Copied into<br/>its sandbox"]:::desk
+    F -->|"not at all"| N["Skipped"]:::ask
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
-    classDef g1 fill:#dcfce7,stroke:#15803d,color:#052e16
-    classDef g3 fill:#86efac,stroke:#15803d,color:#052e16
 ```
+
+A file `config/notes/x.json` in the profile's `apps/notes/` ends up here:
+
+| installed | goes to | how |
+|---|---|---|
+| with the system | `~/.config/notes/x.json` | linked |
+| as a Flatpak | `~/.var/app/<id>/config/notes/x.json` | copied: a sandbox can't follow the link |
+| as a snap | `~/snap/<name>/current/.config/notes/x.json` | copied |
+| not at all | nowhere | the row says *not installed here* |
 
 **Add an app of your own** by making its folder in your overlay:
 
@@ -231,36 +239,26 @@ Pointer · Space picks one
 ( ) Leave the pointer as you have it
 ```
 
-**For each icon, the first that has it wins.** themer decides every icon itself
-and builds a theme of links to the winners:
+**For each icon, the first that has it wins.** themer decides every icon itself:
 
 ```mermaid
 flowchart LR
-    subgraph order["the order: the first that has it wins"]
-        OWN["the profile's own icons"]:::b4
-        P1["pack 1"]:::b3
-        P2["pack 2"]:::b2
-        FB["fallbacks:<br/>Adwaita, hicolor"]:::b1
+    subgraph turn["for each icon, the first that has it wins"]
+        direction LR
+        Y["Your<br/>exceptions"]:::you --> O["The profile's<br/>own icons"]:::b3 --> P["Its icon packs,<br/>in your order"]:::b2 --> S["The system's<br/>icons"]:::b1
     end
-    EX["your exceptions<br/>(prefer)"]:::you --> W
-    OWN --> W{"for each icon name:<br/>first that has it"}:::ask
-    P1 --> W
-    P2 --> W
-    FB --> W
-    W --> T["one generated theme:<br/>a link per icon to its winner"]:::eng
-    T --> G3[GTK 3]:::desk & G4[GTK 4]:::desk & SH[GNOME Shell]:::desk & QT[Qt]:::desk
-    style order fill:#1d4ed814,stroke:#1d4ed8
+    turn --> T["One<br/>icon theme"]:::eng --> D["Every app,<br/>and the shell"]:::desk
+    style turn fill:#1d4ed814,stroke:#1d4ed8
     classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
     classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
-    classDef b4 fill:#60a5fa,stroke:#1e40af,color:#172554
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
-    classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
-So every app and the shell show the same file. Left to themselves, GTK and the
+The result is a theme of links, one per icon, to the winner. (The system's icons are Adwaita and hicolor.) So GTK 3,
+GTK 4, Qt and the shell all show the same file. Left to themselves, GTK and the
 shell disagree: GTK searches a pack's own fallbacks before the next pack, and takes
 a 16px bitmap over a later pack's SVG. ([decision](design-decisions.md#themer-decides-every-icon))
 
@@ -325,17 +323,16 @@ Fonts reach apps two ways, and themer sets both:
 
 ```mermaid
 flowchart LR
-    PK["your picks:<br/>interface, monospace …"]:::you --> DC["GNOME's settings<br/>font-name, monospace-font-name …"]:::g1
-    PK --> FC["a fontconfig rule:<br/>sans-serif, system-ui, monospace<br/>mean the picked fonts"]:::g1
-    DC --> GA["GNOME and GTK apps"]:::g3
-    FC --> OA["browsers, Electron,<br/>terminals on defaults"]:::g3
-    FB["the profile's fallbacks,<br/>in order"]:::src --> FC
+    Y["Your pick<br/>for each job"]:::you --> G["GNOME's own<br/>font settings"]:::eng --> A["GNOME's apps"]:::desk
+    Y --> F["A font rule for<br/>everything else"]:::eng --> B["Browsers, terminals<br/>and other apps"]:::desk
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
-    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
-    classDef g1 fill:#dcfce7,stroke:#15803d,color:#052e16
-    classDef g3 fill:#86efac,stroke:#15803d,color:#052e16
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
 
+- **GNOME's settings** are the keys GTK apps read, such as `font-name` and `monospace-font-name`.
+- **The rule** is for fontconfig, which other apps ask. It says that "sans-serif", "system-ui" and "monospace" mean the
+  fonts you picked, and lists the fallbacks in order.
 - **A role's font:** `themer pick fonts/monospace "JetBrains Mono 10.5"`, or `yours`
   to leave that setting as you have it. The same for `fonts/size` (`1.25`) and
   `fonts/smoothing` (`subpixel`).
@@ -408,22 +405,15 @@ One pick **per event**, from any of the profile's sound sets.
 
 ```mermaid
 flowchart LR
-    subgraph sets["the profile's sound sets"]
-        OC[Ocean]:::b3
-        DE[Deepin]:::b2
-        EL[elementary]:::b1
-    end
-    EL -->|alert| T
-    DE -->|screenshot| T
-    OC -->|"everything else"| T
-    T["one built sound theme<br/>themer-id"]:::eng --> G["GNOME's sound theme setting"]:::desk
-    style sets fill:#1d4ed814,stroke:#1d4ed8
-    classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
-    classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
-    classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
+    S["The profile's<br/>sound sets"]:::src --> P["Your pick<br/>for each event"]:::you --> T["One<br/>sound theme"]:::eng --> G["GNOME<br/>plays it"]:::desk
+    classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
+    classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
+
+So the alert can come from elementary, the screenshot sound from Deepin, and everything else from Ocean. GNOME uses one
+sound theme at a time, so themer builds one out of your picks and sets it.
 
 - **Pick an event's sound:** Space (and `p` plays it), or
   `themer pick sounds/alert Deepin`.

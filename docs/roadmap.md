@@ -5,14 +5,12 @@ behind each piece is in [design-decisions.md](design-decisions.md).
 
 ```mermaid
 flowchart LR
-    V1["v0.1<br/>engine + Graphite"]:::done --> V2["v0.2<br/>see and choose<br/>every part"]:::done
-    V2 --> V3["v0.3<br/>areas with choices"]:::done
-    V3 --> N1["themer fork"]:::next
-    V3 --> N2["themer add app"]:::next
-    V3 --> N3["port the live desktop<br/>from pc-theme"]:::next
+    A["The engine<br/>apply, and take it<br/>all back"]:::done --> B["Every part<br/>seen and<br/>switched"]:::done --> C["Choices<br/>in every area"]:::done --> D["Next:<br/>a faster, simpler<br/>themer"]:::next --> E["Later:<br/>new things"]:::next
     classDef done fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef next fill:#f1f5f9,stroke:#64748b,stroke-dasharray:4 3,color:#0f172a
 ```
+
+Green is done (v0.1, v0.2 and v0.3 below).
 
 ## Done
 

@@ -6,29 +6,19 @@ isolated home, then checks your real desktop wasn't touched.
 
 ```mermaid
 flowchart LR
-    subgraph unit["Unit tests · a few seconds"]
-        U1["fake HOME in a temp folder"]:::c1
-        U2["in-memory dconf"]:::c1
-        U3["effects off: no process is<br/>started or signalled"]:::c1
-    end
-    subgraph sandbox["The sandbox · minutes"]
-        S1["HOME and every XDG folder<br/>in .sandbox/home"]:::c3
-        S2["a private D-Bus session,<br/>so a private dconf"]:::c3
-        S3["a real gnome-shell --headless"]:::c3
-        S4["themer installed with install.sh,<br/>run as a user would"]:::c3
-    end
-    subgraph guard["After the sandbox"]
-        G1["your real dconf: no key<br/>themer wrote has changed"]:::desk
-        G2["your real files: nothing<br/>themer could own was modified"]:::desk
-    end
-    unit --> sandbox --> guard
-    style unit fill:#0e74900c,stroke:#67e8f9
-    style sandbox fill:#0e749026,stroke:#0e7490
-    style guard fill:#15803d14,stroke:#15803d
-    classDef c1 fill:#ecfeff,stroke:#0e7490,color:#083344
-    classDef c3 fill:#a5f3fc,stroke:#0e7490,color:#083344
+    U["Unit tests<br/>every rule by itself,<br/>in seconds"]:::eng --> S["The sandbox<br/>a whole GNOME desktop<br/>of its own, in minutes"]:::eng --> G["The last look<br/>your real desktop<br/>hasn't changed"]:::desk
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
+
+- **Unit tests** use a home folder in a temporary place and settings that only exist in memory. They never start or
+  signal a process.
+- **The sandbox** has its own home, XDG folders and D-Bus session (so its own dconf), a real `gnome-shell --headless`, and
+  themer installed with `install.sh` and run as a user would.
+- **The last look** compares your real desktop with how it was: no setting themer wrote has changed there, and no
+  file it could own was modified.
+
+**On this page**
 
 - [Unit tests](#unit-tests)
 - [The sandbox](#the-sandbox)
@@ -80,26 +70,18 @@ It needs Graphite in `profiles/graphite` (`git submodule update --init`).
 ### How it's isolated
 
 ```mermaid
-sequenceDiagram
-    box rgba(100,116,139,0.10) the runner
-    participant R as run.sh
-    end
-    box rgba(14,116,144,0.12) the sandbox
-    participant E as env.sh
-    participant B as dbus-run-session
-    participant S as scenario.py
-    end
-    box rgba(21,128,61,0.12) your real desktop
-    participant Real as dconf and files
-    end
-    R->>Real: record your dconf and files (before)
-    R->>E: HOME, XDG_* into .sandbox/home, unset DISPLAY and the session bus
-    Note over E: XDG_CONFIG_HOME is set BEFORE the bus starts:<br/>its dconf-service reads it once, at start
-    R->>B: start a private session bus
-    B->>S: run the phases (scenario.py refuses to run outside it)
-    S->>S: gnome-shell --headless, themer, pseudo-terminals ...
-    R->>Real: compare your dconf and files (after)
+flowchart LR
+    A["Note how your<br/>real desktop is"]:::desk --> B["Run everything in a<br/>separate home and session"]:::eng --> C["Look again:<br/>nothing may differ"]:::desk
+    classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
+    classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
 ```
+
+1. `run.sh` records your real dconf and files.
+2. `env.sh` points HOME and every `XDG_*` folder into `.sandbox/home`, and unsets the display and the session bus.
+   This comes before the new bus starts, because its dconf service reads `XDG_CONFIG_HOME` only once, at the start.
+3. `dbus-run-session` starts a private session, and `scenario.py` runs the phases in it: a headless GNOME Shell, themer,
+   and pseudo-terminals to type in.
+4. `run.sh` compares your real dconf and files with what it recorded.
 
 `scenario.py` refuses to run unless `THEMER_SANDBOX=1` and HOME ends in
 `.sandbox/home`.
@@ -216,22 +198,17 @@ monitor that a script drives over D-Bus: windows placed, keys typed, the screen
 shot or recorded.
 
 ```mermaid
-flowchart TB
-    subgraph shots["shots"]
-        direction LR
-        A1(["themer apply"]):::eng --> L1["log in<br/>again"]:::desk --> S1["six shots<br/>and themer ui"]:::desk --> R1(["themer<br/>remove"]):::eng --> L2["log in<br/>again"]:::desk --> S2["the same<br/>windows, stock"]:::desk
-    end
-    subgraph video["video"]
-        direction LR
-        T1["take 1:<br/>themer apply"]:::eng --> K["card: log out<br/>and back in"]:::ask --> T2["take 2: rm -rf<br/>the folder,<br/>themer remove"]:::eng --> E["captions,<br/>end card"]:::ask
-    end
-    shots ~~~ video
-    style shots fill:#64748b10,stroke:#94a3b8
-    style video fill:#64748b10,stroke:#94a3b8
+flowchart LR
+    A["A desktop<br/>nobody uses"]:::desk --> B["A script plays<br/>the scenes"]:::eng --> C["Pictures, loops<br/>and the video"]:::ask
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
 ```
+
+- **Pictures:** apply the profile, log in again, take six shots and `themer ui`; then remove it, log in again, and take the
+  same windows on stock Ubuntu.
+- **The video:** one take of `themer apply`, a card that says to log out and in, a second take that deletes the
+  folder and runs `themer remove`, then captions and an end card.
 
 | file | does |
 |---|---|
