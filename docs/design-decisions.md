@@ -436,7 +436,8 @@ in quick settings, partitions in the dock, every installed app in the app grid
 terminal's title, the user's name on the unlock dialog, the home folder in every
 path. The first screenshots were taken half by hand in a sandbox and still showed
 two partitions in the dock and some installed apps. A script also makes every shot
-again when a profile's look changes.
+again when a profile's look changes. A profile with parts of its own keeps the scenes for them
+in its own folder (`dev/showcase/scenes.sh`), so they change together with the parts.
 
 **Cost.** Driving the shell needs GNOME's unsafe mode, which lets any program on
 that session bus run code in the shell. The driver extension switches it on only

@@ -4,7 +4,7 @@
 # is in $RUN/bus), and processes are only ever stopped by PID after checking that their
 # HOME is the sandbox's: a name-based pkill would also hit the real desktop's apps.
 
-SC_DISPLAY=themer-showcase-0
+SC_DISPLAY=$WAYLAND_DISPLAY       # one per run, so runs with a sandbox root each can go side by side
 
 # ours PID: is that process running in this sandbox?
 ours() { [[ -r /proc/$1/environ ]] && tr '\0' '\n' < "/proc/$1/environ" | grep -qxF "HOME=$HOME"; }
@@ -36,7 +36,7 @@ ev() { gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shel
 
 shell_pids() {
   local p
-  for p in $(pgrep -f -- "--wayland-display=$SC_DISPLAY\$" || true); do ours "$p" && echo "$p"; done
+  for p in $(pgrep -f -- '--wayland-display=themer-' || true); do ours "$p" && echo "$p"; done
 }
 
 shell_start() {
@@ -114,6 +114,14 @@ keys() {
   sleep 0.6
 }
 
+# combo Super_L c: held down together, then let go
+combo() {
+  local k js=$KB
+  for k in "$@"; do js+="kb.notify_keyval(t(), Clutter.KEY_$k, Clutter.KeyState.PRESSED);"; done
+  for k in $(printf '%s\n' "$@" | tac); do js+="kb.notify_keyval(t(), Clutter.KEY_$k, Clutter.KeyState.RELEASED);"; done
+  ev "$js 'ok'" > /dev/null
+}
+
 # typ 'text': typed like a person, then Return (no single quotes in text)
 typ() {
   ev "$KB const s = '$1'; let i = 0;
@@ -124,17 +132,36 @@ typ() {
   sleep "$(python3 -c "print(${#1} * 0.065 + 0.4)")"
 }
 
+# --- the pointer ----------------------------------------------------------------------------
+PTR="const {Clutter, GLib} = imports.gi; const now = () => GLib.get_monotonic_time();
+     const ptr = global.__showcasePointer ??= Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);"
+
+# point X Y [MS]: glide there like a hand, in MS milliseconds (0: at once)
+point() {
+  ev "$PTR const [x0, y0] = global.get_pointer(), t0 = now(), ms = ${3:-0};
+      if (ms) GLib.timeout_add(GLib.PRIORITY_DEFAULT, 8, () => {
+          const n = Math.min(1, (now() - t0) / 1000 / ms), e = n * n * (3 - 2 * n);
+          ptr.notify_absolute_motion(now(), x0 + ($1 - x0) * e, y0 + ($2 - y0) * e);
+          return n < 1; });
+      else ptr.notify_absolute_motion(now(), $1, $2); 'ok'" > /dev/null
+  sleep "$(python3 -c "print(${3:-0} / 1000 + 0.05)")"
+}
+
+# button PRIMARY 1|0: down or up. click [PRIMARY]: both
+button() { ev "$PTR ptr.notify_button(now(), Clutter.BUTTON_$1, $2); 'ok'" > /dev/null; }
+click() { button "${1:-PRIMARY}" 1; sleep 0.06; button "${1:-PRIMARY}" 0; }
+
 # --- recording ------------------------------------------------------------------------------
 # The Screencast service stops when the program that asked for it leaves the bus, so the
 # shell asks it itself. The recording dot and unsafe mode's icon stay out of the picture,
-# and so do notification banners.
+# and so do notification banners, unless SHOW_BANNERS is set. SHOW_POINTER records the pointer.
 rec_start() {
   ev "const {Gio, GLib} = imports.gi;
       Gio.DBus.session.call('org.gnome.Shell.Screencast', '/org/gnome/Shell/Screencast', 'org.gnome.Shell.Screencast',
           'Screencast', new GLib.Variant('(sa{sv})', ['$1', {framerate: new GLib.Variant('i', 30),
-          'draw-cursor': new GLib.Variant('b', false)}]), null, 0, -1, null, null); 'ok'" > /dev/null
+          'draw-cursor': new GLib.Variant('b', ${SHOW_POINTER:-false})}]), null, 0, -1, null, null); 'ok'" > /dev/null
   sleep 0.5
-  ev 'Main.messageTray.bannerBlocked = true;
+  ev 'Main.messageTray.bannerBlocked = '"${SHOW_BANNERS:+false && }"'true;
       const q = Main.panel.statusArea.quickSettings;
       [q._remoteAccess, q._unsafeMode].forEach(i => { i.hide(); i.connect("notify::visible", c => { if (c.visible) c.hide(); }); });
       "x"' > /dev/null

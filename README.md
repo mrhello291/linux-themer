@@ -9,7 +9,7 @@ puts back exactly what you had, even after the profile folder is gone.
 
 ![The Graphite profile on GNOME 50: Files, Text Editor and a terminal on frosted glass, with the clear-glass dock and top bar](docs/images/graphite-desktop.webp)
 
-<sub>**Graphite**, the example profile that comes with themer: neutral greys on frosted glass, one slate accent everywhere, and a top bar and dock of clear glass that let the wallpaper through. More in [its gallery](https://github.com/mrhello291/graphite#the-look).</sub>
+<sub>**Graphite**, the example profile that comes with themer: neutral greys on frosted glass, one slate accent everywhere, and a top bar and dock of clear glass that let the wallpaper through. More in [its gallery](https://github.com/mrhello291/graphite#the-look). A second look, [**Nova**](#profiles), is one command away.</sub>
 
 ```mermaid
 flowchart LR
@@ -52,13 +52,14 @@ https://github.com/user-attachments/assets/9cd6c9ec-43b1-4196-bf1b-72e61e411c2a
 
 Theming GNOME by hand means copying files into half a dozen folders, setting dozens
 of keys, installing extensions, and then never quite knowing how to undo it.
-themer turns that into one folder and three promises:
+themer turns that into one folder and four promises:
 
 | promise | what it means for you |
 |---|---|
 | **Nothing changes without a record** | every link, setting and list item is recorded with what was there before. `remove` replays that record backwards |
 | **You win** | change something the profile set (in GNOME Settings, say) and themer stops managing it and leaves your value alone. `themer reclaim` hands it back |
 | **Every part can be seen and switched off** | `themer ui` lists each part with what it changes and whether that's still in place. Switch one off and the next apply undoes exactly what it did |
+| **When something goes wrong, your files stay** | a full disk, a file it can't read or a run that was cut off: themer names it, leaves your file alone and goes on with the rest. Files come back byte for byte |
 
 And because the record is all removal needs, it works after you `rm -rf` the
 clone, after a crash mid-apply, and after a `git pull` renamed half the profile.
@@ -66,7 +67,7 @@ clone, after a crash mid-apply, and after a `git pull` renamed half the profile.
 | `themer apply graphite` | `themer remove` |
 |---|---|
 | ![The same desktop with Graphite applied](docs/images/graphite-desktop.webp) | ![The same desktop after themer remove: stock Ubuntu again](docs/images/stock-ubuntu.webp) |
-| shell, apps, icons, fonts, terminal, dock: 137 changes, each recorded | every one undone: Yaru, Ubuntu's dock and wallpaper, as before |
+| shell, apps, icons, fonts, terminal, dock: about 150 changes, each recorded | every one undone: Yaru, Ubuntu's dock and wallpaper, as before |
 
 <sub>The same session and the same windows, a minute apart. Apps were reopened after each step, since a running app keeps the CSS it started with.</sub>
 
@@ -318,10 +319,18 @@ Every profile is a git repository of its own. Yours is too, if you make one: git
 what's in this repository's `profiles/` folder, except for Graphite, the example.
 ([why](docs/design-decisions.md#every-profile-is-its-own-repository))
 
-| profile | get it with | |
-|---|---|---|
-| [**Graphite**](https://github.com/mrhello291/graphite) | comes along | the example: neutral graphite shell and apps on light frosted glass, slate accent (GNOME 50) · [gallery](https://github.com/mrhello291/graphite#the-look) |
-| [**Nova**](https://github.com/mrhello291/nova) | `themer add https://github.com/mrhello291/nova` | Graphite taken further: cooler glass, a notch, desktop widgets, a side deck, a radial menu, a power screen and a shortcut sheet (GNOME 50) · [what it costs](https://github.com/mrhello291/nova#what-it-costs) |
+| [**Graphite**](https://github.com/mrhello291/graphite), the example | [**Nova**](https://github.com/mrhello291/nova), Graphite taken further |
+|---|---|
+| ![Graphite: Files, Text Editor and a terminal on frosted glass, with a clear-glass dock and top bar](docs/images/graphite-desktop.webp) | ![Nova: the notch's three parts along the top, a clock, the weather, a song and system rings on the wallpaper](docs/images/nova-desktop.webp) |
+| Neutral graphite shell and apps on light frosted glass, with a slate accent | Cooler, deeper glass, a notch for a top bar, desktop widgets, and panels a shortcut away |
+| `themer apply graphite` | `themer apply nova` |
+| GNOME 50 · [gallery](https://github.com/mrhello291/graphite#the-look) | GNOME 50 · [demo](https://github.com/mrhello291/nova#see-it-move) · [gallery](https://github.com/mrhello291/nova#the-look) · [what it costs](https://github.com/mrhello291/nova#what-it-costs) |
+
+Graphite comes along. Nova is fetched first: `themer add https://github.com/mrhello291/nova`.
+
+[![Nova's notch: it comes out when the pointer nears the top edge, quick settings pour out of it, and a notification drips from the edge](https://github.com/mrhello291/nova/raw/main/images/demo-notch.webp)](https://github.com/mrhello291/nova#see-it-move)
+
+<sub>Nova's notch, which stays away until the pointer comes close.</sub>
 
 `themer new my-look` starts one of your own. → [Writing a profile](docs/profile-format.md)
 
@@ -330,7 +339,7 @@ what's in this repository's `profiles/` folder, except for Graphite, the example
 GNOME Shell (built and tested on Ubuntu 26.04 / GNOME 50), Python 3.11+ and
 PyGObject (`python3-gi`, preinstalled on Ubuntu). Nothing to install from pip.
 
-**Tested** by 260+ fast unit tests and a sandbox that runs a real headless GNOME
+**Tested** by 380+ fast unit tests and a sandbox that runs a real headless GNOME
 Shell in an isolated home, proves removal leaves dconf and files byte-identical,
 and checks your real desktop wasn't touched. → [Testing](docs/testing.md)
 

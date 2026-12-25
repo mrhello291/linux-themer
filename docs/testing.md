@@ -203,11 +203,11 @@ is installed there, linked to the checkout, on first use.
 ```console
 $ tests/sandbox/showcase/showcase.sh shots --docs   # the README's screenshots, and Graphite's own gallery
 $ tests/sandbox/showcase/showcase.sh video          # the demo: apply, log out, delete the folder, remove
-$ tests/sandbox/showcase/showcase.sh all --profile <id>   # both, for another profile in profiles/
+$ tests/sandbox/showcase/showcase.sh all --profile nova --docs   # another profile in profiles/, and its loops
 ```
 
-`--docs` writes a profile's pictures into its own `images/` folder. The three in themer's README
-(`docs/images/`) come from Graphite, and only change with it.
+`--docs` writes a profile's pictures into its own `images/` folder. The ones in themer's README
+(`docs/images/`) come from Graphite, one of them from Nova, and only change with those.
 
 Every picture in the docs comes from this, never from a real desktop
 ([why](design-decisions.md#screenshots-come-from-a-sandbox)). It's the sandbox again,
@@ -236,8 +236,21 @@ flowchart TB
 | file | does |
 |---|---|
 | `showcase.sh` | seeds the home, then the scenes and the video's edit |
-| `lib.sh` | the bus and the shell (started, stopped by PID after checking HOME), Eval, screenshots, keys, typing, recording |
+| `lib.sh` | the bus and the shell (started, stopped by PID after checking HOME), Eval, screenshots, keys, the pointer, typing, recording |
+| `profiles/<id>/dev/showcase/scenes.sh` | a profile's own scenes, if it has some (below) |
 | `driver@themer-showcase/` | switches on GNOME's unsafe mode so Eval and Screenshot work, only in this sandbox |
+
+**A profile's own scenes.** The scenes here show what every profile has. One with parts of its own, like
+Nova's notch, brings `dev/showcase/scenes.sh`. It's read last, so what it defines is used instead:
+
+| function | does |
+|---|---|
+| `scene_home` | adds to the sandbox home before the first scene: files, an overlay, applying the profile |
+| `shots`, `clips`, `video` | replace the ones here. `clips` are short loops for a README, and only exist where a profile has them |
+
+It can use everything in `lib.sh`: `point` and `click` for the pointer, `combo Super_L c` for shortcuts,
+`rec_start` with `SHOW_POINTER=true` and `SHOW_BANNERS=1`. Two runs go side by side when each has a
+`THEMER_SANDBOX_ROOT` of its own.
 
 **What keeps your desktop out of the pictures**
 
@@ -247,8 +260,10 @@ flowchart TB
 | your partitions (Files, the dock) | `GIO_USE_VOLUME_MONITOR=unix` for the bus and the shell |
 | your Wi-Fi network's name | quick settings is shot with the subtitle blanked |
 | `user@host` in a terminal | the sandbox's `.bashrc` sets the title to the folder |
-| your name | the lock screen is shot on its clock, never the unlock dialog |
-| your home folder in paths | themer prints every path in `$HOME` as `~` |
+| your name | the lock screen is shot on its clock, never the unlock dialog, and no scene opens GNOME's Log Out dialog, which has it in its title |
+| your home folder in paths | themer prints every path in `$HOME` as `~`; the pointer never rests on a tab, whose tooltip is the whole path |
+| this repository's branch in a prompt | the folder a terminal shows is a repository of its own |
+| your terminals' memory, in Nova's side deck | no terminal is open in that scene |
 | the recording dot, unsafe mode's icon | hidden while recording |
 
 Extensions, fonts and the shell theme change at a login, so a scene "logs in" by starting a new shell. The

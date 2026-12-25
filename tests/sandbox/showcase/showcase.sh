@@ -4,11 +4,15 @@
 # The real desktop, its apps and its files never appear.
 #
 #   tests/sandbox/showcase/showcase.sh shots [--docs]   the README's screenshots
+#   tests/sandbox/showcase/showcase.sh clips [--docs]   short loops, for a profile that has some
 #   tests/sandbox/showcase/showcase.sh video            apply, log out, delete the folder, remove
 #   tests/sandbox/showcase/showcase.sh all [--docs]
 #   --profile <id>   another profile in profiles/ (default: graphite)
-#   --docs           also write them as WebP: the profile's into its own images/, and with
-#                    Graphite the three in themer's README into docs/images/
+#   --docs           also write them as WebP: the profile's into its own images/, and the ones
+#                    in themer's README into docs/images/
+#
+# A profile with parts of its own brings its own scenes: dev/showcase/scenes.sh in its folder is
+# read last, so it can replace shots, clips and video, and scene_home adds to the sandbox home.
 #
 # Output goes to .sandbox/showcase-shots/: full-size PNGs and themer-demo.mp4.
 # Needs ffmpeg, and the apps in the scenes: Files, Text Editor, Ptyxis.
@@ -20,10 +24,10 @@ ROOT="${THEMER_SANDBOX_ROOT:-$REPO/.sandbox}"
 WHAT=shots DOCS=0 PROFILE=graphite
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    shots|video|all) WHAT=$1 ;;
+    shots|clips|video|all) WHAT=$1 ;;
     --docs) DOCS=1 ;;
     --profile) PROFILE=$2; shift ;;
-    *) echo "usage: $0 [shots|video|all] [--docs] [--profile <id>]" >&2; exit 2 ;;
+    *) echo "usage: $0 [shots|clips|video|all] [--docs] [--profile <id>]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -39,7 +43,7 @@ mkdir -p "$RUN" "$SHOTS" "$ROOT/cache" "$ROOT/showcase-home/.config"
 source "$REPO/tests/sandbox/env.sh"
 sandbox_env "$ROOT/showcase-home" "$REPO" "$ROOT"
 [[ "$HOME" == */showcase-home && "$THEMER_SANDBOX" == 1 ]] || { echo "refusing: HOME=$HOME" >&2; exit 1; }
-export WAYLAND_DISPLAY=themer-showcase-0 GDK_BACKEND=wayland XDG_SESSION_TYPE=wayland
+export WAYLAND_DISPLAY=themer-showcase-$$ GDK_BACKEND=wayland XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=ubuntu:GNOME GNOME_SHELL_SESSION_MODE=ubuntu
 export GIO_USE_VOLUME_MONITOR=unix  # Files and the dock list no real partitions
 source "$HERE/lib.sh"
@@ -234,7 +238,7 @@ shots() {
   echo "screenshots in $SHOTS"
 }
 
-webp() { ffmpeg -v error -y -i "$SHOTS/$1.png" -c:v libwebp -quality 82 -compression_level 6 "$2"; }
+webp() { ffmpeg -v error -y -i "$SHOTS/$1.png" -c:v libwebp -quality "${WEBP_QUALITY:-82}" -compression_level 6 "$2"; }
 crop() { ffmpeg -v error -y -i "$SHOTS/$1.png" -vf "crop=$2" "$RUN/crop.png" && mv "$RUN/crop.png" "$SHOTS/$1.png"; }
 
 # --- the video ------------------------------------------------------------------------------
@@ -322,9 +326,16 @@ edit_video() {
   echo "video: $SHOTS/themer-demo.mp4"
 }
 
+# --- the profile's own scenes ---------------------------------------------------------------
+clips() { echo "$NAME has no clips: they'd be in ${PROF#"$REPO/"}/dev/showcase/scenes.sh"; }
+scene_home() { :; }
+if [[ -f "$PROF/dev/showcase/scenes.sh" ]]; then source "$PROF/dev/showcase/scenes.sh"; fi
+
 prepare
+scene_home
 case "$WHAT" in
   shots) shots ;;
+  clips) clips ;;
   video) video ;;
-  all) shots; video ;;
+  all) shots; clips; video ;;
 esac
