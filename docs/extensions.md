@@ -20,6 +20,7 @@ switches one on.
 ## The short version
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     P["The profile's<br/>extensions"]:::src --> S["Installed, set up<br/>and switched on"]:::eng
     Y["Yours"]:::desk --> L["Left alone,<br/>unless you add them"]:::ask
@@ -207,13 +208,16 @@ the next login. So themer leaves them alone while the shell runs, and puts them 
 when you log in, before the shell starts:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A(["themer apply"]):::eng -->|"at once"| N["Colours, icons,<br/>wallpaper, settings"]:::desk
     A -->|"waits"| W["Extensions, fonts,<br/>the shell theme"]:::rec --> L["You log out<br/>and in"]:::you --> D["In place before<br/>GNOME starts"]:::desk
+    D ~~~~ pad[" "]:::pad
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 1. `themer apply`, `remove`, `themer ui` and every `--apply` change what's safe now, and list the rest as waiting.

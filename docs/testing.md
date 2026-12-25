@@ -5,6 +5,7 @@ nothing real underneath, and a sandbox that runs a real headless GNOME Shell in 
 isolated home, then checks your real desktop wasn't touched.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     U["Unit tests<br/>every rule by itself,<br/>in seconds"]:::eng --> S["The sandbox<br/>a whole GNOME desktop<br/>of its own, in minutes"]:::eng --> G["The last look<br/>your real desktop<br/>hasn't changed"]:::desk
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
@@ -70,6 +71,7 @@ It needs Graphite in `profiles/graphite` (`git submodule update --init`).
 ### How it's isolated
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["Note how your<br/>real desktop is"]:::desk --> B["Run everything in a<br/>separate home and session"]:::eng --> C["Look again:<br/>nothing may differ"]:::desk
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
@@ -198,6 +200,7 @@ monitor that a script drives over D-Bus: windows placed, keys typed, the screen
 shot or recorded.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["A desktop<br/>nobody uses"]:::desk --> B["A script plays<br/>the scenes"]:::eng --> C["Pictures, loops<br/>and the video"]:::ask
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344

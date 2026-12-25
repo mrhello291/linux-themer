@@ -4,10 +4,13 @@ What's built, what's next, and what's deliberately left for later. The reasoning
 behind each piece is in [design-decisions.md](design-decisions.md).
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["The engine<br/>apply, and take it<br/>all back"]:::done --> B["Every part<br/>seen and<br/>switched"]:::done --> C["Choices<br/>in every area"]:::done --> D["Next:<br/>a faster, simpler<br/>themer"]:::next --> E["Later:<br/>new things"]:::next
+    E ~~~~ pad[" "]:::pad
     classDef done fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef next fill:#f1f5f9,stroke:#64748b,stroke-dasharray:4 3,color:#0f172a
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 Green is done (v0.1, v0.2 and v0.3 below).

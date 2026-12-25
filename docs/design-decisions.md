@@ -902,7 +902,9 @@ a thing, and a table is better at its cases.
 **Cost.** A detail can't be looked up in the picture. Some things are said twice: in short in the README, and in full on
 their own page.
 
-**Where.** `docs/README.md` has the colours. The profiles' own docs follow the same rule.
+**Where.** `docs/README.md` has the colours. The profiles' own docs follow the same rule. Two things in the diagrams'
+source are for GitHub: `wrappingWidth` stops it from breaking lines early, and an invisible `pad` box at the end keeps
+its zoom buttons off the last real one.
 
 ## Not doing (yet)
 

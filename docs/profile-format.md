@@ -109,6 +109,7 @@ my-theme/
 How it reaches the desktop:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     F["Files<br/>themes, fonts, launchers,<br/>extensions"]:::src -->|"linked"| D["Your desktop"]:::desk
     S["Settings"]:::src -->|"written one by one"| D
@@ -139,12 +140,15 @@ A profile can `extend` other profiles, and each person has an overlay for it.
 They stack, and the top one wins:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     B["A profile<br/>it builds on"]:::b1 --> P["Your profile"]:::b2 --> O["The user's<br/>own choices"]:::b3 --> R["What they see"]:::desk
+    R ~~~ pad[" "]:::pad
     classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
     classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 The profile it builds on is named in `extends = ["base"]`, and the user's choices are in

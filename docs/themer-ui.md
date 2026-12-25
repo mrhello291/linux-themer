@@ -44,12 +44,15 @@ shows them all, what each one changes, and whether that's still in place:
 Nothing on your desktop changes until you say yes:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["Look around"]:::ask --> B["Switch parts off,<br/>pick others"]:::you --> C["Press a:<br/>see what would<br/>change"]:::eng --> D["Say yes:<br/>it's applied"]:::desk
+    D ~~~ pad[" "]:::pad
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 ## Keys

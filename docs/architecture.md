@@ -12,6 +12,7 @@ part is built this way is in [design-decisions.md](design-decisions.md).
 ## The whole picture
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     P["The profile"]:::src --> R(["Read and merge"]):::eng
     Y["Your choices"]:::you --> R
@@ -49,12 +50,15 @@ Three ideas carry the design:
 ## Code layout
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["What you run<br/>commands, themer ui,<br/>doctor"]:::c1 --> B["The engine<br/>plans, changes,<br/>undoes"]:::c2 --> C["The areas<br/>icons, fonts,<br/>apps …"]:::c3 --> D["Building blocks<br/>files, settings,<br/>records"]:::c4
+    D ~~~ pad[" "]:::pad
     classDef c1 fill:#cffafe,stroke:#0e7490,color:#083344
     classDef c2 fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef c3 fill:#67e8f9,stroke:#0e7490,color:#083344
     classDef c4 fill:#22d3ee,stroke:#155e75,color:#083344
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 Each layer uses the ones to its right and never the ones to its left:

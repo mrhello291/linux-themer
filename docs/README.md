@@ -36,8 +36,10 @@ A diagram shows one idea in a few boxes. The details are in the text below it.
 ([why](design-decisions.md#diagrams-show-the-idea-text-has-the-details)) The colours mean the same everywhere:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
-    A["The profile"]:::src ~~~ B["You, and<br/>your choices"]:::you ~~~ C["themer<br/>at work"]:::eng ~~~ D["themer's<br/>record"]:::rec ~~~ E["Your<br/>desktop"]:::desk ~~~ F["Nothing<br/>happens"]:::ask ~~~ G["Something<br/>went wrong"]:::bad
+    A["The profile"]:::src ~~~ B["You, and<br/>your choices"]:::you ~~~ C["themer<br/>at work"]:::eng ~~~ D["themer's<br/>record"]:::rec
+    E["Your<br/>desktop"]:::desk ~~~ F["Nothing<br/>happens"]:::ask ~~~ G["Something<br/>went wrong"]:::bad
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344

@@ -59,6 +59,7 @@ $ themer apply https://github.com/you/look     # a git repository (git+…@v1.2 
 ```
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["A folder,<br/>or the name of one"]:::b1 --> B["Used where it is:<br/>your edits show at once"]:::eng --> E["Applied"]:::desk
     C["An archive, a link<br/>or a git repository"]:::b3 --> D["Copied in: you can<br/>delete the download"]:::eng --> E
@@ -153,10 +154,13 @@ one has are added.
 your own settings, not the first profile's. Say your accent colour is blue:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     B["blue<br/>your own"]:::you -->|"apply A"| S["slate"]:::src -->|"apply B"| T["teal"]:::src -->|"remove"| E["blue again"]:::you
+    E ~~~~ pad[" "]:::pad
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 themer writes your blue down once, at the first apply, and keeps it through every switch.
@@ -190,6 +194,7 @@ command notices. That item is **released**: themer stops managing it, leaves it 
 you set it on `remove`, and skips it on later applies.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     M["themer<br/>looks after it"]:::eng -->|"you change it"| Y["It's yours:<br/>themer leaves it alone"]:::you
     Y -->|"themer reclaim"| M
@@ -267,12 +272,15 @@ the same way. It lives outside the profile,
 so a `git pull` of the theme never touches it.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     B["What the profile<br/>builds on"]:::b1 --> P["The profile"]:::b2 --> O["Your overlay"]:::b3 --> R["What you see"]:::desk
+    R ~~~ pad[" "]:::pad
     classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
     classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 Each layer goes on top of the one before. For each file the top one wins, and the tables of `theme.toml` merge key by

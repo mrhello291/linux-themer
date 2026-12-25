@@ -15,13 +15,16 @@ the same from above, and [design-decisions.md](design-decisions.md) says why.
 ## Loading a profile
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     F["Find<br/>the folder"]:::eng --> B["What it<br/>builds on"]:::b1 --> P["The profile<br/>itself"]:::b2 --> O["Your<br/>overlay"]:::b3 --> R["One complete<br/>profile"]:::desk
+    R ~~~~ pad[" "]:::pad
     classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
     classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 Each layer goes on top of the one before. In `themer/manifest/loader.py`:
@@ -81,6 +84,7 @@ store), because the store is a cache, not desktop state.
 everything themer did before:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     Q(["Each change"]):::eng
     Q -->|"new or different"| A["Put it in place"]:::desk
@@ -107,11 +111,14 @@ profiles, and switching a part off. Changes are matched by id:
 ### The phases of an apply
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["Settle<br/>what a cut-off run<br/>left behind"]:::rec --> B["Let go<br/>of what you<br/>changed"]:::you --> C["Undo<br/>what's no<br/>longer wanted"]:::eng --> D["Apply<br/>what's new<br/>or different"]:::eng
+    D ~~~ pad[" "]:::pad
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 1. **Recover.** If a run died in the middle of a change, settle that one change.
@@ -130,12 +137,15 @@ entry newest first, clear the released list and the profile info, run effects.
 ### One operation, crash-safe
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["Write down<br/>what's about<br/>to change"]:::rec --> B["Change it"]:::desk --> C["Write down<br/>that it's done"]:::rec
     B -. "cut off here?" .-> D["The next run<br/>finds the note, and<br/>settles it"]:::eng
+    D ~~~ pad[" "]:::pad
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 1. `prepare(prev)` reads what's there and chooses a backup id. It changes nothing.
@@ -203,6 +213,7 @@ which asks the kind and turns a file that can't be read into the status `unreada
 Every change themer made can be looked at again, and nearly always the answer is one of three:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["As themer left it"]:::desk --> A2["Kept"]:::ask
     B["Gone or broken"]:::bad --> B2["Repaired by the<br/>next apply"]:::eng

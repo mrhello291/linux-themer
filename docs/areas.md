@@ -183,15 +183,18 @@ Added by you · in your overlay
 that copy reads them:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["One app's<br/>settings"]:::src --> F(["themer looks how the<br/>app is installed"]):::eng
     F -->|"normally"| L["Linked: your edits<br/>show at once"]:::desk
     F -->|"Flatpak or snap"| C["Copied into<br/>its sandbox"]:::desk
     F -->|"not at all"| N["Skipped"]:::ask
+    N ~~~ pad[" "]:::pad
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 A file `config/notes/x.json` in the profile's `apps/notes/` ends up here:
@@ -242,6 +245,7 @@ Pointer · Space picks one
 **For each icon, the first that has it wins.** themer decides every icon itself:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     subgraph turn["for each icon, the first that has it wins"]
         direction LR
@@ -249,12 +253,14 @@ flowchart LR
     end
     turn --> T["One<br/>icon theme"]:::eng --> D["Every app,<br/>and the shell"]:::desk
     style turn fill:#1d4ed814,stroke:#1d4ed8
+    D ~~~~ pad[" "]:::pad
     classDef b1 fill:#dbeafe,stroke:#1d4ed8,color:#172554
     classDef b2 fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef b3 fill:#93c5fd,stroke:#1d4ed8,color:#172554
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 The result is a theme of links, one per icon, to the winner. (The system's icons are Adwaita and hicolor.) So GTK 3,
@@ -322,6 +328,7 @@ Font files · installed for this profile only
 Fonts reach apps two ways, and themer sets both:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     Y["Your pick<br/>for each job"]:::you --> G["GNOME's own<br/>font settings"]:::eng --> A["GNOME's apps"]:::desk
     Y --> F["A font rule for<br/>everything else"]:::eng --> B["Browsers, terminals<br/>and other apps"]:::desk
@@ -404,12 +411,15 @@ One pick **per event**, from any of the profile's sound sets.
 | warning | Files asks before something risky |
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     S["The profile's<br/>sound sets"]:::src --> P["Your pick<br/>for each event"]:::you --> T["One<br/>sound theme"]:::eng --> G["GNOME<br/>plays it"]:::desk
+    G ~~~ pad[" "]:::pad
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 So the alert can come from elementary, the screenshot sound from Deepin, and everything else from Ocean. GNOME uses one

@@ -12,14 +12,17 @@ puts back exactly what you had, even after the profile folder is gone.
 <sub>**Graphite**, the example profile that comes with themer: neutral greys on frosted glass, one slate accent everywhere, and a top bar and dock of clear glass that let the wallpaper through. More in [its gallery](https://github.com/mrhello291/graphite#the-look). A second look, [**Nova**](#profiles), is one command away.</sub>
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     B["Your desktop<br/>today"]:::desk --> A(["themer apply"]):::eng --> N["Your desktop<br/>with the new look"]:::desk --> R(["themer remove"]):::eng --> O["Your desktop<br/>as it was before"]:::desk
     P["A profile:<br/>one folder, one look"]:::src --> A
     A -. "writes down<br/>what was there" .-> L[("themer's<br/>record")]:::rec -. "puts it back" .-> R
+    O ~~~~ pad[" "]:::pad
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 ```console
@@ -66,12 +69,15 @@ clone, after a crash mid-apply, and after a `git pull` renamed half the profile.
 ## How it works
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     A["<b>1. Read</b><br/>the profile<br/>and your choices"]:::src --> B["<b>2. Compare</b><br/>with what's<br/>in place now"]:::eng --> C["<b>3. Change</b><br/>only what's<br/>different"]:::desk --> D["<b>4. Write down</b><br/>what was<br/>there before"]:::rec
+    D ~~~ pad[" "]:::pad
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef eng fill:#a5f3fc,stroke:#0e7490,color:#083344
     classDef rec fill:#fde68a,stroke:#b45309,color:#451a03
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 - **It's always the same four steps:** a first apply, an edited profile, another profile, or a part you
@@ -131,12 +137,15 @@ as two versions of one extension, themer asks once, recommends an answer and rem
 ## Your choices, kept apart
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400}}}%%
 flowchart LR
     U["An update<br/>of the profile"]:::ask -.-> P["The profile<br/>as its author made it"]:::src --> Y["Your choices<br/>on top, so they win"]:::you --> D["Your desktop"]:::desk
+    D ~~~ pad[" "]:::pad
     classDef src fill:#bfdbfe,stroke:#1d4ed8,color:#172554
     classDef you fill:#ddd6fe,stroke:#6d28d9,color:#2e1065
     classDef desk fill:#bbf7d0,stroke:#15803d,color:#052e16
     classDef ask fill:#e2e8f0,stroke:#475569,color:#0f172a
+    classDef pad fill:none,stroke:none,color:transparent
 ```
 
 What you switch off, pick or add goes into **your overlay**, a folder of your own outside the profile. So updating a
